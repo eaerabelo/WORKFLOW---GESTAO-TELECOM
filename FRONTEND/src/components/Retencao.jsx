@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
     ShieldCheck, Phone, User, Smartphone, Tv, Wifi, Zap, Plus, Search,
     Sparkles, MessageCircle, Copy, Check, Trash2, Edit3,
-    CheckCircle2, Clock, Flame, Layers, FileText, X
+    CheckCircle2, Clock, Flame, Layers, FileText, X, Tag, Lock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { applyPhoneMask } from '../utils/masks';
@@ -37,8 +37,8 @@ const SERVICOS_CATALOGO = [
         label: 'COMBO MULTI',
         sub: 'Móvel + TVBox + Fibra',
         icon: Zap,
-        activeClass: 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-400 shadow-sm',
-        badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+        activeClass: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300 shadow-sm',
+        badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
     }
 ];
 
@@ -61,21 +61,21 @@ const STATUS_TRABALHO = {
         id: 'PARA_TRABALHAR',
         label: 'Para Trabalhar',
         shortLabel: 'Trabalhar',
-        badge: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+        badge: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
         icon: Clock
     },
     EM_CONTATO: {
         id: 'EM_CONTATO',
         label: 'Em Negociação',
         shortLabel: 'Negociando',
-        badge: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+        badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
         icon: Flame
     },
     CONVERTIDO: {
         id: 'CONVERTIDO',
         label: 'Convertido',
         shortLabel: 'Convertido',
-        badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+        badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
         icon: CheckCircle2
     }
 };
@@ -147,8 +147,27 @@ export function Retencao({
     usersDB = {}
 }) {
     const loggedName = String(globalUser?.name || 'COLABORADOR').trim();
-    const userRole = String(globalUser?.role || 'VENDEDOR').toUpperCase();
-    const canViewAll = isGerente || ['GERENTE', 'SENIOR', 'ADMINISTRAÇÃO', 'ADM', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'COORDENADOR', 'ESPECIALISTA'].includes(userRole);
+    const loggedUsernameUpper = String(globalUser?.username || '').trim().toUpperCase();
+    const userRole = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
+    const isSellerRole = !userRole || userRole === 'VENDEDOR' || userRole.includes('VENDEDOR');
+    // Somente cargos diferentes de Vendedor podem ver a carteira de todos; cada Vendedor vê exclusivamente seus próprios clientes
+    const canViewAll = isGerente || !isSellerRole;
+
+    const belongsToLoggedSeller = (item) => {
+        if (!item) return false;
+        const itemUserUpper = String(item.vendedorUsername || '').trim().toUpperCase();
+        if (itemUserUpper && loggedUsernameUpper) {
+            return itemUserUpper === loggedUsernameUpper;
+        }
+        return String(item.vendedor || '').trim().toUpperCase() === loggedName.toUpperCase();
+    };
+
+    // Base estrita: Vendedor NUNCA enxerga clientes de outros vendedores; Gestão/demais cargos enxergam todos
+    const visibleRetencaoBase = useMemo(() => {
+        const all = Array.isArray(retencaoData) ? retencaoData : [];
+        if (canViewAll) return all;
+        return all.filter(belongsToLoggedSeller);
+    }, [retencaoData, canViewAll, loggedUsernameUpper, loggedName]);
 
     // Estados do Formulário de Cadastro / Edição
     const [editingId, setEditingId] = useState(null);
@@ -158,43 +177,61 @@ export function Retencao({
     const [servicosAtuais, setServicosAtuais] = useState(['MOVEL']);
     const [observacao, setObservacao] = useState('');
 
+    // Modal Específico: "LANÇAR DESCONTO RETENÇÃO" (para sinalização imediata à Gestão)
+    const [isDescontoModalOpen, setIsDescontoModalOpen] = useState(false);
+    const [descontoTargetId, setDescontoTargetId] = useState(null);
+    const [descontoForm, setDescontoForm] = useState({
+        nome: '',
+        celular: '',
+        tipoOperacao: 'SIMPLIFICA',
+        servicos: ['MOVEL'],
+        valorDesconto: '',
+        motivo: ''
+    });
+
     // Estados de Filtro da Carteira de Clientes
     const [searchTerm, setSearchTerm] = useState('');
     const [filterOperacao, setFilterOperacao] = useState('TODOS');
     const [filterStatus, setFilterStatus] = useState('TODOS');
     const [filterOportunidade, setFilterOportunidade] = useState('TODAS');
-    const [filterVendedor, setFilterVendedor] = useState(canViewAll ? 'TODOS' : loggedName);
+    const [filterDesconto, setFilterDesconto] = useState('TODOS'); // 'TODOS' | 'COM_DESCONTO'
+    const [filterVendedor, setFilterVendedor] = useState('TODOS');
     const [copiedId, setCopiedId] = useState(null);
     const [activeNoteId, setActiveNoteId] = useState(null);
     const [noteDraft, setNoteDraft] = useState('');
 
+    const computeNextServicos = (prev, servicoId) => {
+        const currentBase = (prev || []).filter(s => BASE_SERVICOS_IDS.includes(s));
+        const isCurrentlyMulti = (prev || []).includes('COMBO_MULTI') || BASE_SERVICOS_IDS.every(id => currentBase.includes(id));
+
+        if (servicoId === 'COMBO_MULTI') {
+            if (isCurrentlyMulti) return [];
+            return ['MOVEL', 'TVBOX', 'FIBRA', 'COMBO_MULTI'];
+        }
+
+        let nextBase;
+        if (currentBase.includes(servicoId)) {
+            nextBase = currentBase.filter(s => s !== servicoId);
+        } else {
+            nextBase = [...currentBase, servicoId];
+        }
+
+        const hasAllThreeNow = BASE_SERVICOS_IDS.every(id => nextBase.includes(id));
+        if (hasAllThreeNow) {
+            return ['MOVEL', 'TVBOX', 'FIBRA', 'COMBO_MULTI'];
+        }
+        return nextBase;
+    };
+
     const toggleServico = (servicoId) => {
-        setServicosAtuais(prev => {
-            const currentBase = (prev || []).filter(s => BASE_SERVICOS_IDS.includes(s));
-            const isCurrentlyMulti = (prev || []).includes('COMBO_MULTI') || BASE_SERVICOS_IDS.every(id => currentBase.includes(id));
+        setServicosAtuais(prev => computeNextServicos(prev, servicoId));
+    };
 
-            // Se clicar em COMBO_MULTI, seleciona a soma dos 3 produtos (MOVEL + TVBOX + FIBRA) ou limpa se já estiver ativo
-            if (servicoId === 'COMBO_MULTI') {
-                if (isCurrentlyMulti) {
-                    return [];
-                }
-                return ['MOVEL', 'TVBOX', 'FIBRA', 'COMBO_MULTI'];
-            }
-
-            // Se clicar em um dos 3 produtos individuais, atualiza a lista e ativa/desativa COMBO_MULTI automaticamente quando tiver os 3
-            let nextBase;
-            if (currentBase.includes(servicoId)) {
-                nextBase = currentBase.filter(s => s !== servicoId);
-            } else {
-                nextBase = [...currentBase, servicoId];
-            }
-
-            const hasAllThreeNow = BASE_SERVICOS_IDS.every(id => nextBase.includes(id));
-            if (hasAllThreeNow) {
-                return ['MOVEL', 'TVBOX', 'FIBRA', 'COMBO_MULTI'];
-            }
-            return nextBase;
-        });
+    const toggleDescontoServico = (servicoId) => {
+        setDescontoForm(prev => ({
+            ...prev,
+            servicos: computeNextServicos(prev.servicos, servicoId)
+        }));
     };
 
     const previewSugestao = useMemo(() => gerarSugestaoFutura(servicosAtuais), [servicosAtuais]);
@@ -206,6 +243,107 @@ export function Retencao({
         setTipoOperacao('SIMPLIFICA');
         setServicosAtuais(['MOVEL']);
         setObservacao('');
+    };
+
+    const handleOpenDescontoModal = (existingItem = null) => {
+        if (existingItem) {
+            setDescontoTargetId(existingItem.id);
+            setDescontoForm({
+                nome: existingItem.nome === 'CLIENTE PÓS-VENDA' ? '' : (existingItem.nome || ''),
+                celular: existingItem.celular || '',
+                tipoOperacao: existingItem.tipoOperacao || 'SIMPLIFICA',
+                servicos: Array.isArray(existingItem.servicos) && existingItem.servicos.length > 0
+                    ? normalizeServicosList(existingItem.servicos)
+                    : ['MOVEL'],
+                valorDesconto: existingItem.valorDescontoRetencao || '',
+                motivo: existingItem.observacao || ''
+            });
+        } else {
+            setDescontoTargetId(null);
+            setDescontoForm({
+                nome: '',
+                celular: '',
+                tipoOperacao: 'SIMPLIFICA',
+                servicos: ['MOVEL'],
+                valorDesconto: '',
+                motivo: ''
+            });
+        }
+        setIsDescontoModalOpen(true);
+    };
+
+    const handleSubmitDescontoRetencao = (e) => {
+        e.preventDefault();
+        const digits = String(descontoForm.celular || '').replace(/\D/g, '');
+        if (digits.length < 10) {
+            toast.error('Informe o número de celular (Linha Titular) com DDD.');
+            return;
+        }
+        if (!descontoForm.valorDesconto.trim()) {
+            toast.error('Informe o desconto ou benefício de retenção aplicado.');
+            return;
+        }
+        if (!descontoForm.servicos || descontoForm.servicos.length === 0) {
+            toast.error('Selecione pelo menos 1 produto do cliente.');
+            return;
+        }
+
+        const normalizedServicos = normalizeServicosList(descontoForm.servicos);
+        const sugestao = gerarSugestaoFutura(normalizedServicos);
+        const nowDate = new Date();
+        const nowFormatted = nowDate.toLocaleDateString('pt-BR');
+        const nowDateTime = nowDate.toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+
+        if (descontoTargetId) {
+            setRetencaoData(prev => (prev || []).map(item => {
+                if (item.id !== descontoTargetId) return item;
+                return {
+                    ...item,
+                    nome: descontoForm.nome.trim() ? descontoForm.nome.trim().toUpperCase() : (item.nome || 'CLIENTE PÓS-VENDA'),
+                    celular: descontoForm.celular.trim(),
+                    tipoOperacao: descontoForm.tipoOperacao,
+                    servicos: normalizedServicos,
+                    descontoRetencaoLancado: true,
+                    valorDescontoRetencao: descontoForm.valorDesconto.trim().toUpperCase(),
+                    dataHoraDesconto: nowDateTime,
+                    observacao: descontoForm.motivo.trim() || item.observacao || '',
+                    sugestaoFutura: sugestao.destaque,
+                    updatedAt: Date.now()
+                };
+            }));
+            toast.success('Desconto de Retenção registrado e sinalizado para a Gestão!');
+        } else {
+            const novoLancamento = {
+                id: Date.now(),
+                nome: descontoForm.nome.trim() ? descontoForm.nome.trim().toUpperCase() : 'CLIENTE PÓS-VENDA',
+                celular: descontoForm.celular.trim(),
+                tipoOperacao: descontoForm.tipoOperacao,
+                servicos: normalizedServicos,
+                descontoRetencaoLancado: true,
+                valorDescontoRetencao: descontoForm.valorDesconto.trim().toUpperCase(),
+                dataHoraDesconto: nowDateTime,
+                observacao: descontoForm.motivo.trim(),
+                sugestaoFutura: sugestao.destaque,
+                statusTrabalho: 'PARA_TRABALHAR',
+                notaFutura: '',
+                vendedor: loggedName,
+                vendedorUsername: globalUser?.username || '',
+                dataCadastro: nowFormatted,
+                createdAt: Date.now(),
+                updatedAt: Date.now()
+            };
+            setRetencaoData(prev => [novoLancamento, ...(Array.isArray(prev) ? prev : [])]);
+            toast.success('Desconto de Retenção lançado com sucesso! A Gestão já visualiza este registro.');
+        }
+
+        setIsDescontoModalOpen(false);
+        setDescontoTargetId(null);
     };
 
     const handleSubmit = (e) => {
@@ -257,13 +395,14 @@ export function Retencao({
                 updatedAt: Date.now()
             };
             setRetencaoData(prev => [novoRegistro, ...(Array.isArray(prev) ? prev : [])]);
-            toast.success('Cliente salvo na Carteira de Retenção para trabalharmos futuramente!');
+            toast.success('Cliente salvo na sua Carteira de Retenção!');
         }
 
         resetForm();
     };
 
     const handleEdit = (item) => {
+        if (!canViewAll && !belongsToLoggedSeller(item)) return;
         setEditingId(item.id);
         setNome(item.nome === 'CLIENTE PÓS-VENDA' ? '' : (item.nome || ''));
         setCelular(item.celular || '');
@@ -273,6 +412,8 @@ export function Retencao({
     };
 
     const handleDelete = (id) => {
+        const target = (retencaoData || []).find(i => i.id === id);
+        if (!canViewAll && !belongsToLoggedSeller(target)) return;
         if (window.confirm('Deseja remover este cliente da carteira de retenção?')) {
             setRetencaoData(prev => (prev || []).filter(item => item.id !== id));
             toast.success('Registro removido da carteira.');
@@ -280,6 +421,8 @@ export function Retencao({
     };
 
     const handleChangeStatus = (id, novoStatus) => {
+        const target = (retencaoData || []).find(i => i.id === id);
+        if (!canViewAll && !belongsToLoggedSeller(target)) return;
         setRetencaoData(prev => (prev || []).map(item => {
             if (item.id !== id) return item;
             return { ...item, statusTrabalho: novoStatus, updatedAt: Date.now() };
@@ -289,6 +432,8 @@ export function Retencao({
     };
 
     const handleSaveFollowUpNote = (id) => {
+        const target = (retencaoData || []).find(i => i.id === id);
+        if (!canViewAll && !belongsToLoggedSeller(target)) return;
         setRetencaoData(prev => (prev || []).map(item => {
             if (item.id !== id) return item;
             return { ...item, notaFutura: noteDraft.trim(), updatedAt: Date.now() };
@@ -319,23 +464,27 @@ export function Retencao({
         window.open(`https://wa.me/${fullPhone}?text=${msg}`, '_blank', 'noopener,noreferrer');
     };
 
-    // Lista de consultores para filtro
+    // Lista de consultores para filtro (somente para Gestão / Outros Cargos)
     const listaVendedores = useMemo(() => {
+        if (!canViewAll) return [loggedName];
         const fromDB = Object.values(usersDB || {})
             .filter(u => u?.role !== 'SUSPENDER')
             .map(u => String(u?.name || '').trim())
             .filter(Boolean);
         const fromCards = (retencaoData || []).map(r => String(r?.vendedor || '').trim()).filter(Boolean);
-        return [...new Set([...fromDB, ...fromCards, loggedName])].filter(Boolean).sort();
-    }, [usersDB, retencaoData, loggedName]);
+        return [...new Set([...fromDB, ...fromCards])].filter(Boolean).sort();
+    }, [usersDB, retencaoData, loggedName, canViewAll]);
 
-    // Filtragem dos clientes na carteira
+    // Filtragem dos clientes na carteira (já isolada por permissão em visibleRetencaoBase)
     const filteredList = useMemo(() => {
-        return (retencaoData || []).filter(item => {
-            if (filterVendedor !== 'TODOS') {
+        return visibleRetencaoBase.filter(item => {
+            if (canViewAll && filterVendedor !== 'TODOS') {
                 if (String(item.vendedor || '').trim().toUpperCase() !== String(filterVendedor).trim().toUpperCase()) {
                     return false;
                 }
+            }
+            if (filterDesconto === 'COM_DESCONTO' && !item.descontoRetencaoLancado) {
+                return false;
             }
             if (filterOperacao !== 'TODOS' && item.tipoOperacao !== filterOperacao) {
                 return false;
@@ -354,34 +503,35 @@ export function Retencao({
                 const q = searchTerm.trim().toLowerCase();
                 const matchNome = String(item.nome || '').toLowerCase().includes(q);
                 const matchTel = String(item.celular || '').toLowerCase().includes(q) || String(item.celular || '').replace(/\D/g, '').includes(q);
-                const matchVend = String(item.vendedor || '').toLowerCase().includes(q);
-                const matchObs = String(item.observacao || '').toLowerCase().includes(q);
+                const matchVend = canViewAll && String(item.vendedor || '').toLowerCase().includes(q);
+                const matchObs = String(item.observacao || '').toLowerCase().includes(q) || String(item.valorDescontoRetencao || '').toLowerCase().includes(q);
                 if (!matchNome && !matchTel && !matchVend && !matchObs) return false;
             }
             return true;
         });
-    }, [retencaoData, filterVendedor, filterOperacao, filterStatus, filterOportunidade, searchTerm]);
+    }, [visibleRetencaoBase, canViewAll, filterVendedor, filterDesconto, filterOperacao, filterStatus, filterOportunidade, searchTerm]);
 
     // Métricas Resumo
     const stats = useMemo(() => {
-        const base = filterVendedor === 'TODOS'
-            ? (retencaoData || [])
-            : (retencaoData || []).filter(i => String(i.vendedor || '').trim().toUpperCase() === String(filterVendedor).trim().toUpperCase());
+        const base = (canViewAll && filterVendedor !== 'TODOS')
+            ? visibleRetencaoBase.filter(i => String(i.vendedor || '').trim().toUpperCase() === String(filterVendedor).trim().toUpperCase())
+            : visibleRetencaoBase;
 
         const total = base.length;
+        const descontosLancados = base.filter(i => !!i.descontoRetencaoLancado).length;
         const simplifica = base.filter(i => i.tipoOperacao === 'SIMPLIFICA').length;
         const netsales = base.filter(i => i.tipoOperacao === 'NETSALES').length;
         const paraTrabalhar = base.filter(i => (i.statusTrabalho || 'PARA_TRABALHAR') === 'PARA_TRABALHAR').length;
         const convertidos = base.filter(i => i.statusTrabalho === 'CONVERTIDO').length;
 
-        return { total, simplifica, netsales, paraTrabalhar, convertidos };
-    }, [retencaoData, filterVendedor]);
+        return { total, descontosLancados, simplifica, netsales, paraTrabalhar, convertidos };
+    }, [visibleRetencaoBase, canViewAll, filterVendedor]);
 
     return (
         <div className="w-full max-w-full min-w-0 space-y-4 sm:space-y-5 pb-6 animate-fade-in font-sans">
-            {/* CABEÇALHO E KPIs DA CENTRAL DE RETENÇÃO */}
-            <div className="w-full max-w-full bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm">
-                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            {/* CABEÇALHO, BOTÃO "LANÇAR DESCONTO RETENÇÃO" E KPIs */}
+            <div className="w-full max-w-full bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex items-start sm:items-center gap-3 min-w-0">
                         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#E3000F] to-red-700 text-white flex items-center justify-center shadow-md shadow-red-600/20 shrink-0">
                             <ShieldCheck size={22} />
@@ -391,45 +541,85 @@ export function Retencao({
                                 <h2 className="text-lg sm:text-xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
                                     Central de Retenção & Pós-Venda
                                 </h2>
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#E3000F]/10 text-[#E3000F] border border-[#E3000F]/20">
-                                    Carteira de Oportunidades
-                                </span>
+                                {!canViewAll ? (
+                                    <span className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center gap-1">
+                                        <Lock size={10} className="text-[#E3000F]" /> Minha Carteira Privada
+                                    </span>
+                                ) : (
+                                    <span className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#E3000F]/10 text-[#E3000F] border border-[#E3000F]/20">
+                                        Visão Consolidada da Gestão
+                                    </span>
+                                )}
                             </div>
                             <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium mt-0.5 leading-relaxed">
-                                Registre descontos de retenção pós-venda e construa sua carteira inteligente para ofertar novos serviços futuramente.
+                                {canViewAll
+                                    ? 'Acompanhe todos os descontos de retenção lançados pela equipe e a carteira pós-venda da unidade.'
+                                    : 'Carteira individual exclusiva: somente você e a gestão visualizam seus clientes e descontos lançados.'}
                             </p>
                         </div>
                     </div>
 
-                    {/* MINI CARDS DE MÉTRICAS RÁPIDAS */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full xl:w-auto shrink-0">
-                        <div className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 min-w-[105px]">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400 block truncate">Carteira Total</span>
-                            <span className="text-base sm:text-lg font-black text-neutral-900 dark:text-white tabular-nums">{stats.total}</span>
-                        </div>
-                        <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 min-w-[105px]">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400 block truncate">P/ Trabalhar</span>
-                            <span className="text-base sm:text-lg font-black text-amber-700 dark:text-amber-300 tabular-nums">{stats.paraTrabalhar}</span>
-                        </div>
-                        <div className="px-3 py-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-800/40 min-w-[105px]">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400 block truncate">Simplifica / Net</span>
-                            <span className="text-base sm:text-lg font-black text-blue-700 dark:text-blue-300 tabular-nums">{stats.simplifica} / {stats.netsales}</span>
-                        </div>
-                        <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-800/40 min-w-[105px]">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block truncate">Convertidos</span>
-                            <span className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-300 tabular-nums">{stats.convertidos}</span>
-                        </div>
+                    {/* BOTÃO ESPECÍFICO: LANÇAR DESCONTO RETENÇÃO */}
+                    <button
+                        type="button"
+                        onClick={() => handleOpenDescontoModal(null)}
+                        className="px-5 py-3 rounded-xl bg-gradient-to-r from-[#E3000F] to-red-700 hover:from-red-600 hover:to-red-800 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-red-600/25 flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5 active:scale-95 cursor-pointer shrink-0"
+                    >
+                        <Tag size={16} />
+                        <span>Lançar Desconto Retenção</span>
+                    </button>
+                </div>
+
+                {/* MINI CARDS DE MÉTRICAS RÁPIDAS (SEM COR AMARELA) */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 w-full">
+                    <div className="px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/70 border border-neutral-200/80 dark:border-neutral-700/70">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block truncate">
+                            {canViewAll ? 'Carteira Total' : 'Minha Carteira'}
+                        </span>
+                        <span className="text-base sm:text-lg font-black text-neutral-900 dark:text-white tabular-nums">{stats.total}</span>
+                    </div>
+                    <div
+                        onClick={() => setFilterDesconto(prev => prev === 'COM_DESCONTO' ? 'TODOS' : 'COM_DESCONTO')}
+                        className={`px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer ${
+                            filterDesconto === 'COM_DESCONTO'
+                                ? 'bg-[#E3000F] text-white border-[#E3000F] shadow-sm'
+                                : 'bg-rose-50/80 dark:bg-[#E3000F]/15 border-rose-200 dark:border-[#E3000F]/30'
+                        }`}
+                        title="Clique para filtrar os Descontos de Retenção lançados"
+                    >
+                        <span className={`text-[10px] font-extrabold uppercase tracking-wider block truncate ${
+                            filterDesconto === 'COM_DESCONTO' ? 'text-white/90' : 'text-[#E3000F] dark:text-rose-300'
+                        }`}>
+                            Descontos Retenção
+                        </span>
+                        <span className={`text-base sm:text-lg font-black tabular-nums ${
+                            filterDesconto === 'COM_DESCONTO' ? 'text-white' : 'text-[#E3000F] dark:text-rose-200'
+                        }`}>
+                            {stats.descontosLancados}
+                        </span>
+                    </div>
+                    <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/60">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block truncate">P/ Trabalhar</span>
+                        <span className="text-base sm:text-lg font-black text-indigo-800 dark:text-indigo-200 tabular-nums">{stats.paraTrabalhar}</span>
+                    </div>
+                    <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/60">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-300 block truncate">Simplifica / Net</span>
+                        <span className="text-base sm:text-lg font-black text-sky-800 dark:text-sky-200 tabular-nums">{stats.simplifica} / {stats.netsales}</span>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1 px-3.5 py-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/60">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block truncate">Convertidos</span>
+                        <span className="text-base sm:text-lg font-black text-emerald-800 dark:text-emerald-200 tabular-nums">{stats.convertidos}</span>
                     </div>
                 </div>
             </div>
 
-            {/* BLOCO 1: FORMULÁRIO LÚDICO E ELEGANTE DE REGISTRO DE RETENÇÃO */}
+            {/* BLOCO 1: FORMULÁRIO DE REGISTRO NA CARTEIRA PÓS-VENDA */}
             <div className="w-full max-w-full bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm">
                 <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-neutral-50 via-red-50/30 to-neutral-50 dark:from-neutral-800/70 dark:via-[#E3000F]/10 dark:to-neutral-800/70 border-b border-neutral-200 dark:border-neutral-800 rounded-t-2xl flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0">
                         <Sparkles size={16} className="text-[#E3000F] shrink-0" />
                         <h3 className="text-xs sm:text-sm font-extrabold text-neutral-900 dark:text-white uppercase tracking-wider truncate">
-                            {editingId ? 'Editar Ficha de Retenção do Cliente' : '1. Novo Registro de Retenção Pós-Venda'}
+                            {editingId ? 'Editar Ficha de Retenção do Cliente' : '1. Cadastrar Cliente na Carteira Pós-Venda'}
                         </h3>
                     </div>
                     {editingId && (
@@ -513,7 +703,7 @@ export function Retencao({
                         </div>
                     </div>
 
-                    {/* CAMPO 4: SELEÇÃO LÚDICA DO QUE O CLIENTE POSSUI */}
+                    {/* CAMPO 4: SELEÇÃO DO QUE O CLIENTE POSSUI */}
                     <div className="space-y-2">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                             <label className="text-xs font-extrabold uppercase tracking-wider text-neutral-700 dark:text-neutral-200 flex items-center gap-1.5">
@@ -566,22 +756,22 @@ export function Retencao({
                         </div>
                     </div>
 
-                    {/* PREVIEW INTELIGENTE DE OPORTUNIDADE FUTURA + OBSERVAÇÃO OPCIONAL */}
+                    {/* PREVIEW INTELIGENTE DE OPORTUNIDADE FUTURA (COR INDIGO/SLATE EXECUTIVA DE ALTO CONTRASTE — SEM AMARELO!) */}
                     <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-center pt-1">
-                        <div className="xl:col-span-6 p-3 rounded-xl bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-red-50/60 dark:from-amber-950/25 dark:via-neutral-800/60 dark:to-[#E3000F]/10 border border-amber-200/80 dark:border-amber-700/40 flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/20">
+                        <div className="xl:col-span-6 p-3.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/45 border border-indigo-200 dark:border-indigo-800/70 flex items-center gap-3 min-w-0 shadow-sm">
+                            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
                                 <Sparkles size={18} />
                             </div>
                             <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-600 text-white shrink-0">
                                         Oferta Futura
                                     </span>
-                                    <span className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                                    <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                                         {previewSugestao.titulo}
                                     </span>
                                 </div>
-                                <p className="text-[11px] text-neutral-600 dark:text-neutral-300 font-medium mt-0.5 line-clamp-1">
+                                <p className="text-[11px] text-slate-600 dark:text-indigo-200/90 font-medium mt-0.5 line-clamp-1">
                                     {previewSugestao.descricao}
                                 </p>
                             </div>
@@ -592,12 +782,12 @@ export function Retencao({
                                 type="text"
                                 value={observacao}
                                 onChange={(e) => setObservacao(e.target.value)}
-                                placeholder="Detalhe opcional (ex: Desc. R$ 20 aplicado)..."
+                                placeholder="Observação opcional do atendimento..."
                                 className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-xs sm:text-sm font-semibold text-neutral-800 dark:text-neutral-100 placeholder:font-normal outline-none focus:border-[#E3000F]"
                             />
                             <button
                                 type="submit"
-                                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#E3000F] to-red-700 hover:from-red-600 hover:to-red-800 text-white font-extrabold text-xs uppercase tracking-wider shadow-md shadow-red-600/20 flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                                className="px-5 py-2.5 rounded-xl bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 text-white dark:text-neutral-900 font-extrabold text-xs uppercase tracking-wider shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
                             >
                                 <Plus size={16} />
                                 <span>{editingId ? 'Salvar Alterações' : 'Criar Espaço do Cliente'}</span>
@@ -613,19 +803,25 @@ export function Retencao({
                     <div className="min-w-0">
                         <h3 className="text-sm sm:text-base font-extrabold text-neutral-900 dark:text-white flex items-center gap-2 flex-wrap">
                             <Flame size={18} className="text-[#E3000F] shrink-0" />
-                            <span>2. Espaço do Cliente — Carteira Pós-Venda & Oferta Futura</span>
+                            <span>
+                                {canViewAll
+                                    ? '2. Carteira Geral de Clientes & Descontos de Retenção'
+                                    : '2. Minha Carteira de Clientes — Pós-Venda & Oferta Futura'}
+                            </span>
                             <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
                                 {filteredList.length}
                             </span>
                         </h3>
                         <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium mt-0.5">
-                            Clientes fidelizados na retenção prontos para relacionamento e oferta futura.
+                            {canViewAll
+                                ? 'Visão completa de todos os vendedores para acompanhamento gerencial dos descontos e conversões.'
+                                : 'Seus clientes registrados não se misturam com os de outros vendedores.'}
                         </p>
                     </div>
 
                     {/* BARRA DE BUSCA E FILTROS RESPONSIVA */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 w-full xl:w-auto">
-                        <div className="relative sm:col-span-2 lg:w-52">
+                        <div className="relative sm:col-span-2 lg:w-48">
                             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
                             <input
                                 type="text"
@@ -635,6 +831,15 @@ export function Retencao({
                                 className="w-full pl-8 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
                             />
                         </div>
+
+                        <select
+                            value={filterDesconto}
+                            onChange={(e) => setFilterDesconto(e.target.value)}
+                            className="w-full lg:w-auto px-2.5 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-200 outline-none cursor-pointer"
+                        >
+                            <option value="TODOS">Retenção: Todos</option>
+                            <option value="COM_DESCONTO">Com Desconto Lançado</option>
+                        </select>
 
                         <select
                             value={filterOperacao}
@@ -691,10 +896,10 @@ export function Retencao({
                             <ShieldCheck size={24} />
                         </div>
                         <h4 className="text-sm sm:text-base font-extrabold text-neutral-800 dark:text-neutral-100">
-                            Nenhum cliente na carteira com este filtro
+                            Nenhum cliente encontrado na carteira
                         </h4>
                         <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-md mx-auto mt-1">
-                            Utilize o painel acima para registrar um atendimento de retenção pós-venda e criar automaticamente o espaço futuro do cliente.
+                            Utilize o botão <strong>"Lançar Desconto Retenção"</strong> ou o formulário acima para registrar seus atendimentos.
                         </p>
                     </div>
                 ) : (
@@ -709,8 +914,25 @@ export function Retencao({
                             return (
                                 <div
                                     key={item.id}
-                                    className="min-w-0 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/40 dark:bg-neutral-950/40 hover:border-[#E3000F]/40 transition-all shadow-sm flex flex-col justify-between overflow-hidden"
+                                    className={`min-w-0 rounded-2xl border transition-all shadow-sm flex flex-col justify-between overflow-hidden ${
+                                        item.descontoRetencaoLancado
+                                            ? 'border-rose-300 dark:border-[#E3000F]/45 bg-white dark:bg-neutral-900'
+                                            : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50/40 dark:bg-neutral-950/40 hover:border-[#E3000F]/40'
+                                    }`}
                                 >
+                                    {/* FAIXA DE SINALIZAÇÃO DE DESCONTO RETENÇÃO PARA A GESTÃO */}
+                                    {item.descontoRetencaoLancado && (
+                                        <div className="px-4 py-2 bg-gradient-to-r from-[#E3000F] to-red-700 text-white flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider">
+                                            <span className="flex items-center gap-1.5 truncate">
+                                                <Tag size={12} className="shrink-0" />
+                                                Desconto Retenção: {item.valorDescontoRetencao || 'Aplicado'}
+                                            </span>
+                                            <span className="text-white/90 font-semibold shrink-0">
+                                                {item.dataHoraDesconto || item.dataCadastro || ''}
+                                            </span>
+                                        </div>
+                                    )}
+
                                     {/* TOPO DO CARD DO CLIENTE */}
                                     <div className="p-4 space-y-3 min-w-0">
                                         <div className="flex items-start justify-between gap-2 min-w-0">
@@ -718,7 +940,7 @@ export function Retencao({
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
                                                         item.tipoOperacao === 'NETSALES'
-                                                            ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25'
+                                                            ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25'
                                                             : 'bg-[#E3000F]/15 text-[#E3000F] border border-[#E3000F]/25'
                                                     }`}>
                                                         {item.tipoOperacao || 'SIMPLIFICA'}
@@ -758,8 +980,16 @@ export function Retencao({
                                                 </div>
                                             </div>
 
-                                            {/* AÇÕES DE EDITAR E EXCLUIR */}
+                                            {/* AÇÕES DE DESCONTO, EDITAR E EXCLUIR */}
                                             <div className="flex items-center gap-1 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenDescontoModal(item)}
+                                                    className="p-1.5 rounded-lg text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/15 hover:bg-[#E3000F] hover:text-white transition-colors cursor-pointer"
+                                                    title={item.descontoRetencaoLancado ? 'Atualizar Desconto Retenção' : 'Lançar Desconto Retenção neste cliente'}
+                                                >
+                                                    <Tag size={14} />
+                                                </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleEdit(item)}
@@ -801,28 +1031,28 @@ export function Retencao({
                                             </div>
                                         </div>
 
-                                        {/* RADAR DE TRABALHO FUTURO DO CLIENTE */}
-                                        <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 space-y-1">
+                                        {/* RADAR DE TRABALHO FUTURO DO CLIENTE (COR INDIGO/SLATE LIMPA — SEM FUNDO AMARELO!) */}
+                                        <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/60 space-y-1.5">
                                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                                                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
                                                     <Sparkles size={11} /> Próxima Oferta
                                                 </span>
-                                                <span className="text-[10px] font-extrabold text-[#E3000F] truncate">
+                                                <span className="text-[10px] font-extrabold text-[#E3000F] dark:text-rose-400 truncate">
                                                     {sugestao.destaque}
                                                 </span>
                                             </div>
-                                            <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-200 leading-snug break-words">
+                                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug break-words">
                                                 {sugestao.titulo}
                                             </p>
 
                                             {item.observacao && (
-                                                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 pt-1 border-t border-neutral-100 dark:border-neutral-800 break-words">
+                                                <p className="text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-indigo-200/60 dark:border-indigo-800/50 break-words">
                                                     <strong>Retenção:</strong> {item.observacao}
                                                 </p>
                                             )}
 
                                             {item.notaFutura && activeNoteId !== item.id && (
-                                                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 pt-1 border-t border-neutral-100 dark:border-neutral-800 break-words">
+                                                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 pt-1 border-t border-indigo-200/60 dark:border-indigo-800/50 break-words">
                                                     <strong>Acompanhamento:</strong> {item.notaFutura}
                                                 </p>
                                             )}
@@ -834,7 +1064,7 @@ export function Retencao({
                                                         value={noteDraft}
                                                         onChange={(e) => setNoteDraft(e.target.value)}
                                                         placeholder="Ex: Ligar dia 10 p/ ofertar Fibra..."
-                                                        className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-900 dark:text-white outline-none focus:border-[#E3000F]"
+                                                        className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-indigo-300 dark:border-indigo-700 text-xs font-semibold text-neutral-900 dark:text-white outline-none focus:border-[#E3000F]"
                                                     />
                                                     <div className="flex justify-end gap-1.5">
                                                         <button
@@ -860,7 +1090,7 @@ export function Retencao({
                                                         setActiveNoteId(item.id);
                                                         setNoteDraft(item.notaFutura || '');
                                                     }}
-                                                    className="text-[11px] font-bold text-[#E3000F] hover:underline flex items-center gap-1 pt-0.5 cursor-pointer"
+                                                    className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:underline flex items-center gap-1 pt-0.5 cursor-pointer"
                                                 >
                                                     <FileText size={11} />
                                                     <span>{item.notaFutura ? 'Editar anotação futura' : '+ Anotar abordagem futura'}</span>
@@ -901,6 +1131,165 @@ export function Retencao({
                     </div>
                 )}
             </div>
+
+            {/* MODAL ESPECÍFICO: "LANÇAR DESCONTO RETENÇÃO" */}
+            {isDescontoModalOpen && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 no-print"
+                    onClick={() => setIsDescontoModalOpen(false)}
+                >
+                    <div
+                        className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl border border-neutral-200 dark:border-neutral-800 w-full max-w-lg overflow-hidden animate-fade-in"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="p-5 bg-gradient-to-r from-[#E3000F] to-red-700 text-white flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                                    <Tag size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black uppercase tracking-wider">
+                                        Lançar Desconto Retenção
+                                    </h3>
+                                    <p className="text-[11px] text-white/85">
+                                        Sinaliza imediatamente à Gestão o desconto aplicado pelo vendedor
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsDescontoModalOpen(false)}
+                                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSubmitDescontoRetencao} className="p-5 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                                        Celular / Linha Titular <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <input
+                                        type="tel"
+                                        value={descontoForm.celular}
+                                        onChange={(e) => setDescontoForm({ ...descontoForm, celular: applyPhoneMask(e.target.value) })}
+                                        placeholder="(11) 99999-9999"
+                                        maxLength={15}
+                                        required
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-black text-neutral-900 dark:text-white outline-none focus:border-[#E3000F]"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                                        Nome do Cliente
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={descontoForm.nome}
+                                        onChange={(e) => setDescontoForm({ ...descontoForm, nome: e.target.value })}
+                                        placeholder="Ex: João Silva"
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-bold uppercase text-neutral-900 dark:text-white outline-none focus:border-[#E3000F]"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                                        Desconto / Benefício Aplicado <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={descontoForm.valorDesconto}
+                                        onChange={(e) => setDescontoForm({ ...descontoForm, valorDesconto: e.target.value })}
+                                        placeholder="Ex: R$ 20,00 OFF / 12 meses"
+                                        required
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-black uppercase text-[#E3000F] dark:text-rose-400 outline-none focus:border-[#E3000F]"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                                        Sistema Utilizado <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {['SIMPLIFICA', 'NETSALES'].map(op => (
+                                            <button
+                                                key={op}
+                                                type="button"
+                                                onClick={() => setDescontoForm({ ...descontoForm, tipoOperacao: op })}
+                                                className={`py-2.5 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                                                    descontoForm.tipoOperacao === op
+                                                        ? 'bg-[#E3000F] text-white border-[#E3000F]'
+                                                        : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                                                }`}
+                                            >
+                                                {op}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 block">
+                                    Produtos Atuais do Cliente <span className="text-[#E3000F]">*</span>
+                                </label>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {SERVICOS_CATALOGO.map(sc => {
+                                        const active = (descontoForm.servicos || []).includes(sc.id);
+                                        return (
+                                            <button
+                                                key={sc.id}
+                                                type="button"
+                                                onClick={() => toggleDescontoServico(sc.id)}
+                                                className={`py-2 px-2.5 rounded-xl border text-[11px] font-black uppercase transition-all cursor-pointer ${
+                                                    active
+                                                        ? sc.activeClass
+                                                        : 'bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400'
+                                                }`}
+                                            >
+                                                {sc.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
+                                    Motivo / Observação da Retenção
+                                </label>
+                                <input
+                                    type="text"
+                                    value={descontoForm.motivo}
+                                    onChange={(e) => setDescontoForm({ ...descontoForm, motivo: e.target.value })}
+                                    placeholder="Ex: Cliente solicitou redução de fatura, fidelizado por 12 meses..."
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
+                                />
+                            </div>
+
+                            <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-neutral-100 dark:border-neutral-800">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsDescontoModalOpen(false)}
+                                    className="px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-6 py-2.5 rounded-xl bg-[#E3000F] hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-md shadow-red-500/20 flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Check size={15} />
+                                    <span>Confirmar Desconto Retenção</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

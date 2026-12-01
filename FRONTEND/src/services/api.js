@@ -318,11 +318,12 @@ export const fetchProfileAPI = async (username) => {
     return handleResponse(res);
 };
 
-export const enviarIdeiaScriptAPI = async (titulo, ideia, autor, loja) => {
+export const enviarIdeiaScriptAPI = async (titulo, ideia, autor, loja, storeIdOverride) => {
+    const storeId = storeIdOverride || getActiveStoreId();
     const res = await authFetch(`${API_URL}/api/sistemas/scripts/ideia`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ titulo, ideia, autor, loja })
+        body: JSON.stringify({ titulo, ideia, autor, loja, storeId })
     });
     return handleResponse(res);
 };

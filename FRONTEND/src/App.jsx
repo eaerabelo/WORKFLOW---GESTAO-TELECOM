@@ -1166,8 +1166,8 @@ export default function App() {
   const sidebarSections = [
     { name: 'ACESSOS', icon: <Key size={18} /> },
     { name: 'CAMPANHAS', icon: <Megaphone size={18} /> },
-    { name: 'VISÃO 360', icon: <Users size={18} /> },
-    { name: 'CONTROLE-SIMCARD', icon: <Phone size={18} /> },
+    { name: 'VISÃO 360°', icon: <Users size={18} /> },
+    { name: "SIMCARD'S", icon: <Phone size={18} /> },
     { name: 'ESCALA DE TRABALHO', icon: <CalendarDays size={18} /> },
     { name: 'FATOR RV', icon: <Calculator size={18} /> },
     { name: 'GESTÃO', icon: <Target size={18} /> },
@@ -1187,13 +1187,13 @@ export default function App() {
   // Determina através de variáveis booleanas as permissões de acordo com os cargos
   const userRoleUpper = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
   const isGerente = ['GERENTE', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const isSeniorEquivalent = ['SENIOR', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const isSeniorEquivalent = ['SENIOR', 'SÊNIOR', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   
-  const canModifySimcard = ['GERENTE', 'SENIOR', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const canModifySimcard = ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const canEditSchedule = isGerente;
   const hasScheduleAccess = ['GERENTE', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const hasMetaAccess = ['GERENTE', 'SENIOR', 'ADMINISTRAÇÃO', 'ADM', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const canEditMeta = ['GERENTE', 'SENIOR', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const hasMetaAccess = ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const canEditMeta = ['GERENTE', 'SENIOR', 'SÊNIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const hasParcialAccess = ['GERENTE', 'SENIOR', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const hasAreaLojasAccess = ['GERENTE', 'SENIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const isVendedor = !userRoleUpper || userRoleUpper === 'VENDEDOR' || userRoleUpper.includes('VENDEDOR');
@@ -1674,9 +1674,9 @@ export default function App() {
             <Gestao hasAccess={hasMetaAccess} canEdit={canEditMeta} setAuthModal={setAuthModal} goalsDB={goalsDB} setGoalsDB={setGoalsDB} currentYYYYMM={currentYYYYMM} usersDB={usersDB} salesData={salesData} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
           ) : activeTab === 'VENDA' ? (
             <Venda salesData={salesData} setSalesData={handleSetSalesData} isVendedor={isVendedor} globalUser={globalUser} usersDB={usersDB} globalMonth={globalMonth} />
-          ) : activeTab === 'CONTROLE-SIMCARD' ? (
+          ) : (activeTab === "SIMCARD'S" || activeTab === 'CONTROLE-SIMCARD') ? (
             <ControleSimcard simcardsData={simcardsData} setSimcardsData={handleSetSimcardsData} canModifySimcard={canModifySimcard} globalUser={globalUser} setAuthModal={setAuthModal} usersDB={usersDB} simcardSellerTabs={simcardSellerTabs} setSimcardSellerTabs={setSimcardSellerTabs} />
-          ) : (activeTab === 'VISÃO 360' || activeTab === 'COLABORADORES') ? (
+          ) : (activeTab === 'VISÃO 360°' || activeTab === 'VISÃO 360' || activeTab === 'COLABORADORES') ? (
             <Colaboradores selectedSeller={selectedSeller} setSelectedSeller={setSelectedSeller} isVendedor={isVendedor} globalUser={globalUser} salesData={salesData} goalsDB={goalsDB} usersDB={usersDB} setAuthModal={setAuthModal} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
           ) : activeTab === 'ESCALA DE TRABALHO' ? (
             <EscalaTrabalho canEditSchedule={canEditSchedule} scheduleData={scheduleData} setScheduleData={setScheduleData} monthlyOverrides={monthlyOverrides} setMonthlyOverrides={setMonthlyOverrides} hasAccess={hasScheduleAccess} setAuthModal={setAuthModal} usersDB={usersDB} />

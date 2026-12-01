@@ -14,6 +14,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
         { key: 'fibra', label: 'FIBRA', metaKey: 'fibra' },
         { key: 'tv', label: 'TV+', metaKey: 'tv' },
         { key: 'aparelho', label: 'APARELHO', metaKey: 'aparelho' },
+        { key: 'claroUp', label: 'CLARO UP', metaKey: 'claroUp' },
         { key: 'acessorio', label: 'ACESSÓRIO', metaKey: 'acessorio' },
         { key: 'seguro', label: 'SEGURO', metaKey: 'seguro' },
         { key: 'pelicula', label: 'PELÍCULA', metaKey: 'pelicula' },
@@ -100,6 +101,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
                     fibra: 0,
                     tv: 0,
                     aparelho: 0,
+                    claroUp: 0,
                     acessorio: 0,
                     pelicula: 0,
                     seguro: 0,
@@ -127,6 +129,8 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
             const op = String(sale.operacao || '').toUpperCase();
             const sub = String(sale.subProduto || '').toUpperCase();
+            const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
+            const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
 
             if (pBase.includes('PME') && !pBase.includes('FIBRA')) { grossPme += q; }
             else if (pBase.includes('PÓS') || pBase.includes('POS')) { if (op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA')) migracaoPos += q; else posTt += q; }
@@ -153,6 +157,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             sellerMap[v].fibra += (fibra + bl);
             sellerMap[v].tv += (tv + tvBox);
             sellerMap[v].aparelho += aparelho;
+            if (isClaroUp) sellerMap[v].claroUp += q;
             sellerMap[v].acessorio += acessorio;
             sellerMap[v].pelicula += pelicula;
             sellerMap[v].seguro += seguro;
@@ -165,7 +170,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
     const storeMetrics = useMemo(() => {
         const result = {
             receita: 0, gross: 0, posTotal: 0, controleTotal: 0, urTotal: 0,
-            fibra: 0, tv: 0, aparelho: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
+            fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
         };
         currentMonthSales.forEach(sale => {
             let valString = sale.receita !== undefined ? sale.receita : sale.valor_total;
@@ -184,6 +189,9 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
             const op = String(sale.tipoOperacao || sale.operacao || '').toUpperCase();
             const sub = String(sale.subOption || sale.subProduto || '').toUpperCase();
+            const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
+            const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            if (isClaroUp) result.claroUp += q;
 
             let isGross = false, isPos = false, isControle = false;
 

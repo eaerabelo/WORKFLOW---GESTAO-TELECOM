@@ -44,14 +44,14 @@ export const Scripts = ({ globalUser, usersDB = {} }) => {
         const toastId = toast.loading('Enviando ideia de script para o desenvolvedor...');
 
         try {
-            await enviarIdeiaScriptAPI(ideiaTitulo.trim() || 'Ideia de Script', ideiaTexto.trim(), userName, storeName);
-            toast.success('Ideia de Script enviada com sucesso para matheusrabelo@gmail.com!', { id: toastId, duration: 5000 });
+            const resp = await enviarIdeiaScriptAPI(ideiaTitulo.trim() || 'Ideia de Script', ideiaTexto.trim(), userName, storeName, globalUser?.storeId);
+            toast.success(resp?.message || 'Ideia de Script enviada com sucesso via Mailer para workflow.sistem@gmail.com!', { id: toastId, duration: 5000 });
             setIdeiaTitulo('');
             setIdeiaTexto('');
             setIsIdeiaAberta(false);
         } catch (error) {
-            console.error('Erro ao enviar ideia:', error);
-            toast.error('Erro ao enviar ideia: ' + (error.message || 'Falha na rede.'), { id: toastId });
+            console.error('Erro ao enviar ideia via Mailer:', error);
+            toast.error('Resposta do Mailer: ' + (error.message || 'Falha ao enviar para workflow.sistem@gmail.com.'), { id: toastId, duration: 6000 });
         } finally {
             setIsEnviando(false);
         }
@@ -132,7 +132,7 @@ export const Scripts = ({ globalUser, usersDB = {} }) => {
                         <h3 className="font-extrabold text-sm uppercase tracking-wide">Caixa Digital de Ideias • Envio Direto</h3>
                     </div>
                     <p className="text-xs text-neutral-600 dark:text-neutral-300 mb-3.5 leading-relaxed">
-                        Envie sua sugestão de script. A mensagem será encaminhada diretamente para o e-mail <strong>matheusrabelo@gmail.com</strong> com o assunto prefixado <strong>"IDEIA SCRIPT - WORKFLOW SISTEMA"</strong>.
+                        Envie sua sugestão de script via <strong>Mailer</strong>. A mensagem será encaminhada diretamente para o e-mail <strong>workflow.sistem@gmail.com</strong> com o assunto prefixado <strong>"IDEIA SCRIPT - WORKFLOW SISTEMA"</strong>.
                     </p>
                     <form onSubmit={handleEnviarIdeia} className="space-y-3">
                         <div>

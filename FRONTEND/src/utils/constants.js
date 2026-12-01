@@ -21,7 +21,7 @@ export const PRODUTOS = [
 
 export const METAS_PADRAO = {
     receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0,
-    fibra: 0, tv: 0, fixo: 0, aparelho: 0, acessorio: 0, pelicula: 0, seguro: 0,
+    fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0,
     mesh: 0, trocafy: 0, mplay: 0
 };
 

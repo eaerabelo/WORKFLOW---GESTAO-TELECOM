@@ -218,7 +218,6 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             receita: '',
             isReceitaReadonly: false,
             contrato: '',
-            celular: '',
             tipoOperacao: '',
             portabilidade: '',
             operadoraOrigem: '',
@@ -374,6 +373,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         if (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Atenção: Selecione a operadora de origem da portabilidade.'); return; }
         if (getSubOptions().length > 0 && !subOption) { setFormError('Atenção: Selecione a especificação (Plano/Velocidade) do produto.'); return; }
         if (isServico && !tipoOperacao) { setFormError('Atenção: Selecione o Tipo de Operação (Ativação, Upgrade, etc).'); return; }
+        const celularDigits = String(formData.celular || '').replace(/\D/g, '');
+        if (celularDigits.length < 10) {
+            const msg = 'Atenção: O Número de Celular do cliente (com DDD) é obrigatório para finalizar a venda.';
+            setFormError(msg);
+            toast.error(msg);
+            return;
+        }
         if (requiresContrato && !contrato) { setFormError(`O campo Contrato é obrigatório para a venda de ${produto}.`); return; }
 
         let cidadeAuto = '';
@@ -414,7 +420,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             receita: valorParaGravar,
             comissao: valorComissao,
             valorBruto: valorBrutoFinal,
-            celular: !requiresContrato ? (formData.celular || '') : '',
+            celular: formData.celular || '',
             cpf: '',
             contrato: requiresContrato ? contrato : '-',
             portabilidade: finalPortabilidade,
@@ -515,7 +521,17 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
     const handleSubmitCombo = () => {
         if (comboItems.length === 0) { setFormError('Adicione pelo menos um produto ao combo.'); return; }
-        // CPF / CNPJ do titular agora é opcional no combo
+
+        const missingCelular = comboItems.some(item => {
+            const digits = String(item.celular || comboGlobal.celular || '').replace(/\D/g, '');
+            return digits.length < 10;
+        });
+        if (missingCelular) {
+            const msg = 'Atenção: O Número de Celular do cliente (com DDD) é obrigatório para finalizar a venda.';
+            setFormError(msg);
+            toast.error(msg);
+            return;
+        }
 
         const hasResidential = comboItems.some(i => (PRODUTOS_CONTRATO_OBRIGATORIO || []).includes(i.produtoBase || i.produto));
         if (hasResidential && !comboGlobal.contrato) { setFormError('O Contrato é obrigatório, pois há produtos residenciais adicionados no combo.'); return; }
@@ -558,7 +574,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 id: currentId++, vendedor: item.vendedor, data: convertToBRDate(item.data), qtda: item.qtda, portabilidade: item.portabilidade, operadoraOrigem: item.operadoraOrigem, combo: item.combo,
                 produtoBase: item.produtoBase || item.produto, subOption: item.subOption, produto: item.subOption ? `${item.produtoBase || item.produto} (${item.subOption})` : (item.produtoBase || item.produto),
                 receita: valorComissao, comissao: valorComissao, valorBruto: itemBrutoFinal,
-                celular: !isItemResidential ? itemCelular : '',
+                celular: itemCelular,
                 cpf: '', contrato: isItemResidential ? comboGlobal.contrato : '-',
                 mplay: item.mplay, adicionais: cleanedAdicionais, tipoOperacao: item.tipoOperacao, seguroOption: item.seguroOption || '',
                 dataInstalacao: isItemResidential ? (item.dataInstalacao || '') : '',
@@ -805,15 +821,21 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                     <td className="px-6 py-3 text-center"><span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${sale.tipoOperacao === 'ATIVAÇÃO' ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400' : sale.tipoOperacao === 'MIGRAÇÃO' ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400' : 'text-neutral-400'}`}>{sale.tipoOperacao || '-'}</span></td>
                                     <td className="px-6 py-3 font-medium text-neutral-800 dark:text-neutral-200">{applyCurrencyMask(sale.receita)}</td>
                                     <td className="px-6 py-3 font-mono text-xs">
-                                        {sale.celular ? (
-                                            <span className="text-neutral-800 dark:text-neutral-200 font-semibold flex items-center gap-1.5">
-                                                <span className="text-[#E3000F] font-bold text-[10px] bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded">CEL</span>
-                                                {sale.celular}
-                                            </span>
-                                        ) : (sale.contrato && sale.contrato !== '-') ? (
-                                            <span className="text-neutral-600 dark:text-neutral-300">
-                                                {sale.contrato}
-                                            </span>
+                                        {(sale.celular || (sale.contrato && sale.contrato !== '-')) ? (
+                                            <div className="flex flex-col gap-1">
+                                                {sale.celular && (
+                                                    <span className="text-neutral-800 dark:text-neutral-200 font-semibold flex items-center gap-1.5">
+                                                        <span className="text-[#E3000F] font-bold text-[10px] bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded">CEL</span>
+                                                        {sale.celular}
+                                                    </span>
+                                                )}
+                                                {(sale.contrato && sale.contrato !== '-') && (
+                                                    <span className="text-neutral-600 dark:text-neutral-300 text-[11px] flex items-center gap-1.5">
+                                                        <span className="text-neutral-500 font-bold text-[9.5px] bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">CTR</span>
+                                                        {sale.contrato}
+                                                    </span>
+                                                )}
+                                            </div>
                                         ) : (
                                             <span className="text-neutral-300 dark:text-neutral-600">-</span>
                                         )}
@@ -926,7 +948,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                 </select>
                                             </div>
                                         )}
-                                        {requiresContrato ? (
+                                        {requiresContrato && (
                                             <div className="space-y-1.5 relative animate-fade-in">
                                                 <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
                                                     <span>Contrato Residencial <span className="text-[#E3000F]">*</span></span>
@@ -940,22 +962,22 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                     className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-mono border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
                                                 />
                                             </div>
-                                        ) : (
-                                            <div className="space-y-1.5 relative animate-fade-in">
-                                                <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                    <span>Número de Celular (Cliente)</span>
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    name="celular"
-                                                    value={formData.celular}
-                                                    onChange={handleFormChange}
-                                                    placeholder="(XX) XXXXX-XXXX"
-                                                    maxLength={15}
-                                                    className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                                />
-                                            </div>
                                         )}
+                                        <div className="space-y-1.5 relative animate-fade-in">
+                                            <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
+                                                <span>Número de Celular (Cliente) <span className="text-[#E3000F]">*</span></span>
+                                            </label>
+                                            <input
+                                                type="tel"
+                                                name="celular"
+                                                required
+                                                value={formData.celular}
+                                                onChange={handleFormChange}
+                                                placeholder="(XX) XXXXX-XXXX"
+                                                maxLength={15}
+                                                className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                                            />
+                                        </div>
                                         {isResidencial && (
                                             <div className="space-y-1.5 animate-fade-in bg-blue-50/40 dark:bg-blue-950/20 p-2.5 -m-1 rounded-xl border border-blue-200/70 dark:border-blue-800/50">
                                                 <div className="flex items-center justify-between gap-2">
@@ -1145,24 +1167,22 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                         <div className="space-y-4 pt-4 border-t border-neutral-200 dark:border-neutral-700 shrink-0">
                                             {(() => {
                                                 const hasResidential = comboItems.some(i => isResidencialProduct(i.produtoBase || i.produto));
-                                                const hasMovelOuVenda = comboItems.length === 0 || comboItems.some(i => !isResidencialProduct(i.produtoBase || i.produto));
                                                 return (
                                                     <div className="space-y-3">
-                                                        {hasMovelOuVenda && (
-                                                            <div className="space-y-1.5 relative">
-                                                                <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                                    <span>Número de Celular (Cliente/Titular)</span>
-                                                                </label>
-                                                                <input
-                                                                    type="text"
-                                                                    value={comboGlobal.celular}
-                                                                    onChange={e => setComboGlobal({ ...comboGlobal, celular: applyPhoneMask(e.target.value) })}
-                                                                    placeholder="(XX) XXXXX-XXXX"
-                                                                    maxLength={15}
-                                                                    className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                                                />
-                                                            </div>
-                                                        )}
+                                                        <div className="space-y-1.5 relative">
+                                                            <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
+                                                                <span>Número de Celular (Cliente/Titular) <span className="text-[#E3000F]">*</span></span>
+                                                            </label>
+                                                            <input
+                                                                type="tel"
+                                                                required
+                                                                value={comboGlobal.celular}
+                                                                onChange={e => setComboGlobal({ ...comboGlobal, celular: applyPhoneMask(e.target.value) })}
+                                                                placeholder="(XX) XXXXX-XXXX"
+                                                                maxLength={15}
+                                                                className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                                                            />
+                                                        </div>
                                                         {hasResidential && (
                                                             <div className="space-y-1.5 relative">
                                                                 <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">

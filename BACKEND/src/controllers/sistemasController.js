@@ -1,3 +1,6 @@
+import { MailerSend, EmailParams, Sender, Recipient } from 'mailersend';
+import { getOracleConnection } from '../config/oracle.js';
+
 export const getSistemas = async (req, res) => {
     try {
         const ALL_LINKS = [
@@ -338,47 +341,154 @@ export const calcularProposta = async (req, res) => {
 };
 
 export const enviarIdeiaScript = async (req, res) => {
+    const { titulo, ideia, autor, loja, storeId } = req.body || {};
+    if (!ideia || !String(ideia).trim()) {
+        return res.status(400).json({ error: "O texto da ideia de script é obrigatório." });
+    }
+
+    const destinatario = 'workflow.sistem@gmail.com';
+    const assunto = "IDEIA SCRIPT - WORKFLOW SISTEMA";
+    const dataEnvio = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const tituloLimpo = String(titulo || 'Sem Título').trim();
+    const autorLimpo = String(autor || 'Colaborador').trim();
+    const lojaLimpa = String(loja || 'Loja WorkFlow').trim();
+    const ideiaLimpa = String(ideia).trim();
+
+    const corpoTexto = `Nova Ideia de Script recebida pelo WorkFlow:\n\nTítulo: ${tituloLimpo}\nColaborador: ${autorLimpo}\nLoja: ${lojaLimpa}\n\nIdeia:\n${ideiaLimpa}\n\nEnviado em: ${dataEnvio}`;
+
+    const escapeHtml = (str) => String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const corpoHtml = `
+    <div style="font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f9fafb; padding: 24px 16px; color: #262626;">
+      <div style="max-width: 540px; margin: 0 auto; background-color: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
+        <div style="background-color: #171717; padding: 20px; text-align: center;">
+          <img src="https://workflow-sistema.web.app/logo-workflow-animada.gif" alt="WORKFLOW" width="200" style="display: block; margin: 0 auto; max-width: 200px; height: auto; border: 0;" />
+        </div>
+        <div style="padding: 24px;">
+          <span style="display: inline-block; background-color: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 800; letter-spacing: 1px; padding: 4px 10px; border-radius: 999px; text-transform: uppercase;">Nova Sugestão de Script</span>
+          <h2 style="margin: 12px 0 8px; font-size: 19px; color: #171717;">${escapeHtml(tituloLimpo)}</h2>
+          <p style="margin: 0 0 16px; font-size: 13px; color: #525252;">
+            <strong>Colaborador:</strong> ${escapeHtml(autorLimpo)} &nbsp;•&nbsp; <strong>Loja:</strong> ${escapeHtml(lojaLimpa)}<br/>
+            <strong>Data/Hora:</strong> ${escapeHtml(dataEnvio)}
+          </p>
+          <div style="background-color: #f5f5f5; border-left: 4px solid #E3000F; padding: 14px 16px; border-radius: 8px; font-family: monospace; font-size: 13px; white-space: pre-wrap; color: #171717;">${escapeHtml(ideiaLimpa)}</div>
+        </div>
+        <div style="background-color: #fafafa; border-top: 1px solid #e5e5e5; padding: 12px 20px; text-align: center; font-size: 11px; color: #737373;">
+          Enviado automaticamente pelo <strong>WorkFlow Sistema</strong> via Mailer para <strong>${destinatario}</strong>
+        </div>
+      </div>
+    </div>`;
+
+    // 1. Registro seguro em banco Oracle (CONFIGURACOES.ideiasScripts) para auditoria e contingência
+    let savedInOracle = false;
+    const activeStore = String(storeId || process.env.STORE_ID || 'uniao_osasco').trim();
+    let conn;
     try {
-        const { titulo, ideia, autor, loja } = req.body;
-        if (!ideia || !ideia.trim()) {
-            return res.status(400).json({ error: "O texto da ideia de script é obrigatório." });
+        conn = await getOracleConnection();
+        const result = await conn.execute(`SELECT DOCUMENT_DATA FROM CONFIGURACOES WHERE STORE_ID = :storeId`, { storeId: activeStore });
+        if (result.rows.length > 0) {
+            const doc = JSON.parse(result.rows[0].DOCUMENT_DATA || '{}');
+            const lista = Array.isArray(doc.ideiasScripts) ? doc.ideiasScripts : [];
+            lista.unshift({
+                id: `ideia_${Date.now()}`,
+                titulo: tituloLimpo,
+                ideia: ideiaLimpa,
+                autor: autorLimpo,
+                loja: lojaLimpa,
+                destinatario,
+                criadoEm: dataEnvio
+            });
+            doc.ideiasScripts = lista.slice(0, 200);
+            await conn.execute(
+                `UPDATE CONFIGURACOES SET DOCUMENT_DATA = :docData, UPDATED_AT = CURRENT_TIMESTAMP WHERE STORE_ID = :storeId`,
+                { docData: JSON.stringify(doc), storeId: activeStore },
+                { autoCommit: true }
+            );
+            savedInOracle = true;
+        }
+    } catch (dbErr) {
+        console.warn('Aviso ao gravar backup da ideia no Oracle:', dbErr.message);
+    } finally {
+        if (conn) {
+            try { await conn.close(); } catch (_) { /* ignore */ }
+        }
+    }
+
+    // 2. Disparo via Mailer (Suporte a SMTP Nodemailer se configurado ou MailerSend oficial do projeto — SEM EmailJS)
+    try {
+        if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+            const nodemailerMod = await import('nodemailer');
+            const nodemailer = nodemailerMod.default || nodemailerMod;
+            const transporter = nodemailer.createTransport({
+                host: process.env.SMTP_HOST || 'smtp.gmail.com',
+                port: Number(process.env.SMTP_PORT) || 465,
+                secure: (Number(process.env.SMTP_PORT) || 465) === 465,
+                auth: {
+                    user: process.env.SMTP_USER.trim(),
+                    pass: process.env.SMTP_PASS.trim()
+                }
+            });
+            const info = await transporter.sendMail({
+                from: `"WorkFlow Sistema" <${process.env.SMTP_USER.trim()}>`,
+                to: destinatario,
+                subject: assunto,
+                text: corpoTexto,
+                html: corpoHtml
+            });
+            return res.status(200).json({
+                success: true,
+                provider: 'nodemailer-smtp',
+                destinatario,
+                messageId: info.messageId,
+                savedInOracle,
+                message: `Ideia enviada com sucesso via Mailer (SMTP) para ${destinatario}!`
+            });
         }
 
-        const destinatario = 'matheusrabelo@gmail.com';
-        const assunto = "IDEIA SCRIPT - WORKFLOW SISTEMA";
-        const corpoMensagem = `Nova Ideia de Script recebida pelo WorkFlow:\n\nTítulo: ${titulo || 'Sem Título'}\nColaborador: ${autor || 'Vendedor'}\nLoja: ${loja || 'Loja'}\n\nIdeia:\n${ideia}\n\nEnviado em: ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`;
+        const apiKey = (process.env.MAILERSEND_API_KEY && process.env.MAILERSEND_API_KEY.trim())
+            ? process.env.MAILERSEND_API_KEY.trim()
+            : 'mlsn.a25feb8af29d7f19472dd574a607354c9fa6bca836169c726bef1501a839b589';
 
-        const privateKey = (process.env.EMAILJS_PRIVATE_KEY && process.env.EMAILJS_PRIVATE_KEY.trim()) 
-            ? process.env.EMAILJS_PRIVATE_KEY.trim() 
-            : 'H5l_daPUXm0mgqmcdg_cf';
+        const fromEmail = (process.env.MAILERSEND_FROM_EMAIL && process.env.MAILERSEND_FROM_EMAIL.trim())
+            ? process.env.MAILERSEND_FROM_EMAIL.trim()
+            : 'nao-responda@test-pzkmgq7me52l059v.mlsender.net';
 
-        const payload = {
-            service_id: process.env.EMAILJS_SERVICE_ID || 'service_kpr1ksb',
-            template_id: 'template_6wuyizw',
-            user_id: process.env.EMAILJS_PUBLIC_KEY || 'tRgcNBg8P036AeS_l',
-            accessToken: privateKey,
-            template_params: {
-                to_name: 'Matheus Rabelo',
-                to_email: destinatario,
-                codigo: assunto,
-                message: corpoMensagem
-            }
-        };
+        const mailerSend = new MailerSend({ apiKey });
+        const sentFrom = new Sender(fromEmail, 'WorkFlow Sistema');
+        const recipients = [new Recipient(destinatario, 'WorkFlow Sistema')];
 
-        const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+        const emailParams = new EmailParams()
+            .setFrom(sentFrom)
+            .setTo(recipients)
+            .setSubject(assunto)
+            .setText(corpoTexto)
+            .setHtml(corpoHtml);
+
+        const mailerResp = await mailerSend.email.send(emailParams);
+
+        return res.status(200).json({
+            success: true,
+            provider: 'mailersend',
+            destinatario,
+            statusCode: mailerResp?.statusCode || 202,
+            savedInOracle,
+            message: `Ideia de script enviada com sucesso via Mailer para ${destinatario}!`
         });
-
-        if (!response.ok) {
-            const errTxt = await response.text();
-            console.error('Falha EmailJS ao enviar ideia de script:', errTxt);
-        }
-
-        res.status(200).json({ success: true, message: "Ideia de script enviada com sucesso para o e-mail do desenvolvedor!" });
     } catch (error) {
-        console.error('Erro ao processar ideia de script:', error);
-        res.status(500).json({ error: 'Erro ao enviar ideia de script: ' + (error.message || 'Falha interna.') });
+        const statusCode = error?.statusCode || 502;
+        const providerMsg = error?.body?.message || error?.message || 'Falha de autenticação/envio no servidor Mailer.';
+        console.error('Erro Mailer ao enviar ideia de script para workflow.sistem@gmail.com:', statusCode, providerMsg);
+        return res.status(statusCode === 401 ? 502 : 500).json({
+            error: `Mailer respondeu (${statusCode}): ${providerMsg}${savedInOracle ? ' (Sugestão salva em backup no banco do sistema)' : ''}`,
+            provider: 'mailersend',
+            destinatario,
+            mailerStatus: statusCode,
+            mailerBody: error?.body || null,
+            savedInOracle
+        });
     }
 };

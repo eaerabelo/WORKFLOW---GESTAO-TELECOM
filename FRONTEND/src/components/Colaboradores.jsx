@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { METAS_PADRAO } from '../utils/constants';
 import { fetchColaboradoresDashboard } from '../services/api';
 
-export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, globalUser, salesData = [], setAuthModal, globalMonth, setGlobalMonth, usersDB = {} }) => {
+export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, globalUser, salesData = [], goalsDB = {}, setAuthModal, globalMonth, setGlobalMonth, usersDB = {} }) => {
     const [activeSubTab, setActiveSubTab] = useState('DESEMPENHO');
     const monthFilter = globalMonth;
     const setMonthFilter = setGlobalMonth;
@@ -30,10 +30,17 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
             }
         };
         loadData();
-    }, [monthFilter, globalUser?.name, globalUser?.photoUrl]);
+    }, [monthFilter, globalUser?.name, globalUser?.photoUrl, salesData?.length, goalsDB?.[monthFilter]?.lastUpdated, goalsDB?.[monthFilter]?.claroUp]);
 
     const safeVendedores = dashboardData?.safeVendedores || [];
-    const individualMetas = dashboardData?.individualMetas || METAS_PADRAO;
+    const baseIndividualMetas = dashboardData?.individualMetas || METAS_PADRAO;
+    const liveClaroUpGoal = goalsDB?.[monthFilter]?.claroUp !== undefined
+        ? Math.ceil((Number(goalsDB[monthFilter].claroUp) || 0) / Math.max(1, safeVendedores.length || 1))
+        : (Number(baseIndividualMetas.claroUp) || 0);
+    const individualMetas = {
+        ...baseIndividualMetas,
+        claroUp: liveClaroUpGoal
+    };
     const sellerMetricsMap = dashboardData?.sellerMetricsMap || {};
     const rankings = dashboardData?.rankings || {};
     const sellerDailyData = dashboardData?.sellerDailyData || {};
@@ -65,14 +72,38 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
     const getSellerMetrics = (sellerName) => {
         const base = sellerMetricsMap[sellerName] || {
             totalReceita: 0, volControle: 0, volPosPago: 0, volPosTotal: 0,
-            volFibra: 0, volTv: 0, volUrTotal: 0, volAparelho: 0, volAcessorio: 0,
+            volFibra: 0, volTv: 0, volUrTotal: 0, volAparelho: 0, volClaroUp: 0, volAcessorio: 0,
             volPelicula: 0, volSeguro: 0, volMesh: 0, volTrocafy: 0, volMPlay: 0
         };
 
-        // Garante cálculo em tempo real de Migrações, Ativações e Portabilidade
+        // Garante cálculo em tempo real de Claro Up, Migrações, Ativações e Portabilidade assim que lançado
         let volMigracao = base.volMigracao;
         let volAtivacao = base.volAtivacao;
         let volPortabilidade = base.volPortabilidade;
+        let liveClaroUp = 0;
+        let hasLiveSalesForSeller = false;
+
+        (salesData || []).forEach(sale => {
+            if (String(sale.vendedor || '').trim().toUpperCase() !== String(sellerName || '').trim().toUpperCase() || !sale.data) return;
+            let saleMonth = '';
+            if (sale.data.includes('/')) {
+                const parts = sale.data.split('/');
+                if (parts.length === 3) saleMonth = `${parts[2]}-${parts[1].padStart(2, '0')}`;
+            } else if (sale.data.includes('-')) {
+                saleMonth = sale.data.slice(0, 7);
+            }
+            if (saleMonth !== monthFilter) return;
+            hasLiveSalesForSeller = true;
+
+            const p = String(sale.produto || '').toUpperCase();
+            const pBase = String(sale.produtoBase || sale.produto || '').toUpperCase();
+            const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
+            const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
+            if (isClaroUp) liveClaroUp += q;
+        });
+
+        const volClaroUp = Math.max(Number(base.volClaroUp) || 0, hasLiveSalesForSeller ? liveClaroUp : 0);
 
         if (volMigracao === undefined || volAtivacao === undefined || volPortabilidade === undefined) {
             volMigracao = 0;
@@ -111,7 +142,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
             });
         }
 
-        return { ...base, volMigracao, volAtivacao, volPortabilidade };
+        return { ...base, volClaroUp, volMigracao, volAtivacao, volPortabilidade };
     };
 
     const handleSellerClick = (seller) => {
@@ -135,7 +166,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
         const mm = parseInt(mStr, 10);
         if (!yy || !mm) return { trendElapsedDays: null, trendTotalDays: null, isCurrentMonth: false };
         const total = new Date(yy, mm, 0).getDate();
-        
+
         // Uso estrito do horário de São Paulo para evitar distorções de fuso horário
         const todayStr = getTodaySP();
         const [cyStr, cmStr, cdStr] = todayStr.split('-');
@@ -162,6 +193,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
         { key: 'fibra', label: 'FIBRA' },
         { key: 'tv', label: 'TV+' },
         { key: 'aparelho', label: 'APARELHOS' },
+        { key: 'claroUp', label: 'CLARO UP' },
         { key: 'acessorio', label: 'ACESSÓRIOS' },
         { key: 'pelicula', label: 'PELÍCULAS' },
         { key: 'seguro', label: 'SEGURO' },
@@ -183,7 +215,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                     </div>
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <h2 className="text-sm sm:text-lg font-bold text-neutral-800 dark:text-neutral-100 truncate">Desempenho da Equipe</h2>
+                            <h2 className="text-sm sm:text-lg font-bold text-neutral-800 dark:text-neutral-100 truncate">VISÃO 360° — Desempenho da Equipe</h2>
                             <span className="bg-[#E3000F] text-white text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full shadow-sm shrink-0">
                                 {safeVendedores.length} Vendedores
                             </span>
@@ -408,6 +440,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                             { label: 'Fibra', meta: individualMetas.fibra, real: metrics.volFibra, isCurrency: false, nec: necFibra },
                             { label: 'TV+ / Box', meta: individualMetas.tv, real: metrics.volTv, isCurrency: false, nec: necTv },
                             { label: 'Aparelhos', meta: individualMetas.aparelho, real: metrics.volAparelho, isCurrency: false, nec: calcNec(individualMetas.aparelho, metrics.volAparelho, false) },
+                            { label: 'Claro Up', meta: individualMetas.claroUp || 0, real: metrics.volClaroUp || 0, isCurrency: false, nec: calcNec(individualMetas.claroUp || 0, metrics.volClaroUp || 0, false) },
                             { label: 'Acessórios', meta: individualMetas.acessorio, real: metrics.volAcessorio, isCurrency: false, nec: calcNec(individualMetas.acessorio, metrics.volAcessorio, false) },
                             { label: 'Películas', meta: individualMetas.pelicula, real: metrics.volPelicula, isCurrency: false, nec: calcNec(individualMetas.pelicula, metrics.volPelicula, false) },
                             { label: 'Seguro', meta: individualMetas.seguro, real: metrics.volSeguro, isCurrency: false, nec: calcNec(individualMetas.seguro, metrics.volSeguro, false) },
@@ -483,15 +516,37 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                 </div>
 
                                 <div className="bg-white dark:bg-neutral-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm flex flex-col">
-                                    <div className="flex items-center gap-2 mb-4 sm:mb-6">
-                                        <div className="p-2 bg-orange-50 dark:bg-orange-900/20 text-orange-500 dark:text-orange-400 rounded-lg"><Watch size={18} /></div>
-                                        <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-xs sm:text-sm uppercase tracking-wide">DEVICES</h3>
-                                    </div>
-                                    <div className="space-y-4 sm:space-y-6 mt-auto">
-                                        <ProgressBar label="Aparelhos" realizado={getSellerMetrics(selectedSeller).volAparelho} meta={individualMetas.aparelho} {...trendProps} />
-                                        <ProgressBar label="Acessórios" realizado={getSellerMetrics(selectedSeller).volAcessorio} meta={individualMetas.acessorio} {...trendProps} />
-                                        <ProgressBar label="Películas" realizado={getSellerMetrics(selectedSeller).volPelicula} meta={individualMetas.pelicula} {...trendProps} />
-                                    </div>
+                                    {(() => {
+                                        const mDev = getSellerMetrics(selectedSeller);
+                                        const qtdClaroUp = Number(mDev.volClaroUp) || 0;
+                                        const metaClaroUpVal = Number(individualMetas.claroUp) || 0;
+                                        const totalDevices = (Number(mDev.volAparelho) || 0) + (Number(mDev.volAcessorio) || 0) + (Number(mDev.volPelicula) || 0);
+                                        return (
+                                            <>
+                                                <div className="flex items-center justify-between gap-2 mb-4 sm:mb-5 flex-wrap">
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="p-2 bg-orange-50 dark:bg-orange-900/20 text-orange-500 dark:text-orange-400 rounded-lg"><Watch size={18} /></div>
+                                                        <div>
+                                                            <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-xs sm:text-sm uppercase tracking-wide">DEVICES</h3>
+                                                            <p className="text-[9.5px] sm:text-[10px] font-semibold text-neutral-400 dark:text-neutral-500">{totalDevices} itens vendidos no mês</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 dark:bg-[#E3000F]/15 border border-red-200/80 dark:border-[#E3000F]/30 shrink-0" title="Contagem automática de vendas com Claro Up">
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-[#E3000F] animate-pulse" />
+                                                        <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-[#E3000F] dark:text-red-400">
+                                                            Claro Up: {qtdClaroUp}{metaClaroUpVal > 0 ? ` / ${metaClaroUpVal}` : ''}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <div className="space-y-3.5 sm:space-y-4 mt-auto">
+                                                    <ProgressBar label="Aparelhos" realizado={mDev.volAparelho} meta={individualMetas.aparelho} {...trendProps} />
+                                                    <ProgressBar label="Claro Up" realizado={qtdClaroUp} meta={metaClaroUpVal} {...trendProps} />
+                                                    <ProgressBar label="Acessórios" realizado={mDev.volAcessorio} meta={individualMetas.acessorio} {...trendProps} />
+                                                    <ProgressBar label="Películas" realizado={mDev.volPelicula} meta={individualMetas.pelicula} {...trendProps} />
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
                                 </div>
 
                                 <div className="bg-white dark:bg-neutral-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm flex flex-col">

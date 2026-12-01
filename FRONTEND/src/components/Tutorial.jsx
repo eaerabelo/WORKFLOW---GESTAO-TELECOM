@@ -44,11 +44,11 @@ const TUTORIAIS_DATA = {
             descricao: 'Selecione a aba "VENDA CONJUNTA", adicione cada produto ao carrinho "+ Adicionar Produto ao Combo", confira o Resumo do Combo à direita, preencha os dados do cliente/contrato e clique em "Confirmar Venda Combo".'
         }
     ],
-    'CONTROLE-SIMCARD': [
+    "SIMCARD'S": [
         {
             imagem: imgSimcards,
-            titulo: 'Controle de Estoque de SIMCards (ICCID Físico & Virtual eSIM)',
-            descricao: 'Gerencie os lotes de chips físicos e eSIM por vendedor, acompanhe o Selo Digital automático "EM USO" ao copiar um ICCID e exporte o inventário para Excel quando necessário.'
+            titulo: "SIMCARD'S — Estoque de Chips (ICCID Físico & Virtual eSIM)",
+            descricao: 'Gerencie os lotes de chips físicos e eSIM, crie tabelas individuais quando necessário pela gestão, acompanhe o Selo Digital automático "EM USO" ao copiar um ICCID e exporte o inventário para Excel.'
         }
     ],
     'GEEK': [
@@ -123,7 +123,7 @@ export function Tutorial({ onClose, defaultTab, globalUser }) {
         'REGRAS E TERMOS',
         'VENDA INDIVIDUAL',
         'VENDA CONJUNTA (COMBO)',
-        'CONTROLE-SIMCARD',
+        "SIMCARD'S",
         'GEEK',
         'FATOR RV',
         ...(hasParcialAccess ? ['PARCIAL & FECHAMENTO'] : []),
@@ -134,6 +134,7 @@ export function Tutorial({ onClose, defaultTab, globalUser }) {
     const mapDefaultTabToTutorial = (tab) => {
         if (!tab) return 'REGRAS E TERMOS';
         if (tab === 'VENDA') return 'VENDA INDIVIDUAL';
+        if (tab === 'CONTROLE-SIMCARD') return "SIMCARD'S";
         if (TUTORIAIS_DATA[tab]) return tab;
         return 'REGRAS E TERMOS';
     };

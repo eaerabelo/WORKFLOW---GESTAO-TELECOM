@@ -987,7 +987,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                         title="Duplo clique para expandir/recolher as opções"
                     >
                         <CreditCard size={20} className="text-[#E3000F]" />
-                        <span>Controle de Estoque e SIM Cards</span>
+                        <span>SIMCARD'S</span>
                         {canModifySimcard ? (
                             <span className="bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-[10px] px-2 py-0.5 rounded flex items-center gap-1 font-bold uppercase ml-2">
                                 <Unlock size={12} /> Edição Liberada
