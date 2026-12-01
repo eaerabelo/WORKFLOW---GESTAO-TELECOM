@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getFirstName } from '../utils/nameFormatter.js';
-import { Lock, Unlock, FileSpreadsheet, Trash2, X, Copy, Check, CreditCard, Smartphone, Tv, ShieldCheck, Search, KeyRound } from 'lucide-react';
+import { Lock, Unlock, FileSpreadsheet, Trash2, X, Copy, Check, CreditCard, Smartphone, Tv, ShieldCheck, Search, KeyRound, UserPlus, Users, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { applyDateShortMask, applyCpfCnpjMask, applyCurrencyMask, getTodaySP } from '../utils/masks';
@@ -111,20 +111,40 @@ const CardFieldInput = ({ value, onCommit, placeholder, className = '', maskType
     );
 };
 
-export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcard, globalUser, setAuthModal, usersDB = {} }) => {
-    const safeVendedores = Object.values(usersDB || {})
-        .filter(u => !u?.role || u?.role === 'VENDEDOR')
-        .map(u => String(u?.name || ""))
-        .filter(Boolean);
+export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcard, globalUser, setAuthModal, usersDB = {}, simcardSellerTabs = [], setSimcardSellerTabs }) => {
+    // Lista completa de vendedores cadastrados (apenas para consulta no modal da gestão — NÃO cria mais abas automáticas!)
+    const allRegisteredSellers = Object.values(usersDB || {})
+        .filter(u => !u?.role || String(u?.role || '').trim().toUpperCase() === 'VENDEDOR')
+        .map(u => String(u?.name || '').trim())
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    // Permissão estrita exigida para criar/remover Tabelas Individuais: somente {GEEK, SENIOR, GERENTE e ADM}
+    const ALLOWED_INDIVIDUAL_TABLE_ROLES = ['GEEK', 'SENIOR', 'SÊNIOR', 'GERENTE', 'ADMINISTRAÇÃO', 'ADMINISTRACAO', 'ADM', 'ADMIN'];
+    const canManageSellerTables = ALLOWED_INDIVIDUAL_TABLE_ROLES.includes(String(globalUser?.role || '').trim().toUpperCase());
+
+    // Somente tabelas individuais explicitamente criadas pela gestão aparecem nas abas (padrão: somente GESTÃO)
+    const enabledSellerTabs = (Array.isArray(simcardSellerTabs) ? simcardSellerTabs : [])
+        .map(savedName => {
+            const clean = String(savedName || '').trim();
+            if (!clean) return null;
+            const matched = allRegisteredSellers.find(s => s.toUpperCase() === clean.toUpperCase());
+            return matched || clean;
+        })
+        .filter(Boolean)
+        .filter((name, idx, arr) => arr.findIndex(n => n.toUpperCase() === name.toUpperCase()) === idx);
 
     const [simcardActiveTab, setSimcardActiveTab] = useState(() => {
         if (globalUser?.role === 'VENDEDOR' && globalUser?.name) {
-            const sellerFullName = String(globalUser.name || "");
-            if (safeVendedores.includes(sellerFullName)) return sellerFullName;
+            const sellerFullName = String(globalUser.name || '').trim();
+            const matchedIndividual = enabledSellerTabs.find(t => t.toUpperCase() === sellerFullName.toUpperCase());
+            if (matchedIndividual) return matchedIndividual;
         }
         return 'GESTAO';
     });
     const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+    const [isSellerTablesModalOpen, setIsSellerTablesModalOpen] = useState(false);
+    const [sellerTableSearch, setSellerTableSearch] = useState('');
     const [batchData, setBatchData] = useState({ fisicos: '', esims: '', caids: '', data: getTodaySP() });
     const [isOptionsCollapsed, setIsOptionsCollapsed] = useState(false);
     const [selectedCardId, setSelectedCardId] = useState(null);
@@ -138,8 +158,53 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
     const [sealAuthError, setSealAuthError] = useState('');
     const [sealAuthLoading, setSealAuthLoading] = useState(false);
 
-    const dynamicTabs = ['GESTAO', ...safeVendedores, 'SOBREPOSIÇÃO', 'ACOMPANHAR', 'ESTOQUE TVBOX'];
+    const dynamicTabs = ['GESTAO', ...enabledSellerTabs, 'SOBREPOSIÇÃO', 'ACOMPANHAR', 'ESTOQUE TVBOX'];
     const currentTab = dynamicTabs.includes(simcardActiveTab) ? simcardActiveTab : (dynamicTabs[0] || 'GESTAO');
+
+    const handleCreateIndividualTable = (sellerName) => {
+        if (!canManageSellerTables || typeof setSimcardSellerTabs !== 'function') return;
+        const clean = String(sellerName || '').trim();
+        if (!clean) return;
+        const alreadyExists = enabledSellerTabs.some(t => t.toUpperCase() === clean.toUpperCase());
+        if (alreadyExists) {
+            setSimcardActiveTab(clean);
+            toast.success(`A tabela individual de ${getFirstName(clean)} já está ativa!`);
+            return;
+        }
+        setSimcardSellerTabs(prev => [...(Array.isArray(prev) ? prev : []), clean]);
+        setSimcardActiveTab(clean);
+        toast.success(`Tabela individual criada para ${clean}!`);
+    };
+
+    const handleRemoveIndividualTable = (sellerName) => {
+        if (!canManageSellerTables || typeof setSimcardSellerTabs !== 'function') return;
+        const clean = String(sellerName || '').trim();
+        const linkedCards = (simcardsData || []).filter(sc => String(sc?.owner || '').trim().toUpperCase() === clean.toUpperCase());
+
+        if (linkedCards.length > 0) {
+            const confirmed = window.confirm(
+                `A tabela individual de "${clean}" possui ${linkedCards.length} caixinha(s) cadastrada(s).\n\nDeseja encerrar esta tabela individual e transferir automaticamente as ${linkedCards.length} caixinha(s) para a aba GESTAO?`
+            );
+            if (!confirmed) return;
+            setSimcardsData(prev => (prev || []).map(sc =>
+                String(sc?.owner || '').trim().toUpperCase() === clean.toUpperCase()
+                    ? { ...sc, owner: 'GESTAO' }
+                    : sc
+            ));
+        }
+
+        setSimcardSellerTabs(prev =>
+            (Array.isArray(prev) ? prev : []).filter(t => String(t || '').trim().toUpperCase() !== clean.toUpperCase())
+        );
+        if (String(currentTab || '').toUpperCase() === clean.toUpperCase()) {
+            setSimcardActiveTab('GESTAO');
+        }
+        toast.success(
+            linkedCards.length > 0
+                ? `Tabela individual removida e ${linkedCards.length} caixinha(s) movida(s) para GESTÃO!`
+                : `Tabela individual de ${getFirstName(clean)} removida!`
+        );
+    };
 
     useEffect(() => {
         if (isBatchModalOpen) {
@@ -280,6 +345,10 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     setIsBatchModalOpen(false);
                     return;
                 }
+                if (isSellerTablesModalOpen) {
+                    setIsSellerTablesModalOpen(false);
+                    return;
+                }
             }
             // SEGURANÇA: Ctrl+Z ou Desfazer NUNCA retira o Selo Digital dos ICCIDs
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -299,7 +368,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                 const isInputSelection = activeEl && ['INPUT', 'TEXTAREA'].includes(activeEl.tagName) && activeEl.selectionStart !== activeEl.selectionEnd;
 
                 // Se o usuário selecionou uma caixinha (e não está copiando outro texto específico), copia o ICCID e sela a caixinha
-                if (selectedCardId && !selectionText && !isInputSelection && !sealRemovalModal.isOpen && !isBatchModalOpen) {
+                if (selectedCardId && !selectionText && !isInputSelection && !sealRemovalModal.isOpen && !isBatchModalOpen && !isSellerTablesModalOpen) {
                     const cardItem = (simcardsData || []).find(i => i.id === selectedCardId);
                     if (cardItem && cardItem.owner === currentTab) {
                         e.preventDefault();
@@ -310,7 +379,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isBatchModalOpen, sealRemovalModal.isOpen, selectedCardId, simcardsData, currentTab, globalUser]);
+    }, [isBatchModalOpen, isSellerTablesModalOpen, sealRemovalModal.isOpen, selectedCardId, simcardsData, currentTab, globalUser]);
 
     // Trava cada linha do lote de ICCID em no máximo 20 dígitos numéricos (sem espaços ou caracteres extras por linha)
     const sanitizeBatchIccidText = (rawText) => {
@@ -953,6 +1022,25 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                     <Lock size={14} /> Autenticar
                                 </button>
                             )}
+                            {canManageSellerTables && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSellerTableSearch('');
+                                        setIsSellerTablesModalOpen(true);
+                                    }}
+                                    className="px-3.5 py-2 bg-neutral-900 dark:bg-neutral-800 hover:bg-neutral-800 dark:hover:bg-neutral-700 border border-neutral-800 dark:border-neutral-600 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
+                                    title="Criar ou gerenciar tabelas individuais de vendedores (Exclusivo GEEK, SENIOR, GERENTE e ADM)"
+                                >
+                                    <UserPlus size={16} className="text-[#E3000F]" />
+                                    <span>+ Tabela Individual</span>
+                                    {enabledSellerTabs.length > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-[#E3000F] text-white">
+                                            {enabledSellerTabs.length}
+                                        </span>
+                                    )}
+                                </button>
+                            )}
                             {canModifySimcard && (
                                 <>
                                     <button
@@ -974,9 +1062,9 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     )}
                 </div>
 
-                {/* Abas de Vendedores / Categorias */}
+                {/* Abas de Categorias + Tabelas Individuais Criadas pela Gestão */}
                 <div
-                    className="flex overflow-x-auto bg-neutral-50 dark:bg-neutral-900/50 border-b border-neutral-200 dark:border-neutral-800 scrollbar-hide shrink-0"
+                    className="flex items-center overflow-x-auto bg-neutral-50 dark:bg-neutral-900/50 border-b border-neutral-200 dark:border-neutral-800 scrollbar-hide shrink-0"
                     onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}
                 >
                     {dynamicTabs.map(tab => (
@@ -992,6 +1080,19 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             {['GESTAO', 'SOBREPOSIÇÃO', 'ACOMPANHAR', 'ESTOQUE TVBOX'].includes(tab) ? tab : getFirstName(tab)}
                         </button>
                     ))}
+                    {canManageSellerTables && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSellerTableSearch('');
+                                setIsSellerTablesModalOpen(true);
+                            }}
+                            className="ml-2 mr-3 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] hover:bg-[#E3000F] hover:text-white border border-red-200 dark:border-[#E3000F]/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                            title="Criar tabela individual para vendedor"
+                        >
+                            <Plus size={12} /> Criar Individual
+                        </button>
+                    )}
                 </div>
 
                 {/* Legenda do Selo Digital */}
@@ -1286,6 +1387,166 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                     </button>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal de Criação / Gestão de Tabelas Individuais de Vendedores (Exclusivo GEEK, SENIOR, GERENTE e ADM) */}
+            {isSellerTablesModalOpen && canManageSellerTables && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 no-print" onClick={() => setIsSellerTablesModalOpen(false)}>
+                    <div
+                        className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl border border-neutral-200 dark:border-neutral-800 w-full max-w-lg overflow-hidden animate-fade-in flex flex-col max-h-[88vh]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="p-5 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-neutral-800/70 shrink-0">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] flex items-center justify-center shrink-0">
+                                    <Users size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black uppercase tracking-wider text-neutral-800 dark:text-neutral-100">
+                                        Tabelas Individuais de Vendedores
+                                    </h3>
+                                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                                        Exclusivo GEEK, SÊNIOR, GERENTE e ADM • Padrão: Somente GESTÃO
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsSellerTablesModalOpen(false)}
+                                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-200/60 dark:hover:bg-neutral-700 transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                            <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                                As tabelas individuais <strong>não são mais criadas automaticamente</strong> no login do vendedor. Caso a gestão prefira operar centralizada, basta manter somente a aba <strong className="text-[#E3000F]">GESTÃO</strong> ou criar abaixo apenas as tabelas individuais necessárias.
+                            </div>
+
+                            <div className="relative">
+                                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                                <input
+                                    type="text"
+                                    value={sellerTableSearch}
+                                    onChange={(e) => setSellerTableSearch(e.target.value)}
+                                    placeholder="Buscar vendedor cadastrado..."
+                                    className="w-full pl-9 pr-3 py-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs font-semibold text-neutral-800 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
+                                />
+                            </div>
+
+                            {(() => {
+                                const combinedNames = Array.from(
+                                    new Set([
+                                        ...allRegisteredSellers,
+                                        ...enabledSellerTabs
+                                    ])
+                                ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+                                const filteredNames = combinedNames.filter(name =>
+                                    !sellerTableSearch.trim() || name.toLowerCase().includes(sellerTableSearch.trim().toLowerCase())
+                                );
+
+                                if (filteredNames.length === 0) {
+                                    return (
+                                        <div className="py-8 text-center text-xs text-neutral-500 dark:text-neutral-400 border border-dashed border-neutral-200 dark:border-neutral-800 rounded-xl">
+                                            Nenhum vendedor encontrado na loja.
+                                        </div>
+                                    );
+                                }
+
+                                return (
+                                    <div className="space-y-2">
+                                        {filteredNames.map((sellerName) => {
+                                            const isCreated = enabledSellerTabs.some(t => t.toUpperCase() === sellerName.toUpperCase());
+                                            const sellerCardsCount = (simcardsData || []).filter(
+                                                sc => String(sc?.owner || '').trim().toUpperCase() === sellerName.toUpperCase()
+                                            ).length;
+
+                                            return (
+                                                <div
+                                                    key={sellerName}
+                                                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
+                                                        isCreated
+                                                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/25'
+                                                            : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900'
+                                                    }`}
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 truncate">
+                                                                {sellerName}
+                                                            </span>
+                                                            {isCreated ? (
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-600 text-white">
+                                                                    Tabela Ativa
+                                                                </span>
+                                                            ) : (
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400">
+                                                                    Somente Gestão
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-[11px] text-neutral-500 dark:text-neutral-400 block mt-0.5">
+                                                            {sellerCardsCount > 0
+                                                                ? `${sellerCardsCount} caixinha(s) vinculada(s) a este nome`
+                                                                : 'Nenhuma caixinha individual'}
+                                                        </span>
+                                                    </div>
+
+                                                    {isCreated ? (
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSimcardActiveTab(sellerName);
+                                                                    setIsSellerTablesModalOpen(false);
+                                                                }}
+                                                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-200/80 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer"
+                                                            >
+                                                                Abrir
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveIndividualTable(sellerName)}
+                                                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-red-100 dark:bg-red-950/60 hover:bg-[#E3000F] text-[#E3000F] hover:text-white transition-colors cursor-pointer"
+                                                            >
+                                                                Remover
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleCreateIndividualTable(sellerName)}
+                                                            className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-500/20 flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                                                        >
+                                                            <Plus size={13} /> Criar Tabela
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })()}
+                        </div>
+
+                        <div className="p-4 border-t border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/50 flex items-center justify-between gap-3 shrink-0">
+                            <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                                {enabledSellerTabs.length === 0
+                                    ? 'Modo atual: Somente tabela GESTÃO ativa'
+                                    : `${enabledSellerTabs.length} tabela(s) individual(is) ativa(s)`}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setIsSellerTablesModalOpen(false)}
+                                className="px-5 py-2 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                            >
+                                Concluir
+                            </button>
                         </div>
                     </div>
                 </div>

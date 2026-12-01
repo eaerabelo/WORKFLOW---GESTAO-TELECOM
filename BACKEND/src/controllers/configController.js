@@ -120,6 +120,9 @@ export const syncConfig = async (req, res) => {
                 if (existingDoc.retencaoData && !configData.retencaoData) {
                     configData.retencaoData = existingDoc.retencaoData;
                 }
+                if (existingDoc.simcardSellerTabs && !configData.simcardSellerTabs) {
+                    configData.simcardSellerTabs = existingDoc.simcardSellerTabs;
+                }
                 if (existingDoc.userPreferences) {
                     configData.userPreferences = {
                         ...existingDoc.userPreferences,

@@ -3,9 +3,53 @@ import {
     Cpu, Plus, FileText, Trash2, ExternalLink, X, BookOpen, Layers,
     Tag, Archive, FolderPlus, Edit3, ChevronLeft, ChevronRight,
     Image as ImageIcon, Sparkles, Maximize2, Upload, Megaphone,
-    Search, Copy, Check, ChevronDown, ChevronUp, Smartphone, Watch, Shield
+    Search, Copy, Check, ChevronDown, ChevronUp, Smartphone, Watch, Shield, Calendar
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getTodaySP } from '../utils/masks';
+
+const INTERNAL_GEEK_DOC_IDS = new Set(['CONFIG_FLYERS_34', 'CONFIG_BUNDLES_OFERTAS']);
+const INTERNAL_GEEK_CATEGORIES = new Set(['__FLYERS_CARROSSEL__', '__BUNDLES_OFERTAS__']);
+
+export const extractEndDateISO = (itemOrText, fallbackYear = 2026) => {
+    if (!itemOrText) return null;
+    if (typeof itemOrText === 'object') {
+        if (itemOrText.semDataFinal) return null;
+        const explicitEnd = String(itemOrText.dataFim || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(explicitEnd)) return explicitEnd;
+        const explicitBr = explicitEnd.match(/^(\d{2})[./](\d{2})[./](\d{4})$/);
+        if (explicitBr) return `${explicitBr[3]}-${explicitBr[2]}-${explicitBr[1]}`;
+    }
+
+    const rawText = typeof itemOrText === 'string'
+        ? itemOrText
+        : String(itemOrText.vigencia || '');
+    if (!rawText) return null;
+
+    // Captura o término após "a" ou "até" (ex: "12.11.2026 a 06.12.2026" ou "12/11 até 30/11")
+    const rangeMatch = rawText.match(/(?:a|até)\s*(\d{2})[./](\d{2})(?:[./](\d{2,4}))?/i);
+    if (rangeMatch) {
+        const dd = rangeMatch[1];
+        const mm = rangeMatch[2];
+        let yyyy = rangeMatch[3] ? String(rangeMatch[3]) : String(fallbackYear);
+        if (yyyy.length === 2) yyyy = `20${yyyy}`;
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    return null;
+};
+
+export const isOfferStillValid = (item, todayISO = getTodaySP()) => {
+    const endISO = extractEndDateISO(item);
+    if (!endISO) return true;
+    return todayISO <= endISO;
+};
+
+const formatISOToBRDot = (isoDate) => {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+    const [yyyy, mm, dd] = isoDate.split('-');
+    return `${dd}.${mm}.${yyyy}`;
+};
 
 const getStoredViewedGeekDocs = (globalUser) => {
     const userKey = String(globalUser?.username || 'default').toUpperCase();
@@ -19,11 +63,13 @@ const getStoredViewedGeekDocs = (globalUser) => {
 
 export const checkHasNewGeek = (docs, globalUser) => {
     try {
+        const todayISO = getTodaySP();
         const viewed = getStoredViewedGeekDocs(globalUser);
         return (docs || []).some(doc => {
-            if (!doc || doc.id === 'CONFIG_FLYERS_34' || doc.categoria === '__FLYERS_CARROSSEL__') {
+            if (!doc || INTERNAL_GEEK_DOC_IDS.has(doc.id) || INTERNAL_GEEK_CATEGORIES.has(doc.categoria)) {
                 return false;
             }
+            if (!isOfferStillValid(doc, todayISO)) return false;
             const docKey = String(doc.id);
             const lastUpdated = String(doc.updatedAt || doc.id);
             const ts = Number(doc.updatedAt || doc.id);
@@ -69,12 +115,49 @@ const DEFAULT_FLYERS = [
 ];
 
 export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, updateUserProfile }) {
+    // Relógio de vigência atualizado automaticamente por minuto (fuso São Paulo) para ocultar bundles vencidos em tempo real
+    const [todaySP, setTodaySP] = useState(() => getTodaySP());
+
+    useEffect(() => {
+        const timer = setInterval(() => {
+            const current = getTodaySP();
+            setTodaySP(prev => (prev !== current ? current : prev));
+        }, 60 * 1000);
+        return () => clearInterval(timer);
+    }, []);
+
     // --- ESTADOS DE DOCUMENTOS ---
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
-    const [formData, setFormData] = useState({ titulo: '', categoria: 'BOOK DE OFERTAS', link: '' });
+    const [formData, setFormData] = useState({ titulo: '', categoria: 'BOOK DE OFERTAS', link: '', dataFim: '' });
     const [isNovaCategoria, setIsNovaCategoria] = useState(false);
     const [novaCategoriaNome, setNovaCategoriaNome] = useState('');
+
+    // --- ESTADOS DE GESTÃO DINÂMICA DE BUNDLES ---
+    const [bundlesConfig, setBundlesConfig] = useState(() => {
+        try {
+            const saved = localStorage.getItem('CLARO_GEEK_BUNDLES_CONFIG');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed && typeof parsed === 'object') return parsed;
+            }
+        } catch {}
+        return { customBundles: [], deletedIds: [], editedMap: {} };
+    });
+    const [isBundleModalOpen, setIsBundleModalOpen] = useState(false);
+    const [editingBundleId, setEditingBundleId] = useState(null);
+    const [bundleFormData, setBundleFormData] = useState({
+        marca: 'SAMSUNG',
+        tipo: 'RELOGIOS & FONES',
+        leveModelo: '',
+        leveCodigos: '',
+        porPreco: '',
+        dataInicio: getTodaySP(),
+        dataFim: '',
+        semDataFinal: false,
+        resumoCompre: '',
+        compreLinhas: ''
+    });
 
     // --- COMPRESSÃO INTELIGENTE DE IMAGEM PARA FLYERS (ALTA DEFINIÇÃO E PESO LEVE) ---
     const compressImageFile = (file) => {
@@ -882,7 +965,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         ]
     };
 
-    // Sincronizar com documento de flyers na nuvem (Oracle / GEEK_DOCS)
+    // Sincronizar com documento de flyers e bundles na nuvem (Oracle / GEEK_DOCS)
     useEffect(() => {
         try {
             const cloudDoc = (geekDocs || []).find(d => d.id === 'CONFIG_FLYERS_34' || d.categoria === '__FLYERS_CARROSSEL__');
@@ -892,8 +975,41 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     localStorage.setItem('CLARO_GEEK_FLYERS_34', JSON.stringify(cloudDoc.flyersList));
                 } catch {}
             }
+
+            const cloudBundles = (geekDocs || []).find(d => d.id === 'CONFIG_BUNDLES_OFERTAS' || d.categoria === '__BUNDLES_OFERTAS__');
+            if (cloudBundles && cloudBundles.bundlesPayload && typeof cloudBundles.bundlesPayload === 'object') {
+                setBundlesConfig({
+                    customBundles: Array.isArray(cloudBundles.bundlesPayload.customBundles) ? cloudBundles.bundlesPayload.customBundles : [],
+                    deletedIds: Array.isArray(cloudBundles.bundlesPayload.deletedIds) ? cloudBundles.bundlesPayload.deletedIds : [],
+                    editedMap: (cloudBundles.bundlesPayload.editedMap && typeof cloudBundles.bundlesPayload.editedMap === 'object') ? cloudBundles.bundlesPayload.editedMap : {}
+                });
+                try {
+                    localStorage.setItem('CLARO_GEEK_BUNDLES_CONFIG', JSON.stringify(cloudBundles.bundlesPayload));
+                } catch {}
+            }
         } catch {}
     }, [geekDocs]);
+
+    const saveBundlesConfig = (nextConfig) => {
+        setBundlesConfig(nextConfig);
+        try {
+            localStorage.setItem('CLARO_GEEK_BUNDLES_CONFIG', JSON.stringify(nextConfig));
+        } catch {}
+        if (typeof setGeekDocs === 'function') {
+            setGeekDocs(prev => {
+                const filtered = (prev || []).filter(d => d.id !== 'CONFIG_BUNDLES_OFERTAS' && d.categoria !== '__BUNDLES_OFERTAS__');
+                const cloudBundlesDoc = {
+                    id: 'CONFIG_BUNDLES_OFERTAS',
+                    titulo: 'Configuração Oficial de Bundles',
+                    categoria: '__BUNDLES_OFERTAS__',
+                    bundlesPayload: nextConfig,
+                    data: new Date().toLocaleDateString('pt-BR'),
+                    updatedAt: Date.now()
+                };
+                return [cloudBundlesDoc, ...filtered];
+            });
+        }
+    };
 
     // Função central para salvar flyers com persistência local e nuvem
     const saveFlyersList = (newList) => {
@@ -919,6 +1035,59 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         }
     };
 
+    // --- FILTRAGEM AUTOMÁTICA DE VIGÊNCIA: OCULTA IMEDIATAMENTE BUNDLES VENCIDOS ---
+    const deletedBundleIdsSet = new Set(bundlesConfig?.deletedIds || []);
+    const editedBundlesMap = bundlesConfig?.editedMap || {};
+    const customBundlesList = Array.isArray(bundlesConfig?.customBundles) ? bundlesConfig.customBundles : [];
+
+    const ACTIVE_BUNDLES_POR_MARCA = ['SAMSUNG', 'MOTOROLA', 'APPLE'].reduce((acc, marca) => {
+        const baseList = (BUNDLES_POR_MARCA[marca] || [])
+            .filter(b => !deletedBundleIdsSet.has(b.id))
+            .map(b => (editedBundlesMap[b.id] ? { ...b, ...editedBundlesMap[b.id] } : b));
+        const customForBrand = customBundlesList.filter(b => String(b.marca || '').toUpperCase() === marca);
+        const merged = [...customForBrand, ...baseList];
+
+        // Remove automaticamente qualquer bundle cuja Data Final já tenha chegado/encerrado
+        acc[marca] = merged
+            .filter(b => isOfferStillValid(b, todaySP))
+            .map(b => {
+                const validCompre = (b.compreLista || []).filter(c => {
+                    // Se o subitem tiver vigência própria explícita vencida, também oculta
+                    const subEnd = extractEndDateISO(c.modelo);
+                    return !subEnd || todaySP <= subEnd;
+                });
+                return { ...b, compreLista: validCompre };
+            })
+            .filter(b => (b.compreLista || []).length > 0);
+        return acc;
+    }, {});
+
+    const ACTIVE_MULTI_FRIDAY_POR_MARCA = ['SAMSUNG', 'MOTOROLA', 'APPLE'].reduce((acc, marca) => {
+        acc[marca] = (MULTI_FRIDAY_POR_MARCA[marca] || []).filter(mf => isOfferStillValid(mf, todaySP));
+        return acc;
+    }, {});
+
+    const totalActiveMultiFriday = Object.values(ACTIVE_MULTI_FRIDAY_POR_MARCA).reduce((sum, arr) => sum + arr.length, 0);
+    const isMultiFridayAvulsoActive = todaySP <= '2026-11-30';
+
+    useEffect(() => {
+        if (bundleSubFilter === 'MULTI_FRIDAY' && totalActiveMultiFriday === 0) {
+            setBundleSubFilter('TODOS');
+        }
+    }, [bundleSubFilter, totalActiveMultiFriday]);
+
+    useEffect(() => {
+        const currentBrandCount = (ACTIVE_BUNDLES_POR_MARCA[selectedBundleBrand] || []).length;
+        if (currentBrandCount === 0) {
+            const firstBrandWithOffers = ['SAMSUNG', 'MOTOROLA', 'APPLE'].find(
+                m => (ACTIVE_BUNDLES_POR_MARCA[m] || []).length > 0
+            );
+            if (firstBrandWithOffers && firstBrandWithOffers !== selectedBundleBrand) {
+                setSelectedBundleBrand(firstBrandWithOffers);
+            }
+        }
+    }, [todaySP]);
+
     const viewedDocs = getStoredViewedGeekDocs(globalUser);
 
     const categoriasPadrao = [
@@ -931,7 +1100,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         { id: 'OUTROS', icon: <Archive size={20} className="text-orange-500" /> }
     ];
 
-    const categoriasUnicas = Array.from(new Set((geekDocs || []).filter(d => d.categoria !== '__FLYERS_CARROSSEL__').map(d => d.categoria)));
+    const visibleGeekDocs = (geekDocs || []).filter(
+        d => d && !INTERNAL_GEEK_DOC_IDS.has(d.id) && !INTERNAL_GEEK_CATEGORIES.has(d.categoria) && isOfferStillValid(d, todaySP)
+    );
+
+    const categoriasUnicas = Array.from(new Set(visibleGeekDocs.map(d => d.categoria)));
     const allCategorias = [...categoriasPadrao];
     categoriasUnicas.forEach(catId => {
         if (!allCategorias.some(c => c.id === catId)) {
@@ -1054,10 +1227,157 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         setEditingFlyerId(null);
     };
 
+    // --- FUNÇÕES DE LANÇAMENTO / EDIÇÃO / EXCLUSÃO DE BUNDLES ---
+    const handleOpenNewBundleModal = () => {
+        setEditingBundleId(null);
+        setBundleFormData({
+            marca: selectedBundleBrand || 'SAMSUNG',
+            tipo: 'RELOGIOS & FONES',
+            leveModelo: '',
+            leveCodigos: '',
+            porPreco: '',
+            dataInicio: getTodaySP(),
+            dataFim: '',
+            semDataFinal: false,
+            resumoCompre: '',
+            compreLinhas: ''
+        });
+        setIsBundleModalOpen(true);
+    };
+
+    const handleEditBundle = (bundle) => {
+        const parsedEnd = extractEndDateISO(bundle) || '';
+        const rangeStartMatch = String(bundle.vigencia || '').match(/(\d{2})[./](\d{2})[./](\d{4})/);
+        const parsedStart = bundle.dataInicio || (rangeStartMatch ? `${rangeStartMatch[3]}-${rangeStartMatch[2]}-${rangeStartMatch[1]}` : getTodaySP());
+        const isOpenEnded = !parsedEnd && String(bundle.vigencia || '').toLowerCase().includes('estoque');
+        const linhasStr = (bundle.compreLista || [])
+            .map(c => (c.codigos && c.codigos !== '-' ? `${c.modelo} | ${c.codigos}` : c.modelo))
+            .join('\n');
+
+        setEditingBundleId(bundle.id);
+        setBundleFormData({
+            marca: bundle.marca || selectedBundleBrand || 'SAMSUNG',
+            tipo: bundle.tipo || 'RELOGIOS & FONES',
+            leveModelo: bundle.leveModelo || '',
+            leveCodigos: bundle.leveCodigos || '',
+            porPreco: bundle.porPreco || '',
+            dataInicio: parsedStart,
+            dataFim: parsedEnd,
+            semDataFinal: isOpenEnded,
+            resumoCompre: bundle.resumoCompre || '',
+            compreLinhas: linhasStr
+        });
+        setIsBundleModalOpen(true);
+    };
+
+    const handleDeleteBundle = (bundle) => {
+        if (!canEdit) return;
+        if (!window.confirm(`Deseja remover o bundle "${bundle.leveModelo}" imediatamente?`)) return;
+        const isCustom = (bundlesConfig.customBundles || []).some(cb => cb.id === bundle.id);
+        if (isCustom) {
+            saveBundlesConfig({
+                ...bundlesConfig,
+                customBundles: (bundlesConfig.customBundles || []).filter(cb => cb.id !== bundle.id)
+            });
+        } else {
+            const nextDeleted = Array.from(new Set([...(bundlesConfig.deletedIds || []), bundle.id]));
+            saveBundlesConfig({
+                ...bundlesConfig,
+                deletedIds: nextDeleted
+            });
+        }
+        toast.success('Bundle removido com sucesso!');
+    };
+
+    const handleBundleSubmit = (e) => {
+        e.preventDefault();
+        if (!bundleFormData.leveModelo.trim() || !bundleFormData.porPreco.trim()) {
+            toast.error('Preencha o modelo do acessório (LEVE) e o preço promocional (POR).');
+            return;
+        }
+        if (!bundleFormData.semDataFinal && !bundleFormData.dataFim) {
+            toast.error('Informe a Data Final da vigência para que o Bundle suma automaticamente ao encerrar!');
+            return;
+        }
+        if (!bundleFormData.semDataFinal && bundleFormData.dataFim < todaySP) {
+            toast.error('A Data Final escolhida já está vencida! Escolha uma data vigente.');
+            return;
+        }
+
+        const rawLines = String(bundleFormData.compreLinhas || '')
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+
+        const compreLista = rawLines.length > 0
+            ? rawLines.map(line => {
+                const parts = line.split('|');
+                return {
+                    modelo: String(parts[0] || '').trim().toUpperCase(),
+                    codigos: parts[1] ? String(parts[1]).trim() : '-'
+                };
+            })
+            : [{ modelo: (bundleFormData.resumoCompre || 'APARELHOS ELEGÍVEIS DA CAMPANHA').trim().toUpperCase(), codigos: '-' }];
+
+        const vigenciaLabel = bundleFormData.semDataFinal
+            ? `${formatISOToBRDot(bundleFormData.dataInicio || todaySP)} até o final dos estoques`
+            : `${formatISOToBRDot(bundleFormData.dataInicio || todaySP)} a ${formatISOToBRDot(bundleFormData.dataFim)}`;
+
+        const payloadItem = {
+            id: editingBundleId || `custom-bundle-${Date.now()}`,
+            marca: bundleFormData.marca,
+            tipo: bundleFormData.tipo,
+            leveModelo: bundleFormData.leveModelo.trim().toUpperCase(),
+            leveCodigos: bundleFormData.leveCodigos.trim() || '-',
+            porPreco: bundleFormData.porPreco.trim(),
+            dataInicio: bundleFormData.dataInicio || todaySP,
+            dataFim: bundleFormData.semDataFinal ? '' : bundleFormData.dataFim,
+            semDataFinal: !!bundleFormData.semDataFinal,
+            vigencia: vigenciaLabel,
+            campanha: 'BUD',
+            canais: 'LOJA PRÓPRIA',
+            observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+            resumoCompre: bundleFormData.resumoCompre.trim() || compreLista.slice(0, 3).map(c => c.modelo).join(', '),
+            compreLista,
+            updatedAt: Date.now()
+        };
+
+        const isStaticId = editingBundleId && ['SAMSUNG', 'MOTOROLA', 'APPLE'].some(
+            m => (BUNDLES_POR_MARCA[m] || []).some(sb => sb.id === editingBundleId)
+        );
+
+        if (editingBundleId && isStaticId) {
+            saveBundlesConfig({
+                ...bundlesConfig,
+                editedMap: {
+                    ...(bundlesConfig.editedMap || {}),
+                    [editingBundleId]: payloadItem
+                }
+            });
+            toast.success('Bundle atualizado com sucesso!');
+        } else if (editingBundleId) {
+            saveBundlesConfig({
+                ...bundlesConfig,
+                customBundles: (bundlesConfig.customBundles || []).map(cb => cb.id === editingBundleId ? payloadItem : cb)
+            });
+            toast.success('Bundle atualizado com sucesso!');
+        } else {
+            saveBundlesConfig({
+                ...bundlesConfig,
+                customBundles: [payloadItem, ...(bundlesConfig.customBundles || [])]
+            });
+            setSelectedBundleBrand(bundleFormData.marca);
+            toast.success('Novo Bundle lançado com expiração automática programada!');
+        }
+
+        setIsBundleModalOpen(false);
+        setEditingBundleId(null);
+    };
+
     // --- FUNÇÕES DE DOCUMENTOS ---
     const handleOpenModal = () => {
         setEditingId(null);
-        setFormData({ titulo: '', categoria: 'BOOK DE OFERTAS', link: '' });
+        setFormData({ titulo: '', categoria: 'BOOK DE OFERTAS', link: '', dataFim: '' });
         setIsNovaCategoria(false);
         setNovaCategoriaNome('');
         setIsModalOpen(true);
@@ -1065,7 +1385,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
 
     const handleEdit = (doc) => {
         setEditingId(doc.id);
-        setFormData({ titulo: doc.titulo, categoria: doc.categoria, link: doc.link });
+        setFormData({ titulo: doc.titulo, categoria: doc.categoria, link: doc.link, dataFim: doc.dataFim || '' });
         setIsNovaCategoria(false);
         setNovaCategoriaNome('');
         setIsModalOpen(true);
@@ -1080,6 +1400,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
             return;
         }
 
+        if (finalCategoria.includes('BUNDLE') && !formData.dataFim) {
+            toast.error('Para lançamentos de Módulos Bundle, informe obrigatoriamente a Data Final para ocultação automática.');
+            return;
+        }
+
         let finalLink = formData.link;
         if (!finalLink.startsWith('http://') && !finalLink.startsWith('https://')) {
             finalLink = 'https://' + finalLink;
@@ -1091,6 +1416,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 titulo: formData.titulo,
                 categoria: finalCategoria,
                 link: finalLink,
+                dataFim: formData.dataFim || '',
                 updatedAt: Date.now()
             } : doc));
             toast.success('Documento atualizado com sucesso!');
@@ -1100,6 +1426,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 titulo: formData.titulo,
                 categoria: finalCategoria,
                 link: finalLink,
+                dataFim: formData.dataFim || '',
                 data: new Date().toLocaleDateString('pt-BR'),
                 updatedAt: Date.now()
             };
@@ -1143,9 +1470,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
     };
 
     const isDocNew = (doc) => {
-        if (!doc || doc.id === 'CONFIG_FLYERS_34' || doc.categoria === '__FLYERS_CARROSSEL__') {
+        if (!doc || INTERNAL_GEEK_DOC_IDS.has(doc.id) || INTERNAL_GEEK_CATEGORIES.has(doc.categoria)) {
             return false;
         }
+        if (!isOfferStillValid(doc, todaySP)) return false;
         const docKey = String(doc.id);
         const lastUpdated = String(doc.updatedAt || doc.id);
         const ts = Number(doc.updatedAt || doc.id);
@@ -1405,38 +1733,55 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                     <span className="bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 px-2.5 py-0.5 rounded-full text-xs font-medium">
                                         Single & Combo Multi • Loja Própria
                                     </span>
+                                    <span className="bg-emerald-50 dark:bg-emerald-900/25 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                                        Vigência Ativa Automática
+                                    </span>
                                 </div>
                                 <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium mt-0.5 break-words">
-                                    Consulte aparelhos elegíveis (COMPRE), acessórios do bundle (LEVE), códigos SAP e preços promocionais.
+                                    Exibe exclusivamente ofertas dentro da vigência atual (ocultação automática ao atingir a data final).
                                 </p>
                             </div>
                         </div>
 
-                        {/* SELETOR DE MARCAS (SAMSUNG | MOTOROLA | APPLE) */}
-                        <div className="flex items-center flex-wrap sm:flex-nowrap bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-700 w-full sm:w-auto self-start lg:self-auto min-w-0">
-                            {['SAMSUNG', 'MOTOROLA', 'APPLE'].map((marca) => {
-                                const isActive = selectedBundleBrand === marca;
-                                const count = (BUNDLES_POR_MARCA[marca] || []).length;
-                                return (
-                                    <button
-                                        key={marca}
-                                        type="button"
-                                        onClick={() => setSelectedBundleBrand(marca)}
-                                        className={`flex-1 sm:flex-none justify-center px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2 min-w-0 ${
-                                            isActive
-                                                ? 'bg-[#E3000F] text-white shadow-sm'
-                                                : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
-                                        }`}
-                                    >
-                                        <span className="truncate">{marca}</span>
-                                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
-                                            isActive ? 'bg-black/25 text-white' : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
-                                        }`}>
-                                            {count}
-                                        </span>
-                                    </button>
-                                );
-                            })}
+                        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
+                            {canEdit && (
+                                <button
+                                    type="button"
+                                    onClick={handleOpenNewBundleModal}
+                                    className="px-3.5 py-2 rounded-xl bg-[#E3000F] hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-red-500/20 transition-all cursor-pointer shrink-0"
+                                    title="Lançar novo Bundle com Data Final automática"
+                                >
+                                    <Plus size={15} />
+                                    <span>+ Lançar Bundle</span>
+                                </button>
+                            )}
+
+                            {/* SELETOR DE MARCAS (SAMSUNG | MOTOROLA | APPLE) */}
+                            <div className="flex items-center flex-wrap sm:flex-nowrap bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-700 w-full sm:w-auto self-start lg:self-auto min-w-0">
+                                {['SAMSUNG', 'MOTOROLA', 'APPLE'].map((marca) => {
+                                    const isActive = selectedBundleBrand === marca;
+                                    const count = (ACTIVE_BUNDLES_POR_MARCA[marca] || []).length;
+                                    return (
+                                        <button
+                                            key={marca}
+                                            type="button"
+                                            onClick={() => setSelectedBundleBrand(marca)}
+                                            className={`flex-1 sm:flex-none justify-center px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2 min-w-0 ${
+                                                isActive
+                                                    ? 'bg-[#E3000F] text-white shadow-sm'
+                                                    : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
+                                            }`}
+                                        >
+                                            <span className="truncate">{marca}</span>
+                                            <span className={`px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
+                                                isActive ? 'bg-black/25 text-white' : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
+                                            }`}>
+                                                {count}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </div>
 
@@ -1468,7 +1813,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                 { id: 'TODOS', label: 'Todos os Bundles' },
                                 { id: 'RELOGIOS & FONES', label: 'RELOGIOS & FONES' },
                                 { id: 'CAPAS CUSTOMIC & LAUT', label: 'Capas MagSafe' },
-                                { id: 'MULTI_FRIDAY', label: 'Lâmina Multi Friday (Avulso)' }
+                                ...(totalActiveMultiFriday > 0 ? [{ id: 'MULTI_FRIDAY', label: 'Lâmina Multi Friday (Avulso)' }] : [])
                             ].map((tab) => (
                                 <button
                                     key={tab.id}
@@ -1486,15 +1831,18 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                         </div>
                     </div>
 
-                    {/* CARDS RESUMO DAS 3 MARCAS */}
+                    {/* CARDS RESUMO DAS 3 MARCAS (GERADOS DINAMICAMENTE APENAS COM OFERTAS VIGENTES) */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 w-full max-w-full min-w-0">
-                        {[
-                            { marca: 'SAMSUNG', desc: 'Buds Core, Fit3, Buds 3 FE, Buds4/4 Pro, Watch 8/Classic, Watch 9, Watch Ultra/Ultra2 + Capas S26' },
-                            { marca: 'MOTOROLA', desc: 'Moto Buds Loop Swarovski (R$ 99), Moto Buds Bass (R$ 199) e Moto Buds 2+ (R$ 499)' },
-                            { marca: 'APPLE', desc: 'AirPods 4 ANC, AirPods Pro 2ª Ger, AirPods Pro 3 + Capas Customic & Laut MagSafe (iPhone 17/18/Duo)' }
-                        ].map(({ marca, desc }) => {
-                            const listaModelos = BUNDLES_POR_MARCA[marca] || [];
+                        {['SAMSUNG', 'MOTOROLA', 'APPLE'].map((marca) => {
+                            const listaModelos = ACTIVE_BUNDLES_POR_MARCA[marca] || [];
                             const isSelected = selectedBundleBrand === marca;
+                            const dynamicDesc = listaModelos.length > 0
+                                ? listaModelos
+                                    .slice(0, 5)
+                                    .map(b => `${b.leveModelo} (${b.porPreco})`)
+                                    .join(' • ') + (listaModelos.length > 5 ? ` e +${listaModelos.length - 5} oferta(s)` : '')
+                                : 'Nenhum bundle vigente nesta fabricante no momento.';
+
                             return (
                                 <div
                                     key={marca}
@@ -1518,8 +1866,8 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                             {listaModelos.length} {listaModelos.length === 1 ? 'oferta' : 'ofertas'}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-neutral-600 dark:text-neutral-400 font-normal leading-relaxed break-words">
-                                        {desc}
+                                    <p className="text-xs text-neutral-600 dark:text-neutral-400 font-normal leading-relaxed break-words line-clamp-2">
+                                        {dynamicDesc}
                                     </p>
                                 </div>
                             );
@@ -1527,19 +1875,19 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     </div>
 
                     {/* LISTAGEM DETALHADA DOS BUNDLES DA MARCA SELECIONADA */}
-                    {bundleSubFilter === 'MULTI_FRIDAY' ? (
+                    {bundleSubFilter === 'MULTI_FRIDAY' && totalActiveMultiFriday > 0 ? (
                         <div className="space-y-3.5 pt-1 min-w-0 max-w-full">
                             <div className="flex items-center justify-between flex-wrap gap-2 min-w-0">
                                 <h4 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 break-words">
                                     <Tag size={16} className="text-[#E3000F] shrink-0" />
-                                    <span>Ofertas Avulsas Multi Friday — {selectedBundleBrand} (Válido 12/11 até 30/11)</span>
+                                    <span>Ofertas Avulsas Multi Friday — {selectedBundleBrand}</span>
                                 </h4>
                                 <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
                                     Parcelamento em até 21x sem juros
                                 </span>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 w-full max-w-full min-w-0">
-                                {(MULTI_FRIDAY_POR_MARCA[selectedBundleBrand] || [])
+                                {(ACTIVE_MULTI_FRIDAY_POR_MARCA[selectedBundleBrand] || [])
                                     .filter(item => !bundleSearch.trim() || item.item.toLowerCase().includes(bundleSearch.trim().toLowerCase()))
                                     .map((mf, i) => (
                                         <div key={i} className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 flex flex-col justify-between gap-2.5 min-w-0 max-w-full overflow-hidden">
@@ -1571,7 +1919,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     ) : (
                         (() => {
                             const query = bundleSearch.trim().toLowerCase();
-                            const sourceList = BUNDLES_POR_MARCA[selectedBundleBrand] || [];
+                            const sourceList = ACTIVE_BUNDLES_POR_MARCA[selectedBundleBrand] || [];
                             const filteredBundles = sourceList.filter((b) => {
                                 if (bundleSubFilter !== 'TODOS' && b.tipo !== bundleSubFilter) return false;
                                 if (!query) return true;
@@ -1590,12 +1938,16 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
 
                             if (filteredBundles.length === 0) {
                                 return (
-                                    <div className="py-10 text-center rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-800">
+                                    <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-800">
                                         <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-                                            Nenhuma oferta encontrada em {selectedBundleBrand} para "{bundleSearch}"
+                                            {sourceList.length === 0
+                                                ? `Nenhum lançamento de Bundle vigente para ${selectedBundleBrand} nesta data.`
+                                                : `Nenhuma oferta vigente encontrada em ${selectedBundleBrand} para "${bundleSearch}"`}
                                         </p>
                                         <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-                                            Tente buscar outro modelo, código SAP ou troque a aba da fabricante acima.
+                                            {sourceList.length === 0
+                                                ? 'Ofertas com data final encerrada são ocultadas automaticamente para evitar erros operacionais.'
+                                                : 'Tente buscar outro modelo, código SAP ou troque a aba da fabricante acima.'}
                                         </p>
                                     </div>
                                 );
@@ -1629,6 +1981,26 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                                             <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
                                                                 Vigência: {bundle.vigencia}
                                                             </span>
+                                                            {canEdit && (
+                                                                <div className="flex items-center gap-1 ml-auto sm:ml-0">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleEditBundle(bundle)}
+                                                                        className="p-1 text-neutral-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
+                                                                        title="Editar Bundle / Vigência"
+                                                                    >
+                                                                        <Edit3 size={14} />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDeleteBundle(bundle)}
+                                                                        className="p-1 text-neutral-400 hover:text-[#E3000F] hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                                                                        title="Remover Bundle"
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </button>
+                                                                </div>
+                                                            )}
                                                         </div>
 
                                                         <div className="min-w-0">
@@ -1665,7 +2037,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                                         <span className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
                                                             {bundle.porPreco}
                                                         </span>
-                                                        {bundle.multiFridayAvulso && (
+                                                        {bundle.multiFridayAvulso && isMultiFridayAvulsoActive && (
                                                             <span className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                                 Avulso: {bundle.multiFridayAvulso}
                                                             </span>
@@ -1757,7 +2129,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
 
                 {/* SEÇÃO DE DOCUMENTOS GEEK PADRÃO */}
                 {allCategorias.map(cat => {
-                    const docs = (geekDocs || []).filter(d => d.categoria === cat.id);
+                    const docs = visibleGeekDocs.filter(d => d.categoria === cat.id);
                     if (docs.length === 0) return null;
 
                     return (
@@ -1784,7 +2156,14 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                             )}
                                         </div>
                                         <h4 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm mb-1 line-clamp-2 flex-1" title={doc.titulo}>{doc.titulo}</h4>
-                                        <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-4 mt-auto pt-2">Add: {doc.data}</p>
+                                        <div className="flex items-center justify-between gap-1 mb-4 mt-auto pt-2">
+                                            <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Add: {doc.data}</p>
+                                            {doc.dataFim && (
+                                                <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-1.5 py-0.5 rounded">
+                                                    Até {formatISOToBRDot(doc.dataFim)}
+                                                </span>
+                                            )}
+                                        </div>
                                         <a href={doc.link} target="_blank" rel="noopener noreferrer" onClick={() => markAsViewed(doc)} className="w-full py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-900/20 hover:border-indigo-200 dark:hover:border-indigo-800 transition-all flex items-center justify-center gap-1.5">Acessar <ExternalLink size={14} /></a>
                                     </div>
                                 ))}
@@ -1793,7 +2172,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     );
                 })}
 
-                {geekDocs.length === 0 && (
+                {visibleGeekDocs.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-20 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl border-dashed">
                         <div className="w-16 h-16 bg-neutral-100 dark:bg-neutral-800 rounded-full flex items-center justify-center text-neutral-400 dark:text-neutral-500 mb-4"><FileText size={32} /></div>
                         <h3 className="text-lg font-bold text-neutral-700 dark:text-neutral-300">Nenhum material disponível</h3>
@@ -2134,6 +2513,27 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                     Dica: Faça o upload do PDF no Google Drive da loja, clique em "Compartilhar", copie o link e cole aqui!
                                 </p>
                             </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center justify-between">
+                                    <span>
+                                        Data Final de Vigência{' '}
+                                        {(isNovaCategoria ? novaCategoriaNome.toUpperCase() : formData.categoria).includes('BUNDLE') ? (
+                                            <span className="text-[#E3000F]">*</span>
+                                        ) : (
+                                            <span className="text-[10px] font-normal text-neutral-400">(Opcional)</span>
+                                        )}
+                                    </span>
+                                </label>
+                                <input
+                                    type="date"
+                                    value={formData.dataFim || ''}
+                                    onChange={e => setFormData({ ...formData, dataFim: e.target.value })}
+                                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-indigo-500 outline-none text-sm font-semibold"
+                                />
+                                <p className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+                                    Ao encerrar a data final informada, o material some automaticamente da visualização.
+                                </p>
+                            </div>
                             <div className="pt-4 flex justify-end gap-3">
                                 <button
                                     type="button"
@@ -2147,6 +2547,194 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                     className="px-8 py-2.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-600/30 text-sm"
                                 >
                                     {editingId ? 'Salvar Edição' : 'Salvar Documento'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL DE LANÇAMENTO / EDIÇÃO DE BUNDLE COM EXPIRAÇÃO AUTOMÁTICA */}
+            {isBundleModalOpen && (
+                <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-4 flex items-center justify-center no-print">
+                    <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-full max-w-xl animate-fade-in flex flex-col transition-colors border border-neutral-200 dark:border-neutral-800 overflow-hidden max-h-[92vh]">
+                        <div className="p-5 border-b border-neutral-100 dark:border-neutral-800 flex justify-between items-center shrink-0">
+                            <div>
+                                <h2 className="text-base font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2">
+                                    <Layers size={18} className="text-[#E3000F]" />
+                                    {editingBundleId ? 'Editar Oferta de Bundle' : 'Novo Lançamento de Bundle'}
+                                </h2>
+                                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                                    O lançamento ficará visível apenas até o término da Data Final definida.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => { setIsBundleModalOpen(false); setEditingBundleId(null); }}
+                                className="w-8 h-8 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-400 rounded-full transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleBundleSubmit} className="p-6 space-y-4 overflow-y-auto">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                        Fabricante / Marca <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <select
+                                        value={bundleFormData.marca}
+                                        onChange={e => setBundleFormData({ ...bundleFormData, marca: e.target.value })}
+                                        className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold"
+                                    >
+                                        <option value="SAMSUNG">SAMSUNG</option>
+                                        <option value="MOTOROLA">MOTOROLA</option>
+                                        <option value="APPLE">APPLE</option>
+                                    </select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                        Categoria do Bundle <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <select
+                                        value={bundleFormData.tipo}
+                                        onChange={e => setBundleFormData({ ...bundleFormData, tipo: e.target.value })}
+                                        className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold"
+                                    >
+                                        <option value="RELOGIOS & FONES">RELOGIOS & FONES</option>
+                                        <option value="CAPAS CUSTOMIC & LAUT">CAPAS CUSTOMIC & LAUT</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="sm:col-span-2 space-y-1.5">
+                                    <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                        Acessório do Bundle (LEVE) <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={bundleFormData.leveModelo}
+                                        onChange={e => setBundleFormData({ ...bundleFormData, leveModelo: e.target.value })}
+                                        placeholder="Ex: SSG GAL BUDS 4 PRO"
+                                        className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold uppercase"
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                        Preço Bundle (POR) <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={bundleFormData.porPreco}
+                                        onChange={e => setBundleFormData({ ...bundleFormData, porPreco: e.target.value })}
+                                        placeholder="Ex: R$ 399,00"
+                                        className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-emerald-700 dark:text-emerald-400 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-black"
+                                        required
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                    Código(s) SAP do Acessório (separados por ponto e vírgula)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={bundleFormData.leveCodigos}
+                                    onChange={e => setBundleFormData({ ...bundleFormData, leveCodigos: e.target.value })}
+                                    placeholder="Ex: 62931;62932"
+                                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-mono"
+                                />
+                            </div>
+
+                            <div className="p-3.5 rounded-xl bg-red-50/60 dark:bg-[#E3000F]/10 border border-red-200/70 dark:border-[#E3000F]/30 space-y-3">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <span className="text-xs font-bold text-[#E3000F] flex items-center gap-1.5">
+                                        <Calendar size={14} /> Período de Vigência Oficial
+                                    </span>
+                                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={!!bundleFormData.semDataFinal}
+                                            onChange={e => setBundleFormData({ ...bundleFormData, semDataFinal: e.target.checked })}
+                                            className="rounded border-neutral-300 text-[#E3000F] focus:ring-[#E3000F]"
+                                        />
+                                        Até o final dos estoques
+                                    </label>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300 uppercase">
+                                            Data Inicial
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={bundleFormData.dataInicio}
+                                            onChange={e => setBundleFormData({ ...bundleFormData, dataInicio: e.target.value })}
+                                            className="w-full bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-lg text-xs font-bold outline-none focus:border-[#E3000F]"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300 uppercase">
+                                            Data Final (Ocultação Automática) {!bundleFormData.semDataFinal && <span className="text-[#E3000F]">*</span>}
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={bundleFormData.dataFim}
+                                            disabled={!!bundleFormData.semDataFinal}
+                                            required={!bundleFormData.semDataFinal}
+                                            onChange={e => setBundleFormData({ ...bundleFormData, dataFim: e.target.value })}
+                                            className="w-full bg-white dark:bg-neutral-800 disabled:opacity-50 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-lg text-xs font-bold outline-none focus:border-[#E3000F]"
+                                        />
+                                    </div>
+                                </div>
+                                <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
+                                    Assim que a Data Final encerrar, o Bundle desaparece automaticamente do painel para evitar erros operacionais.
+                                </p>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                    Resumo dos Aparelhos Elegíveis (COMPRE)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={bundleFormData.resumoCompre}
+                                    onChange={e => setBundleFormData({ ...bundleFormData, resumoCompre: e.target.value })}
+                                    placeholder="Ex: Família Galaxy S26, A57 5G e Z Flip 8"
+                                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-xs"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                    Lista Detalhada de Modelos Elegíveis (1 por linha: MODELO | CODIGOS_SAP)
+                                </label>
+                                <textarea
+                                    value={bundleFormData.compreLinhas}
+                                    onChange={e => setBundleFormData({ ...bundleFormData, compreLinhas: e.target.value })}
+                                    rows={4}
+                                    placeholder={'Ex:\nSSG GAL S26 ULTRA 5G 256GB | 19315;19318\nSSG GAL A57 5G 256GB | 19498;19499'}
+                                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-xs font-mono"
+                                />
+                            </div>
+
+                            <div className="pt-3 flex justify-end gap-3 border-t border-neutral-100 dark:border-neutral-800">
+                                <button
+                                    type="button"
+                                    onClick={() => { setIsBundleModalOpen(false); setEditingBundleId(null); }}
+                                    className="px-5 py-2.5 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-medium rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors text-xs"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-6 py-2.5 bg-[#E3000F] text-white font-bold rounded-xl hover:bg-red-700 transition-colors shadow-md shadow-red-500/20 text-xs"
+                                >
+                                    {editingBundleId ? 'Salvar Alterações' : 'Lançar Bundle'}
                                 </button>
                             </div>
                         </form>

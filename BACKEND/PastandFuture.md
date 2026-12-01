@@ -585,3 +585,41 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
   - Desativado o ícone de **Wi-Fi para Clientes** no cabeçalho superior conforme solicitado.
 
 
+
+- **Seção `[PARCIAL & FECHAMENTO]` (`FRONTEND/src/components/ParcialFechamento.jsx`):**
+  - Removida a coluna e os campos de **"Meta"** do card **Parcial de Vendas (Por hora)**, deixando exclusivamente os valores realizados (**Feito**) tanto na interface quanto na mensagem formatada enviada via WhatsApp (`Compartilhar Parcial`).
+
+
+
+- **Separação entre Vendedores e Demais Cargos (`profile.jsx`):**
+  - Removidas as seções e títulos comerciais (`"Espaço do Colaborador • Perfil Executivo"` e `"PERFORMANCE GLOBAL & ATENDIMENTO CONSULTIVO"` / vitrine de vendas) de todos os perfis cujo cargo **não seja Vendedor**.
+  - Criado o painel **WorkFlow Enterprise • Identidade & Governança Corporativa (IAM & RBAC)** sob medida para cada função (`GERENTE` / `COORDENADOR` / `ESPECIALISTA`, `GEEK`, `SENIOR`, `ADMINISTRAÇÃO` / `ADM`, `ASSISTENTE RELACIONAMENTO` e demais cargos operacionais), apresentando credencial RBAC, alçada operacional, 4 pilares corporativos do cargo e matriz de conformidade/segurança JWT & LGPD.
+
+
+
+- **Curadoria e Integração das Imagens `work_*` da pasta `BACKEND/uploads` (`FRONTEND/src/assets/tutoriais/`):**
+  - Inspecionadas visualmente todas as 18 imagens `work_*.jpeg`: selecionadas e integradas as **14 lâminas que correspondem fielmente às telas reais do nosso sistema** (`work_boasvindas`, `work_regras`, `work_vendas`, `work_vendaconjunta`, `work_simcards`, `work_geek`, `work_budle`, `work_parcial`, `work_reprovados`, `work_rv`, `work_gestao`, `work_MxM`, `work_SxS` e `work_diagnostico`), descartando os 4 mockups que não representavam telas reais (`work_retencao`, `work_scripts`, `work_indicadores` e `work_escala`).
+- **Tela Inicial de Boas-Vindas & Atualizações (`FRONTEND/src/components/Atualizacoes.jsx` & `updatesController.js`):**
+  - Novos usuários e usuários recebendo atualizações (`v2.6.0`) agora são recepcionados na tela inicial com a lâmina oficial **`work_boasvindas.jpeg`** (*"Entenda o Workflow!"*) com opção de zoom em tela cheia e aba de resumo das novidades.
+- **Central de Treinamento (`FRONTEND/src/components/Tutorial.jsx`):**
+  - Adicionada em destaque a aba **`REGRAS E TERMOS`** com a lâmina **`work_regras.jpeg`** e mapeadas todas as lâminas ilustradas reais para cada módulo correspondente, com suporte a ampliação em tela cheia.
+- **Cabeçalho Principal (`FRONTEND/src/App.jsx`):**
+  - Desativado o ícone de **Wi-Fi para Clientes** no cabeçalho superior conforme solicitado.
+
+
+---
+
+## 01/12/2026 — Expiração Automática de Bundles em `[GEEK]` & Controle Manual de Tabelas Individuais em `[CONTROLE-SIMCARD]`
+
+### 1. Seção `[GEEK]` — Ocultação Automática de Bundles ao Atingir a Data Final (`FRONTEND/src/components/Geek.jsx`)
+- **Expiração em Tempo Real por Vigência (`extractEndDateISO` & `isOfferStillValid`):**
+  - Todos os lançamentos de **Bundles** (`SAMSUNG`, `MOTOROLA`, `APPLE`), destaques avulsos (**Multi Friday**) e materiais de **Módulos Bundle** agora são filtrados automaticamente pela data atual no fuso `America/Sao_Paulo` (com verificação contínua a cada minuto), desaparecendo imediatamente da tela assim que a data final de vigência encerra para evitar erros operacionais.
+  - Os cards de resumo por fabricante são gerados dinamicamente apenas com as ofertas vigentes no momento.
+  - Adicionado botão **`+ Lançar Bundle`** (e edição/remoção nos cards para perfis autorizados) com **Data Final obrigatória** para ocultação automática programada.
+
+### 2. Seção `[CONTROLE-SIMCARD]` — Tabelas Individuais sob Demanda da Gestão (`ControleSimcard.jsx`, `App.jsx`, `configController.js`)
+- **Fim da Criação Automática no Login de Vendedores:**
+  - As abas/tabelas individuais de vendedores **não são mais criadas automaticamente** a partir do login/cadastro de vendedores em `usersDB`; por padrão, o controle permanece centralizado na tabela **`GESTAO`** (junto às abas operacionais fixas).
+- **Botão Exclusivo para `{GEEK, SENIOR, GERENTE e ADM}`:**
+  - Adicionado o botão **`+ Tabela Individual`** / **`+ Criar Individual`** visível exclusivamente para os cargos **`GEEK`**, **`SENIOR`**, **`GERENTE`** e **`ADMINISTRAÇÃO` (`ADM`)**.
+  - Permite criar tabelas individuais apenas para os vendedores desejados pela gestão (sincronizado em tempo real no Oracle DB via `CONFIGURACOES.simcardSellerTabs`), além de permitir encerrar uma tabela individual transferindo eventuais caixinhas vinculadas para `GESTAO` sem perda de dados.

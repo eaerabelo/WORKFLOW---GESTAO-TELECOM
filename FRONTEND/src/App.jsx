@@ -427,6 +427,7 @@ export default function App() {
   const [monthlyOverrides, setMonthlyOverrides] = useState({});
   const [pricingData, setPricingData] = useState({});
   const [retencaoData, setRetencaoData] = useState([]);
+  const [simcardSellerTabs, setSimcardSellerTabs] = useState([]);
   // Define se o primeiro carregamento da Nuvem já foi finalizado
   const [isBackendReady, setisBackendReady] = useState(false);
 
@@ -967,6 +968,7 @@ export default function App() {
         setGoalsDB(recoveredGoals);
         setPricingData(recoveredPricing);
         if (config && Array.isArray(config.retencaoData)) setRetencaoData(config.retencaoData);
+        if (config && Array.isArray(config.simcardSellerTabs)) setSimcardSellerTabs(config.simcardSellerTabs);
         if (config && config.scheduleData) setScheduleData(config.scheduleData);
         if (config && config.monthlyOverrides) setMonthlyOverrides(config.monthlyOverrides);
 
@@ -976,7 +978,8 @@ export default function App() {
           scheduleData: config?.scheduleData || {},
           monthlyOverrides: config?.monthlyOverrides || {},
           pricingData: recoveredPricing,
-          retencaoData: Array.isArray(config?.retencaoData) ? config.retencaoData : []
+          retencaoData: Array.isArray(config?.retencaoData) ? config.retencaoData : [],
+          simcardSellerTabs: Array.isArray(config?.simcardSellerTabs) ? config.simcardSellerTabs : []
         });
 
         setisBackendReady(true);
@@ -1058,7 +1061,7 @@ export default function App() {
         await syncCollectionOracle(campanhasData, cloudRefs.current.campanhas, 'campanhas');
 
         // Config Global
-        const currentConfigStr = safeStr({ usersDB, goalsDB, scheduleData, monthlyOverrides, pricingData, retencaoData });
+        const currentConfigStr = safeStr({ usersDB, goalsDB, scheduleData, monthlyOverrides, pricingData, retencaoData, simcardSellerTabs });
         if (cloudRefs.current.config !== '' && currentConfigStr !== cloudRefs.current.config) {
           await syncConfigData(JSON.parse(currentConfigStr));
           cloudRefs.current.config = currentConfigStr;
@@ -1076,7 +1079,7 @@ export default function App() {
       }
     }, 200);
     return () => clearTimeout(timeoutId);
-  }, [salesData, simcardsData, reprovadosData, geekDocs, campanhasData, goalsDB, scheduleData, monthlyOverrides, usersDB, pricingData, retencaoData, isBackendReady]);
+  }, [salesData, simcardsData, reprovadosData, geekDocs, campanhasData, goalsDB, scheduleData, monthlyOverrides, usersDB, pricingData, retencaoData, simcardSellerTabs, isBackendReady]);
 
   // 3. TIMER DE SESSÃO EXPIRADA POR INATIVIDADE (30 MINUTOS)
   // Monitoramento de inatividade global do usuário, fazendo Logout automático caso ocioso
@@ -1672,7 +1675,7 @@ export default function App() {
           ) : activeTab === 'VENDA' ? (
             <Venda salesData={salesData} setSalesData={handleSetSalesData} isVendedor={isVendedor} globalUser={globalUser} usersDB={usersDB} globalMonth={globalMonth} />
           ) : activeTab === 'CONTROLE-SIMCARD' ? (
-            <ControleSimcard simcardsData={simcardsData} setSimcardsData={handleSetSimcardsData} canModifySimcard={canModifySimcard} globalUser={globalUser} setAuthModal={setAuthModal} usersDB={usersDB} />
+            <ControleSimcard simcardsData={simcardsData} setSimcardsData={handleSetSimcardsData} canModifySimcard={canModifySimcard} globalUser={globalUser} setAuthModal={setAuthModal} usersDB={usersDB} simcardSellerTabs={simcardSellerTabs} setSimcardSellerTabs={setSimcardSellerTabs} />
           ) : (activeTab === 'VISÃO 360' || activeTab === 'COLABORADORES') ? (
             <Colaboradores selectedSeller={selectedSeller} setSelectedSeller={setSelectedSeller} isVendedor={isVendedor} globalUser={globalUser} salesData={salesData} goalsDB={goalsDB} usersDB={usersDB} setAuthModal={setAuthModal} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
           ) : activeTab === 'ESCALA DE TRABALHO' ? (
