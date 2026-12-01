@@ -623,3 +623,11 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - **Botão Exclusivo para `{GEEK, SENIOR, GERENTE e ADM}`:**
   - Adicionado o botão **`+ Tabela Individual`** / **`+ Criar Individual`** visível exclusivamente para os cargos **`GEEK`**, **`SENIOR`**, **`GERENTE`** e **`ADMINISTRAÇÃO` (`ADM`)**.
   - Permite criar tabelas individuais apenas para os vendedores desejados pela gestão (sincronizado em tempo real no Oracle DB via `CONFIGURACOES.simcardSellerTabs`), além de permitir encerrar uma tabela individual transferindo eventuais caixinhas vinculadas para `GESTAO` sem perda de dados.
+
+---
+
+## 01/12/2026 — Criação e Hospedagem da Logo Animada (`logo-workflow-animada.gif`) para Templates de E-mail (EmailJS)
+
+- **Logo Animada Oficial para E-mail (`FRONTEND/public/logo-workflow-animada.gif`):**
+  - Gerado GIF animado em loop contínuo (escrita/desescrita das fitas e seta oficial WorkFlow em alta definição sobre fundo `#171717`, iniciando no quadro 0 com o emblema completo para compatibilidade 100% com Gmail, Outlook, Apple Mail e dispositivos móveis, já que clientes de e-mail bloqueiam SVG/CSS `@keyframes`).
+  - Publicado em HTTPS público permanente em `https://workflow-sistema.web.app/logo-workflow-animada.gif` para uso direto no cabeçalho HTML dos templates do **EmailJS**.
