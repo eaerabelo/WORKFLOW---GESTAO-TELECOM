@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { applyDateShortMask, applyCpfCnpjMask, applyCurrencyMask, getTodaySP } from '../utils/masks';
 import { API_URL } from '../services/api.js';
+import { SimCardIcon } from './SimCardIcon.jsx';
 
 const getTodayShortSP = () => {
     const today = getTodaySP(); // YYYY-MM-DD
@@ -986,7 +987,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                         className="font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 cursor-pointer select-none hover:text-[#E3000F] transition-colors"
                         title="Duplo clique para expandir/recolher as opções"
                     >
-                        <CreditCard size={20} className="text-[#E3000F]" />
+                        <SimCardIcon size={20} className="text-[#E3000F]" />
                         <span>SIMCARD'S</span>
                         {canModifySimcard ? (
                             <span className="bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-[10px] px-2 py-0.5 rounded flex items-center gap-1 font-bold uppercase ml-2">

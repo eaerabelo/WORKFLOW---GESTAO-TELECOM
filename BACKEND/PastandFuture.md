@@ -659,3 +659,48 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 
 6. **Seção `[VENDA]` (`FRONTEND/src/components/Venda.jsx`):**
    - O campo **`Número de Celular`** (com DDD, mínimo 10 dígitos) passou a ser **obrigatório** para finalizar qualquer registro de venda, tanto em **Venda Individual** (inclusive vendas residenciais, exibindo `CEL` + `CTR` na listagem) quanto em **Venda Conjunta (Combo)**.
+
+---
+
+## 01/12/2026 — Criação e Hospedagem da Logo Animada (`logo-workflow-animada.gif`) para Templates de E-mail (EmailJS)
+
+- **Logo Animada Oficial para E-mail (`FRONTEND/public/logo-workflow-animada.gif`):**
+  - Gerado GIF animado em loop contínuo (escrita/desescrita das fitas e seta oficial WorkFlow em alta definição sobre fundo `#171717`, iniciando no quadro 0 com o emblema completo para compatibilidade 100% com Gmail, Outlook, Apple Mail e dispositivos móveis, já que clientes de e-mail bloqueiam SVG/CSS `@keyframes`).
+  - Publicado em HTTPS público permanente em `https://workflow-sistema.web.app/logo-workflow-animada.gif` para uso direto no cabeçalho HTML dos templates do **EmailJS**.
+
+---
+
+## 01/12/2026 — Atualizações Gerais (`SIMCARD'S`, `RETENÇÃO`, `GESTÃO`, `VISÃO 360°`, `SCRIPTS` c/ Mailer e `VENDA` c/ Celular Obrigatório)
+
+1. **Seção `[SIMCARD'S]` (`App.jsx`, `ControleSimcard.jsx`, `Tutorial.jsx`):**
+   - Seção renomeada no menu lateral, cabeçalho interno e central de tutorial de `CONTROLE-SIMCARD` para **`SIMCARD'S`** (mantendo compatibilidade retroativa de rotas).
+
+2. **Seção `[RETENÇÃO]` (`FRONTEND/src/components/Retencao.jsx`):**
+   - **Nova Paleta de Alto Contraste:** Removido o fundo amarelo/âmbar (`amber`) do destaque **`Ofertar FIBRA + TVBOX (Migrar p/ Combo Multi)`** e do radar de próxima oferta, substituindo por **Indigo/Slate** (`bg-indigo-50/90` no modo claro e `dark:bg-indigo-950/45` no modo escuro, com selo `bg-indigo-600 text-white`) e **Esmeralda** para Combo Multi.
+   - **Botão Específico `"Lançar Desconto Retenção"`:** Adicionado botão dedicado no topo da seção e atalho rápido nos cards para registrar desconto de retenção (`valorDescontoRetencao`, sistema `SIMPLIFICA`/`NETSALES`, data/hora e observação), exibindo KPI exclusivo, filtro e selo de alerta para ciência imediata da Gestão.
+   - **Isolamento Estrito de Carteira por Vendedor:** Usuários com perfil `VENDEDOR` visualizam exclusivamente os seus próprios clientes cadastrados (`belongsToLoggedSeller`), sem misturar com outros consultores; demais cargos de liderança/apoio visualizam a carteira consolidada de toda a loja.
+
+3. **Seção `[GESTÃO]` (`App.jsx`, `Gestao.jsx`, `Indicadores.jsx`, `constants.js`):**
+   - **Permissão de Edição em Definir Metas:** Liberada edição e publicação de metas mensais também para os cargos **`GEEK`** e **`SENIOR`** (`canEditMeta`), permitindo ajustes e correções operacionais.
+   - **Meta de `CLARO UP`:** Adicionado campo dedicado **`Claro Up`** no card **Aparelhos & Devices** de *Definir Metas*, além de contabilização e exibição automática nas tabelas **MxM**, **SxS** e **Indicadores**.
+
+4. **Seção `[VISÃO 360°]` (`App.jsx`, `Colaboradores.jsx`, `colaboradoresController.js`):**
+   - Nome da seção atualizado para **`VISÃO 360°`** no menu e cabeçalho.
+   - Na caixinha **`DEVICES`**, adicionados o contador em tempo real **`Claro Up: X / Meta`** e a barra de progresso **`Claro Up (Automático)`**, sincronizados instantaneamente com as vendas lançadas e com a meta definida em Gestão (também incluído em *Necessidade Diária* e *Resultado Diário*).
+
+5. **Seção `[SCRIPTS]` (`Scripts.jsx`, `sistemasController.js`, `test_mailer.js`):**
+   - Destinatário de sugestões de scripts atualizado para **`workflow.sistem@gmail.com`**.
+   - Removido completamente o uso do `EmailJS` na rota `/api/sistemas/scripts/ideia`, migrando para o **Mailer** (`MailerSend` / `Nodemailer SMTP`) com template HTML oficial (logo animada) e backup automático no Oracle DB (`CONFIGURACOES.ideiasScripts`).
+
+6. **Seção `[VENDA]` (`FRONTEND/src/components/Venda.jsx`):**
+   - O campo **`Número de Celular`** (com DDD, mínimo 10 dígitos) passou a ser **obrigatório** para finalizar qualquer registro de venda, tanto em **Venda Individual** (inclusive vendas residenciais, exibindo `CEL` + `CTR` na listagem) quanto em **Venda Conjunta (Combo)**.
+
+---
+
+## 01/12/2026 (Noite) — Novo Ícone de Chip na Seção `[SIMCARD'S]` & Remoção Temporária de Bundles/Acessórios em `[GEEK]`
+
+1. **Seção `[SIMCARD'S]` (`SimCardIcon.jsx`, `App.jsx`, `ControleSimcard.jsx`):**
+   - Criado o componente vetorial dedicado **`SimCardIcon`** (formato real de chip de operadora com chanfro diagonal e circuito metálico central), substituindo os ícones genéricos de telefone (`Phone`) no menu lateral e cartão (`CreditCard`) no cabeçalho interno da seção.
+
+2. **Seção `[GEEK]` (`FRONTEND/src/components/Geek.jsx`):**
+   - Desativado/ocultado temporariamente o sistema completo de **Bundles e Acessórios** (`SHOW_BUNDLES_AND_ACCESSORIES = false`), incluindo o painel de ofertas conjuntas (`SAMSUNG`, `MOTOROLA`, `APPLE`), Lâmina Multi Friday avulsa e as categorias **`MÓDULOS BUNDLE`** e **`PROMOMEMO DE ACESSÓRIOS`**, mantendo ativos o Carrossel de Flyers 3:4 e os demais documentos oficiais.

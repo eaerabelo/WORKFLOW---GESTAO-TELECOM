@@ -10,6 +10,12 @@ import { getTodaySP } from '../utils/masks';
 
 const INTERNAL_GEEK_DOC_IDS = new Set(['CONFIG_FLYERS_34', 'CONFIG_BUNDLES_OFERTAS']);
 const INTERNAL_GEEK_CATEGORIES = new Set(['__FLYERS_CARROSSEL__', '__BUNDLES_OFERTAS__']);
+// Flag temporária: sistema de Bundles & Acessórios oculto por solicitação da gestão
+const SHOW_BUNDLES_AND_ACCESSORIES = false;
+const isBundleOrAccessoryCategory = (cat) => {
+    const c = String(cat || '').toUpperCase();
+    return c.includes('BUNDLE') || c.includes('ACESSÓRIO') || c.includes('ACESSORIO');
+};
 
 export const extractEndDateISO = (itemOrText, fallbackYear = 2026) => {
     if (!itemOrText) return null;
@@ -67,6 +73,9 @@ export const checkHasNewGeek = (docs, globalUser) => {
         const viewed = getStoredViewedGeekDocs(globalUser);
         return (docs || []).some(doc => {
             if (!doc || INTERNAL_GEEK_DOC_IDS.has(doc.id) || INTERNAL_GEEK_CATEGORIES.has(doc.categoria)) {
+                return false;
+            }
+            if (!SHOW_BUNDLES_AND_ACCESSORIES && isBundleOrAccessoryCategory(doc.categoria)) {
                 return false;
             }
             if (!isOfferStillValid(doc, todayISO)) return false;
@@ -1092,8 +1101,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
 
     const categoriasPadrao = [
         { id: 'BOOK DE OFERTAS', icon: <BookOpen size={20} className="text-blue-500" /> },
-        { id: 'MÓDULOS BUNDLE', icon: <Layers size={20} className="text-purple-500" /> },
-        { id: 'PROMOMEMO DE ACESSÓRIOS', icon: <Tag size={20} className="text-green-500" /> },
+        ...(SHOW_BUNDLES_AND_ACCESSORIES ? [
+            { id: 'MÓDULOS BUNDLE', icon: <Layers size={20} className="text-purple-500" /> },
+            { id: 'PROMOMEMO DE ACESSÓRIOS', icon: <Tag size={20} className="text-green-500" /> },
+        ] : []),
         { id: 'CARTILHA DE COMISSIONAMENTO', icon: <FileText size={20} className="text-emerald-500" /> },
         { id: 'MAPA DE PREÇOS', icon: <Tag size={20} className="text-rose-500" /> },
         { id: 'MATERIAL DE TREINAMENTO', icon: <BookOpen size={20} className="text-yellow-500" /> },
@@ -1101,7 +1112,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
     ];
 
     const visibleGeekDocs = (geekDocs || []).filter(
-        d => d && !INTERNAL_GEEK_DOC_IDS.has(d.id) && !INTERNAL_GEEK_CATEGORIES.has(d.categoria) && isOfferStillValid(d, todaySP)
+        d => d
+            && !INTERNAL_GEEK_DOC_IDS.has(d.id)
+            && !INTERNAL_GEEK_CATEGORIES.has(d.categoria)
+            && (SHOW_BUNDLES_AND_ACCESSORIES || !isBundleOrAccessoryCategory(d.categoria))
+            && isOfferStillValid(d, todaySP)
     );
 
     const categoriasUnicas = Array.from(new Set(visibleGeekDocs.map(d => d.categoria)));
@@ -1473,6 +1488,9 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         if (!doc || INTERNAL_GEEK_DOC_IDS.has(doc.id) || INTERNAL_GEEK_CATEGORIES.has(doc.categoria)) {
             return false;
         }
+        if (!SHOW_BUNDLES_AND_ACCESSORIES && isBundleOrAccessoryCategory(doc.categoria)) {
+            return false;
+        }
         if (!isOfferStillValid(doc, todaySP)) return false;
         const docKey = String(doc.id);
         const lastUpdated = String(doc.updatedAt || doc.id);
@@ -1715,7 +1733,8 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     </div>
                 </div>
 
-                {/* SEÇÃO BUNDLES — OFERTAS CONJUNTAS (SAMSUNG, MOTOROLA, APPLE) */}
+                {/* SEÇÃO BUNDLES — OFERTAS CONJUNTAS (OCULTA TEMPORARIAMENTE POR SOLICITAÇÃO) */}
+                {SHOW_BUNDLES_AND_ACCESSORIES && (
                 <div
                     className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 md:p-6 shadow-sm space-y-5 antialiased w-full max-w-full min-w-0 overflow-hidden box-border"
                     style={{ fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}
@@ -2126,6 +2145,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                         })()
                     )}
                 </div>
+                )}
 
                 {/* SEÇÃO DE DOCUMENTOS GEEK PADRÃO */}
                 {allCategorias.map(cat => {
@@ -2555,7 +2575,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
             )}
 
             {/* MODAL DE LANÇAMENTO / EDIÇÃO DE BUNDLE COM EXPIRAÇÃO AUTOMÁTICA */}
-            {isBundleModalOpen && (
+            {SHOW_BUNDLES_AND_ACCESSORIES && isBundleModalOpen && (
                 <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-4 flex items-center justify-center no-print">
                     <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-full max-w-xl animate-fade-in flex flex-col transition-colors border border-neutral-200 dark:border-neutral-800 overflow-hidden max-h-[92vh]">
                         <div className="p-5 border-b border-neutral-100 dark:border-neutral-800 flex justify-between items-center shrink-0">

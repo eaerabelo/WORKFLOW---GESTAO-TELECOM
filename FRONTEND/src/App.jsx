@@ -52,6 +52,7 @@ import { Retencao } from './components/Retencao.jsx';
 import { Profile } from './components/profile.jsx';
 import { Help } from './components/help.jsx';
 import { WFLogoLoader } from './components/WFLogoLoader.jsx';
+import { SimCardIcon } from './components/SimCardIcon.jsx';
 import wfLogo from './assets/logo_WF.png';
 import qrWifiImg from "./assets/QR_CODEWIFI.png";
 
@@ -1167,7 +1168,7 @@ export default function App() {
     { name: 'ACESSOS', icon: <Key size={18} /> },
     { name: 'CAMPANHAS', icon: <Megaphone size={18} /> },
     { name: 'VISÃO 360°', icon: <Users size={18} /> },
-    { name: "SIMCARD'S", icon: <Phone size={18} /> },
+    { name: "SIMCARD'S", icon: <SimCardIcon size={18} /> },
     { name: 'ESCALA DE TRABALHO', icon: <CalendarDays size={18} /> },
     { name: 'FATOR RV', icon: <Calculator size={18} /> },
     { name: 'GESTÃO', icon: <Target size={18} /> },
