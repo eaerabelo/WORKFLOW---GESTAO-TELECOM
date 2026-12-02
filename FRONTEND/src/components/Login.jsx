@@ -461,6 +461,66 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
 
     const [resendTimer, setResendTimer] = useState(0);
 
+    // Proteção de 5 tentativas de senha -> bloqueio de 1 minuto sem enviar requisições ao servidor
+    const MAX_LOGIN_ATTEMPTS = 5;
+    const LOGIN_LOCKOUT_MS = 60 * 1000;
+    const [isLoggingIn, setIsLoggingIn] = useState(false);
+    const [loginAttemptsUsed, setLoginAttemptsUsed] = useState(0);
+    const [lockoutSecondsLeft, setLockoutSecondsLeft] = useState(0);
+
+    const getLoginLockKey = (rawUser) => {
+        const clean = String(rawUser || '').trim().toUpperCase();
+        return clean ? `wf_login_lock_${clean}` : '';
+    };
+
+    const readLoginLockState = (rawUser) => {
+        const key = getLoginLockKey(rawUser);
+        if (!key || typeof window === 'undefined') return { count: 0, lockedUntil: 0 };
+        try {
+            const parsed = JSON.parse(localStorage.getItem(key) || '{}');
+            const now = Date.now();
+            if (parsed.lockedUntil && parsed.lockedUntil <= now) {
+                localStorage.removeItem(key);
+                return { count: 0, lockedUntil: 0 };
+            }
+            return {
+                count: Number(parsed.count) || 0,
+                lockedUntil: Number(parsed.lockedUntil) || 0
+            };
+        } catch (e) {
+            return { count: 0, lockedUntil: 0 };
+        }
+    };
+
+    const writeLoginLockState = (rawUser, state) => {
+        const key = getLoginLockKey(rawUser);
+        if (!key || typeof window === 'undefined') return;
+        if (!state || (state.count <= 0 && !state.lockedUntil)) {
+            localStorage.removeItem(key);
+            return;
+        }
+        localStorage.setItem(key, JSON.stringify(state));
+    };
+
+    // Sincroniza estado de tentativas/bloqueio conforme o usuário digitado e atualiza contagem regressiva de 1s
+    useEffect(() => {
+        const syncLock = () => {
+            const state = readLoginLockState(loginUser);
+            const now = Date.now();
+            if (state.lockedUntil > now) {
+                setLoginAttemptsUsed(MAX_LOGIN_ATTEMPTS);
+                setLockoutSecondsLeft(Math.max(1, Math.ceil((state.lockedUntil - now) / 1000)));
+            } else {
+                setLoginAttemptsUsed(state.count);
+                setLockoutSecondsLeft(0);
+            }
+        };
+
+        syncLock();
+        const timer = setInterval(syncLock, 1000);
+        return () => clearInterval(timer);
+    }, [loginUser]);
+
     useEffect(() => {
         let interval;
         if (resendTimer > 0) {
@@ -471,12 +531,29 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
 
     const handleLogin = async (e) => {
         e.preventDefault();
+        if (isLoggingIn) return;
         const user = loginUser.trim().toUpperCase();
         const pass = loginPass.trim();
 
+        // Bloqueia localmente antes de disparar qualquer requisição HTTP durante o minuto de punição
+        const currentLock = readLoginLockState(user);
+        if (currentLock.lockedUntil > Date.now()) {
+            const secs = Math.max(1, Math.ceil((currentLock.lockedUntil - Date.now()) / 1000));
+            setLockoutSecondsLeft(secs);
+            setLoginAttemptsUsed(MAX_LOGIN_ATTEMPTS);
+            toast.error(`Login bloqueado por excesso de tentativas. Aguarde ${secs}s para tentar novamente.`, { id: 'login-lock-toast' });
+            return;
+        }
+
+        setIsLoggingIn(true);
         try {
             const toastId = toast.loading('Autenticando...');
             const result = await loginAPI(user, pass);
+
+            // Sucesso: zera qualquer histórico de falhas deste usuário
+            writeLoginLockState(user, null);
+            setLoginAttemptsUsed(0);
+            setLockoutSecondsLeft(0);
 
             const realStoreId = result.user.storeId || 'DEFAULT';
 
@@ -507,7 +584,37 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
 
         } catch (error) {
             toast.dismiss();
-            toast.error(formatErrorMsg(error, 'Erro ao realizar login.'));
+            const status = error?.status;
+            const errData = error?.data || {};
+
+            // Se o erro for de credencial inválida (401) ou bloqueio do backend (429), contabiliza tentativa falha
+            if (status === 429 && (errData.lockedUntil || errData.retryAfterSeconds)) {
+                const secs = Number(errData.retryAfterSeconds) || 60;
+                const lockedUntil = Number(errData.lockedUntil) || (Date.now() + secs * 1000);
+                writeLoginLockState(user, { count: MAX_LOGIN_ATTEMPTS, lockedUntil });
+                setLoginAttemptsUsed(MAX_LOGIN_ATTEMPTS);
+                setLockoutSecondsLeft(Math.max(1, Math.ceil((lockedUntil - Date.now()) / 1000)));
+                toast.error(formatErrorMsg(error, `5 tentativas incorretas. Login bloqueado por 1 minuto (${secs}s).`), { id: 'login-lock-toast', duration: 5000 });
+            } else if (status === 401) {
+                const prevState = readLoginLockState(user);
+                const nextCount = Number(errData.attemptsUsed) || (prevState.count + 1);
+                if (nextCount >= MAX_LOGIN_ATTEMPTS) {
+                    const lockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
+                    writeLoginLockState(user, { count: MAX_LOGIN_ATTEMPTS, lockedUntil });
+                    setLoginAttemptsUsed(MAX_LOGIN_ATTEMPTS);
+                    setLockoutSecondsLeft(60);
+                    toast.error('5 tentativas incorretas seguidas! Login bloqueado por 1 minuto.', { id: 'login-lock-toast', duration: 6000 });
+                } else {
+                    writeLoginLockState(user, { count: nextCount, lockedUntil: 0 });
+                    setLoginAttemptsUsed(nextCount);
+                    const left = MAX_LOGIN_ATTEMPTS - nextCount;
+                    toast.error(`Usuário ou senha inválidos. Restam ${left} tentativa(s) antes do bloqueio de 1 minuto.`);
+                }
+            } else {
+                toast.error(formatErrorMsg(error, 'Erro ao realizar login.'));
+            }
+        } finally {
+            setIsLoggingIn(false);
         }
     };
 
@@ -742,9 +849,45 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                                 </div>
                                 <div className="relative group">
                                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-[#E3000F] transition-colors" size={18} />
-                                    <input type="password" value={loginPass} onChange={e => setLoginPass(e.target.value)} placeholder="Senha de Acesso" required className="w-full pl-10 pr-4 py-3 bg-neutral-50 dark:bg-white/[0.04] hover:bg-neutral-100/70 dark:hover:bg-white/[0.07] border border-neutral-300/80 dark:border-white/10 focus:border-[#E3000F] dark:focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/20 focus:bg-white dark:focus:bg-white/[0.06] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 rounded-xl outline-none text-sm transition-all shadow-sm" />
+                                    <input
+                                        type="password"
+                                        value={loginPass}
+                                        onChange={e => setLoginPass(e.target.value)}
+                                        placeholder="Senha de Acesso"
+                                        required
+                                        disabled={lockoutSecondsLeft > 0 || isLoggingIn}
+                                        className={`w-full pl-10 pr-4 py-3 bg-neutral-50 dark:bg-white/[0.04] hover:bg-neutral-100/70 dark:hover:bg-white/[0.07] border border-neutral-300/80 dark:border-white/10 focus:border-[#E3000F] dark:focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/20 focus:bg-white dark:focus:bg-white/[0.06] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 rounded-xl outline-none text-sm transition-all shadow-sm ${lockoutSecondsLeft > 0 ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                    />
                                 </div>
-                                <button type="submit" className="w-full py-3.5 bg-gradient-to-r from-[#E3000F] to-red-700 text-white font-bold rounded-xl hover:from-red-600 hover:to-red-800 transition-all shadow-lg shadow-red-600/30 hover:shadow-red-600/40 active:scale-[0.98] text-sm tracking-wide cursor-pointer">Entrar no Sistema</button>
+
+                                {lockoutSecondsLeft > 0 ? (
+                                    <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-red-700 dark:text-red-300 font-semibold flex items-center gap-2.5 animate-fade-in">
+                                        <Lock size={16} className="text-[#E3000F] shrink-0" />
+                                        <span>
+                                            5 erros seguidos de senha. Login bloqueado temporariamente por 1 minuto — aguarde <strong className="font-black text-[#E3000F]">{lockoutSecondsLeft}s</strong>.
+                                        </span>
+                                    </div>
+                                ) : loginAttemptsUsed > 0 ? (
+                                    <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-300 font-semibold text-center animate-fade-in">
+                                        Tentativas incorretas: <strong>{loginAttemptsUsed}/{MAX_LOGIN_ATTEMPTS}</strong> — restam <strong>{Math.max(0, MAX_LOGIN_ATTEMPTS - loginAttemptsUsed)}</strong> antes do bloqueio de 1 min.
+                                    </div>
+                                ) : null}
+
+                                <button
+                                    type="submit"
+                                    disabled={lockoutSecondsLeft > 0 || isLoggingIn}
+                                    className={`w-full py-3.5 text-white font-bold rounded-xl transition-all text-sm tracking-wide ${
+                                        lockoutSecondsLeft > 0 || isLoggingIn
+                                            ? 'bg-neutral-400 dark:bg-neutral-700 cursor-not-allowed opacity-80'
+                                            : 'bg-gradient-to-r from-[#E3000F] to-red-700 hover:from-red-600 hover:to-red-800 shadow-lg shadow-red-600/30 hover:shadow-red-600/40 active:scale-[0.98] cursor-pointer'
+                                    }`}
+                                >
+                                    {lockoutSecondsLeft > 0
+                                        ? `Login Bloqueado (${lockoutSecondsLeft}s)`
+                                        : isLoggingIn
+                                            ? 'Autenticando...'
+                                            : 'Entrar no Sistema'}
+                                </button>
 
                                 <div className="flex flex-col gap-2 mt-4 text-center">
                                     <button type="button" onClick={() => setView('FORGOT')} className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer">Esqueci minha senha</button>

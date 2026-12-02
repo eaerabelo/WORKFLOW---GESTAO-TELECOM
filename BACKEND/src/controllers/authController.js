@@ -74,6 +74,40 @@ const updateUserPasswordInDB = async (username, newPass) => {
     }
 };
 
+// Proteção contra força bruta e excesso de requisições: 5 erros seguidos -> bloqueio de 1 minuto por usuário
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_MS = 60 * 1000;
+const loginAttemptsMap = new Map();
+
+const getLoginAttemptState = (userKey) => {
+    const now = Date.now();
+    // Limpeza periódica para evitar crescimento ilimitado em memória
+    if (loginAttemptsMap.size > 500) {
+        for (const [k, v] of loginAttemptsMap.entries()) {
+            if ((v.lockedUntil && v.lockedUntil <= now) || (now - (v.lastAttemptAt || 0) > 15 * 60 * 1000)) {
+                loginAttemptsMap.delete(k);
+            }
+        }
+    }
+    const current = loginAttemptsMap.get(userKey);
+    if (!current) return { count: 0, lockedUntil: 0, lastAttemptAt: 0 };
+    if (current.lockedUntil && current.lockedUntil <= now) {
+        loginAttemptsMap.delete(userKey);
+        return { count: 0, lockedUntil: 0, lastAttemptAt: 0 };
+    }
+    return current;
+};
+
+const registerFailedLoginAttempt = (userKey) => {
+    const now = Date.now();
+    const state = getLoginAttemptState(userKey);
+    const nextCount = state.count + 1;
+    const lockedUntil = nextCount >= MAX_LOGIN_ATTEMPTS ? now + LOGIN_LOCKOUT_MS : 0;
+    const nextState = { count: nextCount, lockedUntil, lastAttemptAt: now };
+    loginAttemptsMap.set(userKey, nextState);
+    return nextState;
+};
+
 export const login = async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -83,11 +117,43 @@ export const login = async (req, res) => {
         }
 
         const userUpper = username.toUpperCase().trim();
+
+        // Bloqueia imediatamente em memória ANTES de consultar o Oracle ou rodar bcrypt
+        const attemptState = getLoginAttemptState(userUpper);
+        if (attemptState.lockedUntil > Date.now()) {
+            const retryAfterSeconds = Math.max(1, Math.ceil((attemptState.lockedUntil - Date.now()) / 1000));
+            return res.status(429).json({
+                error: `Muitas tentativas incorretas (${MAX_LOGIN_ATTEMPTS}/${MAX_LOGIN_ATTEMPTS}). Login bloqueado temporariamente. Aguarde ${retryAfterSeconds}s.`,
+                lockedUntil: attemptState.lockedUntil,
+                retryAfterSeconds,
+                attemptsUsed: MAX_LOGIN_ATTEMPTS,
+                attemptsLeft: 0,
+                maxAttempts: MAX_LOGIN_ATTEMPTS
+            });
+        }
+
         const user = await getUserFromDB(userUpper);
 
         if (!user) {
-            import('fs').then(fs => fs.appendFileSync('requests.log', `FALHA LOGIN (Invalido): ${userUpper}\n`)).catch(()=>{});
-            return res.status(401).json({ error: "Usuário ou senha inválidos." });
+            const failed = registerFailedLoginAttempt(userUpper);
+            import('fs').then(fs => fs.appendFileSync('requests.log', `FALHA LOGIN (Invalido ${failed.count}/${MAX_LOGIN_ATTEMPTS}): ${userUpper}\n`)).catch(()=>{});
+            if (failed.lockedUntil > Date.now()) {
+                return res.status(429).json({
+                    error: `5 tentativas incorretas seguidas. Login bloqueado por 1 minuto para proteção do servidor.`,
+                    lockedUntil: failed.lockedUntil,
+                    retryAfterSeconds: Math.ceil(LOGIN_LOCKOUT_MS / 1000),
+                    attemptsUsed: MAX_LOGIN_ATTEMPTS,
+                    attemptsLeft: 0,
+                    maxAttempts: MAX_LOGIN_ATTEMPTS
+                });
+            }
+            const attemptsLeft = MAX_LOGIN_ATTEMPTS - failed.count;
+            return res.status(401).json({
+                error: `Usuário ou senha inválidos. Restam ${attemptsLeft} tentativa(s) antes do bloqueio de 1 minuto.`,
+                attemptsUsed: failed.count,
+                attemptsLeft,
+                maxAttempts: MAX_LOGIN_ATTEMPTS
+            });
         }
 
         // Verifica a senha
@@ -103,15 +169,35 @@ export const login = async (req, res) => {
                 try {
                     await conn.execute(`UPDATE USUARIOS SET PASS = :newPass WHERE USERNAME = :username`, { newPass: hashedPass, username: userUpper }, { autoCommit: true });
                 } catch(e) { console.error("Erro ao migrar senha para bcrypt no login:", e); }
-                finally { await conn.close(); }
+                finally { try { await conn.close(); } catch (_) {} }
                 user.pass = hashedPass;
             }
         }
         
         if (!isMatch) {
-            import('fs').then(fs => fs.appendFileSync('requests.log', `FALHA LOGIN (Senha errada): ${userUpper}\n`)).catch(()=>{});
-            return res.status(401).json({ error: "Usuário ou senha inválidos." });
+            const failed = registerFailedLoginAttempt(userUpper);
+            import('fs').then(fs => fs.appendFileSync('requests.log', `FALHA LOGIN (Senha errada ${failed.count}/${MAX_LOGIN_ATTEMPTS}): ${userUpper}\n`)).catch(()=>{});
+            if (failed.lockedUntil > Date.now()) {
+                return res.status(429).json({
+                    error: `5 tentativas incorretas seguidas. Login bloqueado por 1 minuto para proteção do servidor.`,
+                    lockedUntil: failed.lockedUntil,
+                    retryAfterSeconds: Math.ceil(LOGIN_LOCKOUT_MS / 1000),
+                    attemptsUsed: MAX_LOGIN_ATTEMPTS,
+                    attemptsLeft: 0,
+                    maxAttempts: MAX_LOGIN_ATTEMPTS
+                });
+            }
+            const attemptsLeft = MAX_LOGIN_ATTEMPTS - failed.count;
+            return res.status(401).json({
+                error: `Usuário ou senha inválidos. Restam ${attemptsLeft} tentativa(s) antes do bloqueio de 1 minuto.`,
+                attemptsUsed: failed.count,
+                attemptsLeft,
+                maxAttempts: MAX_LOGIN_ATTEMPTS
+            });
         }
+
+        // Login bem-sucedido: limpa contador de falhas do usuário
+        loginAttemptsMap.delete(userUpper);
 
         // Verifica se o colaborador consta na base pré-cadastrada e sincroniza cargo caso estivesse como VENDEDOR
         try {

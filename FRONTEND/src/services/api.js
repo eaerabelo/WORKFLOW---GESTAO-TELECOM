@@ -77,6 +77,7 @@ export const handleResponse = async (res) => {
         if (res.status === 429) {
             const err = new Error(errorData.error || 'Muitas solicitações simultâneas. Aguarde alguns segundos.');
             err.status = 429;
+            err.data = errorData;
             throw err;
         }
         const rawErr = errorData.error || `Erro HTTP: ${res.status}`;
@@ -84,10 +85,12 @@ export const handleResponse = async (res) => {
             const err = new Error(MSG_SERVIDOR_OFFLINE);
             err.status = res.status;
             err.isNetworkError = true;
+            err.data = errorData;
             throw err;
         }
         const err = new Error(rawErr);
         err.status = res.status;
+        err.data = errorData;
         throw err;
     }
     return res.json();

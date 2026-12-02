@@ -747,4 +747,11 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
    - Corrigido bug em `configController.js` onde o `syncConfig` de outro usuário sobrescrevia e apagava `userPreferences` (incluindo `lastSeenUpdateVersion`) dos demais usuários.
    - Corrigido bug de lookup `{}[globalUser.username]` em `updateUserProfile` e sincronização de permissões em `App.jsx`, e travado `Atualizacoes.jsx` para checar apenas 1 vez após `isBackendReady`.
 
+5. **Proteção de Login — 5 Tentativas + Bloqueio de 1 Minuto & Cache Hosting (`authController.js`, `Login.jsx`, `api.js`, `FRONTEND/firebase.json`):**
+   - Implementada trava dupla (Frontend + Backend) de **5 erros seguidos de senha → bloqueio de 1 minuto (60s)** por usuário.
+   - No **Frontend (`Login.jsx`)**, o bloqueio é persistido por usuário em `localStorage` (sobrevive a `F5`), desabilita o botão/senha com contagem regressiva em tempo real e impede qualquer envio HTTP ao servidor durante o minuto de bloqueio.
+   - No **Backend (`authController.js`)**, o bloqueio em memória rejeita com `HTTP 429` **antes** de abrir conexão no Oracle DB ou rodar `bcrypt`, zerando o contador automaticamente no login bem-sucedido.
+   - Adicionados cabeçalhos `Cache-Control: no-cache` para `index.html` e `sw.js` em `FRONTEND/firebase.json` para que novos deploys reflitam imediatamente sem depender de cache antigo.
+
+
 
