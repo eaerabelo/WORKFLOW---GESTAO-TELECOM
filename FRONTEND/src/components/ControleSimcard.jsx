@@ -159,6 +159,29 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
     const [sealAuthError, setSealAuthError] = useState('');
     const [sealAuthLoading, setSealAuthLoading] = useState(false);
 
+    // Visão exclusiva da Gestão para o botão lateral "Atribuir" (nunca visível para Vendedor)
+    const loggedRoleUpper = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
+    const canAssignSimcard = Boolean(canModifySimcard) && loggedRoleUpper !== 'VENDEDOR' && !loggedRoleUpper.includes('VENDEDOR');
+
+    // Estado do Modal de Atribuição Manual de SimCard pela Gestão
+    const [assignModal, setAssignModal] = useState({ isOpen: false, targetId: null, serial: '', tipoLabel: '' });
+    const [assignSearch, setAssignSearch] = useState('');
+
+    // Lista completa de colaboradores elegíveis para atribuição (Vendedores primeiro, depois demais cargos)
+    const assignableUsers = Object.entries(usersDB || {})
+        .map(([key, u]) => ({
+            username: String(u?.username || key || '').trim().toUpperCase(),
+            name: String(u?.name || '').trim(),
+            role: String(u?.role || 'VENDEDOR').trim().toUpperCase()
+        }))
+        .filter(u => u.name && u.role !== 'SUSPENDER')
+        .sort((a, b) => {
+            const aIsSeller = a.role === 'VENDEDOR' || a.role.includes('VENDEDOR') ? 0 : 1;
+            const bIsSeller = b.role === 'VENDEDOR' || b.role.includes('VENDEDOR') ? 0 : 1;
+            if (aIsSeller !== bIsSeller) return aIsSeller - bIsSeller;
+            return a.name.localeCompare(b.name, 'pt-BR');
+        });
+
     const dynamicTabs = ['GESTAO', ...enabledSellerTabs, 'SOBREPOSIÇÃO', 'ACOMPANHAR', 'ESTOQUE TVBOX'];
     const currentTab = dynamicTabs.includes(simcardActiveTab) ? simcardActiveTab : (dynamicTabs[0] || 'GESTAO');
 
@@ -222,6 +245,61 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         return `LOGIN ${String(loginId).toUpperCase()} - ${String(userName).toUpperCase()}`;
     };
 
+    const handleOpenAssignModal = (item, serialVal, tipoLabel) => {
+        if (!canAssignSimcard || !item) return;
+        if (item.emUsoPor && String(item.emUsoPor).trim()) {
+            toast(`Este chip já está selado (${item.emUsoPor}). Para trocar, remova o selo primeiro.`, {
+                id: `assign-locked-${item.id}`,
+                icon: '🔒',
+                duration: 4500
+            });
+            return;
+        }
+        setAssignSearch('');
+        setAssignModal({
+            isOpen: true,
+            targetId: item.id,
+            serial: serialVal || item.simcardFisico || item.simcardEsim || item.caid || '',
+            tipoLabel: tipoLabel || 'SIMCARD'
+        });
+    };
+
+    const handleCloseAssignModal = () => {
+        setAssignModal({ isOpen: false, targetId: null, serial: '', tipoLabel: '' });
+        setAssignSearch('');
+    };
+
+    const handleConfirmAssignSeller = (selectedUser) => {
+        if (!canAssignSimcard || !assignModal.targetId || !selectedUser) return;
+        const sealText = `LOGIN ${String(selectedUser.username || 'SISTEMA').toUpperCase()} - ${String(selectedUser.name || 'COLABORADOR').toUpperCase()}`;
+        const localShortDate = getTodayShortSP();
+
+        let alreadySealedBy = null;
+        setSimcardsData(prev => (prev || []).map(sc => {
+            if (sc.id === assignModal.targetId) {
+                if (sc.emUsoPor && String(sc.emUsoPor).trim()) {
+                    alreadySealedBy = sc.emUsoPor;
+                    return sc;
+                }
+                return {
+                    ...sc,
+                    data: sc.data || localShortDate,
+                    emUsoPor: sealText,
+                    emUsoAt: new Date().toISOString(),
+                    atribuidoPor: String(globalUser?.name || globalUser?.username || 'GESTÃO')
+                };
+            }
+            return sc;
+        }));
+
+        if (alreadySealedBy) {
+            toast(`Chip já possuía selo ativo (${alreadySealedBy}). Selo original mantido.`, { icon: '🔒' });
+        } else {
+            toast.success(`Chip atribuído com sucesso para ${getFirstName(selectedUser.name)}!`);
+        }
+        handleCloseAssignModal();
+    };
+
     const sealAndCopySimcard = (item, copyToClipboard = true) => {
         if (!item) return;
         const isTvBox = currentTab === 'ESTOQUE TVBOX';
@@ -237,13 +315,28 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
             navigator.clipboard.writeText(serialValue).catch(() => {});
         }
 
-        const sealText = getCurrentUserSeal();
-        const localShortDate = getTodayShortSP();
         setCopiedId(item.id);
         setTimeout(() => setCopiedId(prev => (prev === item.id ? null : prev)), 2000);
 
+        // TRAVA DE SELO IMUTÁVEL: se outro vendedor copiar um chip que já possui selo, mantém o selo original do primeiro usuário
+        if (item.emUsoPor && String(item.emUsoPor).trim()) {
+            toast(`ICCID copiado! Selo principal mantido: EM USO (${item.emUsoPor})`, {
+                id: `seal-locked-${item.id}`,
+                icon: '🔒',
+                duration: 4500
+            });
+            return;
+        }
+
+        const sealText = getCurrentUserSeal();
+        const localShortDate = getTodayShortSP();
+
         setSimcardsData(prev => (prev || []).map(sc => {
             if (sc.id === item.id) {
+                // Dupla trava no estado mais recente para impedir sobrescrita em cliques simultâneos
+                if (sc.emUsoPor && String(sc.emUsoPor).trim()) {
+                    return sc;
+                }
                 return {
                     ...sc,
                     data: sc.data || localShortDate,
@@ -809,8 +902,30 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                         )}
                     </div>
 
-                    {/* Botão de Excluir */}
-                    <div className="flex items-center justify-end shrink-0">
+                    {/* Ações Laterais do SimCard: Botão Atribuir (Somente Gestão) + Excluir */}
+                    <div className="flex items-center justify-end gap-1.5 shrink-0">
+                        {canAssignSimcard && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenAssignModal(item, serialVal, tipoLabel);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 border ${
+                                    item.emUsoPor
+                                        ? 'bg-neutral-100 dark:bg-neutral-800/80 text-neutral-400 dark:text-neutral-500 border-neutral-200 dark:border-neutral-700 hover:bg-neutral-200/70 dark:hover:bg-neutral-800'
+                                        : 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600 shadow-sm shadow-indigo-500/20'
+                                }`}
+                                title={
+                                    item.emUsoPor
+                                        ? `Chip já selado em uso por ${item.emUsoPor}. Remova o selo antes se precisar reatribuir.`
+                                        : 'Atribuir este chip manualmente a um vendedor (Visão Exclusiva Gestão)'
+                                }
+                            >
+                                {item.emUsoPor ? <Lock size={12} /> : <UserPlus size={13} />}
+                                <span>Atribuir</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleDeleteRequest(item.id); }}
@@ -1547,6 +1662,113 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                 className="px-5 py-2 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
                             >
                                 Concluir
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL EXCLUSIVO DA GESTÃO: ATRIBUIR SIMCARD MANUALMENTE AO VENDEDOR */}
+            {assignModal.isOpen && canAssignSimcard && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in"
+                    onClick={handleCloseAssignModal}
+                >
+                    <div
+                        className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl border border-neutral-200 dark:border-neutral-800 w-full max-w-md max-h-[82vh] flex flex-col overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="p-4 sm:p-5 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-3 bg-gradient-to-r from-indigo-600/10 via-white to-white dark:from-indigo-950/50 dark:via-neutral-900 dark:to-neutral-900 shrink-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-500/25">
+                                    <UserPlus size={20} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-sm sm:text-base font-black text-neutral-900 dark:text-white tracking-tight">
+                                        Atribuir {assignModal.tipoLabel} ao Vendedor
+                                    </h3>
+                                    <p className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 truncate">
+                                        {assignModal.serial || 'Sem ICCID'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleCloseAssignModal}
+                                className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-4 border-b border-neutral-100 dark:border-neutral-800 shrink-0 space-y-2">
+                            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                                Selecione o vendedor que utilizou este chip. O selo digital <strong className="text-[#E3000F]">EM USO</strong> será travado no colaborador escolhido.
+                            </p>
+                            <div className="relative">
+                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                                <input
+                                    type="text"
+                                    value={assignSearch}
+                                    onChange={(e) => setAssignSearch(e.target.value)}
+                                    placeholder="Buscar vendedor por nome ou login..."
+                                    autoFocus
+                                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-medium text-neutral-800 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-1.5">
+                            {(() => {
+                                const q = assignSearch.trim().toLowerCase();
+                                const filtered = assignableUsers.filter(u =>
+                                    !q ||
+                                    u.name.toLowerCase().includes(q) ||
+                                    u.username.toLowerCase().includes(q) ||
+                                    u.role.toLowerCase().includes(q)
+                                );
+                                if (filtered.length === 0) {
+                                    return (
+                                        <div className="py-8 text-center text-xs text-neutral-400">
+                                            Nenhum colaborador encontrado com este filtro.
+                                        </div>
+                                    );
+                                }
+                                return filtered.map((u) => (
+                                    <button
+                                        key={`${u.username}-${u.name}`}
+                                        type="button"
+                                        onClick={() => handleConfirmAssignSeller(u)}
+                                        className="w-full p-3 rounded-xl border border-neutral-200/80 dark:border-neutral-800 hover:border-indigo-500/60 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
+                                                    {u.name}
+                                                </span>
+                                                <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400">
+                                                    {u.role}
+                                                </span>
+                                            </div>
+                                            <span className="text-[10.5px] font-mono text-neutral-500 dark:text-neutral-400 block mt-0.5">
+                                                LOGIN: {u.username}
+                                            </span>
+                                        </div>
+                                        <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider shrink-0 opacity-90 group-hover:opacity-100">
+                                            Selecionar
+                                        </span>
+                                    </button>
+                                ));
+                            })()}
+                        </div>
+
+                        <div className="p-3.5 border-t border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/50 flex justify-end shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleCloseAssignModal}
+                                className="px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                            >
+                                Cancelar
                             </button>
                         </div>
                     </div>

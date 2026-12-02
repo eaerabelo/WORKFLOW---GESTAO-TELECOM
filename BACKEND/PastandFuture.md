@@ -753,5 +753,10 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
    - No **Backend (`authController.js`)**, o bloqueio em memória rejeita com `HTTP 429` **antes** de abrir conexão no Oracle DB ou rodar `bcrypt`, zerando o contador automaticamente no login bem-sucedido.
    - Adicionados cabeçalhos `Cache-Control: no-cache` para `index.html` e `sw.js` em `FRONTEND/firebase.json` para que novos deploys reflitam imediatamente sem depender de cache antigo.
 
+6. **Seção `[SIMCARD'S]` — Botão Lateral `"Atribuir"` (Somente Gestão) & Trava de Selo Imutável no Copiar (`FRONTEND/src/components/ControleSimcard.jsx`):**
+   - Adicionado o botão lateral **`Atribuir`** em cada caixinha de SimCard, visível **exclusivamente para perfis de Gestão** (`canAssignSimcard`, oculto para `VENDEDOR`), abrindo modal com busca rápida de vendedores/colaboradores para aplicar manualmente o selo digital **`EM USO`** quando o vendedor não utilizou o botão copiar.
+   - Implementada **trava de selo imutável** em `sealAndCopySimcard` (verificação imediata + verificação dupla dentro do updater de estado): se outro usuário copiar sem querer um chip que já possui selo `EM USO`, o ICCID é copiado com alerta visual 🔒 e o **selo original do primeiro usuário é mantido intacto** sem troca.
+
+
 
 
