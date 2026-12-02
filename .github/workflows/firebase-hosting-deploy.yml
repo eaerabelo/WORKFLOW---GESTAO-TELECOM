@@ -1,0 +1,46 @@
+name: Deploy Firebase Hosting (workflow-sistema)
+
+on:
+  push:
+    branches:
+      - atualizacao
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-hosting-atualizacao
+  cancel-in-progress: true
+
+jobs:
+  build_and_deploy:
+    name: Build Frontend & Deploy to Firebase Hosting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: ./FRONTEND
+        run: npm install --no-package-lock
+
+      - name: Build production bundle
+        working-directory: ./FRONTEND
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_STORE_ID: ${{ secrets.VITE_STORE_ID }}
+          VITE_STORE_NAME: ${{ secrets.VITE_STORE_NAME }}
+          VITE_STORE_CODE: ${{ secrets.VITE_STORE_CODE }}
+        run: npm run build
+
+      - name: Deploy to Firebase Hosting (live)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: painel-claro
+          entryPoint: ./FRONTEND
