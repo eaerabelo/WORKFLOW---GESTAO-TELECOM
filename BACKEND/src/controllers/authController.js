@@ -1,3 +1,4 @@
+import oracledb from 'oracledb';
 import { getOracleConnection } from '../config/oracle.js';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
@@ -476,8 +477,33 @@ export const efetivarCadastro = async (req, res) => {
                 },
                 { autoCommit: true }
             );
+
+            // Registra versão atual já vista para o novo usuário não cair na tela de Atualizações ao entrar
+            try {
+                const cfgRes = await conn.execute(
+                    `SELECT DOCUMENT_DATA FROM CONFIGURACOES WHERE STORE_ID = :storeId`,
+                    { storeId: resolvedStoreId }
+                );
+                if (cfgRes.rows && cfgRes.rows.length > 0 && cfgRes.rows[0].DOCUMENT_DATA) {
+                    const cfgDoc = JSON.parse(cfgRes.rows[0].DOCUMENT_DATA);
+                    cfgDoc.userPreferences = cfgDoc.userPreferences || {};
+                    const upperUserKey = String(username || '').toUpperCase();
+                    cfgDoc.userPreferences[upperUserKey] = {
+                        ...(cfgDoc.userPreferences[upperUserKey] || {}),
+                        lastSeenUpdateVersion: 'v2.6.0'
+                    };
+                    const updatedDocStr = JSON.stringify(cfgDoc);
+                    await conn.execute(
+                        `UPDATE CONFIGURACOES SET DOCUMENT_DATA = :docUpdate WHERE STORE_ID = :storeId`,
+                        { docUpdate: { val: updatedDocStr, type: oracledb.CLOB }, storeId: resolvedStoreId },
+                        { autoCommit: true }
+                    );
+                }
+            } catch (prefErr) {
+                console.warn("⚠️ Aviso: Não foi possível pré-gravar lastSeenUpdateVersion no cadastro:", prefErr.message);
+            }
         } finally {
-            await conn.close();
+            try { await conn.close(); } catch (_) {}
         }
 
         // Atualiza a tabela COLABORADORES_BASE salvando o e-mail, username e storeId do colaborador pré-cadastrado

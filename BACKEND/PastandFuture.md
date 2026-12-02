@@ -723,3 +723,28 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 4. **Tempo de Login Ativo / Inatividade (`FRONTEND/src/App.jsx`, `rules/`):**
    - Alterado o tempo limite de sessão ativa / inatividade no sistema de **30 minutos** para **45 minutos** (`SESSION_TIMEOUT_MS = 45 * 60 * 1000`), com limpeza completa de `sessionUser` e `jwt_token` ao expirar.
 
+---
+
+## 02/12/2026 (Estabilidade & Concorrência Multi-Usuário) — Fim das Quedas Offline, Rate Limit, Pool Oracle, Permissões e Tela de Atualizações
+
+1. **Fim das Quedas em `WORKFLOW OFFLINE` com Múltiplos Usuários (`FRONTEND/src/App.jsx`, `FRONTEND/src/services/api.js`):**
+   - **Refresh Granular por Coleção (Anti-Storm):** Cada evento Socket.IO (`vendas-atualizadas`, `simcards-atualizados`, `reprovados-atualizados`, `geek-docs-atualizados`, `campanhas-atualizadas`, `config-atualizada`) agora atualiza **apenas a sua respectiva coleção** (1 requisição em vez de 6), com **jitter aleatório (350–850 ms)**, deduplicação de chamadas em andamento (`inFlightFetchRef`) e bloqueio de eco imediato após gravação local.
+   - **Fim dos Falsos Offline:** Desconexões breves de WebSocket e respostas HTTP `429` não derrubam mais o sistema para a tela preta `WORKFLOW OFFLINE`; o monitor exige **3 falhas reais consecutivas** de rede no health check (a cada 60s, pausado com aba oculta) e adiciona timeout via `AbortController` em `safeFetch`.
+   - **Auto-Save com Mutex:** Debounce ajustado para `800 ms` com trava `isSyncingRef` e atualização por coleção em `cloudRefs` para suportar múltiplas vendas simultâneas (incluindo datas de dias anteriores) sem condição de corrida.
+   - **Zero Chamadas `401` na Tela de Login:** `App.jsx` não dispara mais os 6 fetches protegidos antes do usuário estar autenticado com JWT.
+
+2. **Eliminação de Pedidos Repetidos de Permissão (`FRONTEND/src/App.jsx`, `FRONTEND/src/utils/pwaNotifications.js`):**
+   - Removido o re-disparo do `useEffect` de permissões a cada atualização de `globalUser` (agora protegido por `notifPromptedUserRef` + `sessionStorage`, executando no máximo 1x por sessão).
+   - Removido acúmulo de listeners `visibilitychange` e chamadas repetitivas a `navigator.permissions.query()` em `pwaNotifications.js`.
+
+3. **Backend Multi-Usuário & Alta Concorrência (`BACKEND/server.js`, `oracle.js`, `oracleService.js`, `authMiddleware.js`):**
+   - **Oracle Connection Pool (`oracle.js`):** Elevado `poolMax` de `10` para **`40`** (`poolMin: 2`, `queueMax: 500`, `queueTimeout: 60000`, `poolPingInterval: 60`), adicionada promessa singleton contra race condition na criação do pool e pré-aquecimento na inicialização do servidor.
+   - **Rate Limiter & Vazamento de Conexões (`server.js`):** Limite global elevado de `500` para **`5000` req / 15 min por IP** (com `skip` para `/api/status`), corrigido vazamento de conexões Oracle em `/api/status` e `/api/test-db` com `try/finally`, adicionado cache de 10 minutos para `user_segments` (tamanho do banco) e proteção global `unhandledRejection` / `uncaughtException`.
+   - **Sanitização de `VENDAS` (`oracleService.js`):** Validação segura de `DATA_VENDA`, `VENDEDOR`, `PRODUTO`, `RECEITA` e `rollback/close` protegidos contra queda de conexão; corrigido `req.body` indefinido em requisições `DELETE` no `authMiddleware.js`.
+
+4. **Correção do Retorno à Tela de Atualizações após Cadastro (`authController.js`, `configController.js`, `Atualizacoes.jsx`, `Login.jsx`, `App.jsx`):**
+   - Novos usuários já são registrados com `lastSeenUpdateVersion: 'v2.6.0'` em `CONFIGURACOES.userPreferences` e `localStorage` ao concluir o cadastro.
+   - Corrigido bug em `configController.js` onde o `syncConfig` de outro usuário sobrescrevia e apagava `userPreferences` (incluindo `lastSeenUpdateVersion`) dos demais usuários.
+   - Corrigido bug de lookup `{}[globalUser.username]` em `updateUserProfile` e sincronização de permissões em `App.jsx`, e travado `Atualizacoes.jsx` para checar apenas 1 vez após `isBackendReady`.
+
+

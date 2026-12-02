@@ -515,6 +515,10 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             }
 
             setSalesData(prev => [...novasVendas, ...prev]);
+            const savedIso = parseDateToISO(formData.data);
+            if (savedIso && filterDateEnd && savedIso < filterDateEnd && (!filterDate || savedIso < filterDate)) {
+                setFilterDate(savedIso);
+            }
             toast.success('Venda registrada com sucesso!');
         }
         setIsModalOpen(false);
@@ -668,6 +672,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         });
 
         setSalesData(prev => [...novasVendas, ...prev]);
+        const earliestComboIso = comboItems
+            .map(i => parseDateToISO(i.data))
+            .filter(Boolean)
+            .sort()[0];
+        if (earliestComboIso && filterDateEnd && earliestComboIso < filterDateEnd && (!filterDate || earliestComboIso < filterDate)) {
+            setFilterDate(earliestComboIso);
+        }
         toast.success('Combo múltiplo registrado com sucesso!');
         setIsModalOpen(false);
     };
@@ -675,9 +686,10 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
     const parseDateToISO = (dateStr) => {
         if (typeof dateStr !== 'string') return '';
-        if (dateStr.includes('-')) return dateStr;
-        const parts = dateStr.split('/');
-        if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+        const trimmed = dateStr.trim();
+        if (trimmed.includes('-')) return trimmed.slice(0, 10);
+        const parts = trimmed.split('/');
+        if (parts.length === 3) return `${parts[2].slice(0, 4)}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
         return '';
     };
 
@@ -886,7 +898,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                             {filteredSales.map((sale, index) => (
                                 <tr key={sale.id || index} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/50 transition-colors group cursor-pointer">
                                     <td className="px-6 py-3 font-medium text-neutral-800 dark:text-neutral-200">{getFirstName(sale.vendedor)}</td>
-                                    <td className="px-6 py-3 text-neutral-500 dark:text-neutral-400">{typeof sale.data === 'string' && sale.data.includes('-') ? new Date(sale.data + 'T12:00:00').toLocaleDateString('pt-BR') : sale.data}</td>
+                                    <td className="px-6 py-3 text-neutral-500 dark:text-neutral-400">{typeof sale.data === 'string' && sale.data.includes('-') ? new Date(sale.data.slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-BR') : sale.data}</td>
                                     <td className="px-6 py-3 text-neutral-700 dark:text-neutral-300 font-medium">{sale.produto}</td>
                                     <td className="px-6 py-3"><span className="bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider">{sale.combo}</span></td>
                                     <td className="px-6 py-3 text-center"><span className="bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 px-2 py-1 rounded-md text-xs">{sale.qtda}</span></td>
@@ -1147,7 +1159,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                                 <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isSellerRestricted && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isSellerRestricted} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isSellerRestricted ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
-                                                <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Data <span className="text-[#E3000F]">*</span></label><input type="date" name="data" value={formData.data} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
+                                                <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Data <span className="text-[#E3000F]">*</span></label><input type="date" name="data" max={getTodaySP()} value={formData.data} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
                                                 <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Produto <span className="text-[#E3000F]">*</span></label><select name="produto" value={formData.produto} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium"><option className="bg-white dark:bg-neutral-900" value="">Selecione o produto</option>{(PRODUTOS_POR_CATEGORIA[formData.categoriaVenda || 'MÓVEL'] || safeProdutos).map(p => <option className="bg-white dark:bg-neutral-900" key={p} value={p}>{p}</option>)}</select></div>
                                                 {getSubOptions().length > 0 && (<div className="space-y-1.5 animate-fade-in bg-yellow-50/50 dark:bg-yellow-900/20 p-2 -m-2 rounded-lg border border-yellow-100 dark:border-yellow-800"><label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">Especificação <span className="text-[#E3000F]">*</span></label><select name="subOption" value={formData.subOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-[#E3000F]"><option className="bg-white dark:bg-neutral-900" value="">Selecione a opção</option>{getSubOptions().map(o => <option className="bg-white dark:bg-neutral-900" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}</select></div>)}
                                                 {isServico && (<div className="space-y-1.5 animate-fade-in bg-purple-50/50 dark:bg-purple-900/20 p-2 -m-2 rounded-lg border border-purple-100 dark:border-purple-800"><label className="text-xs font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1">Tipo de Operação <span className="text-[#E3000F]">*</span></label><select name="tipoOperacao" value={formData.tipoOperacao} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-purple-700 dark:text-purple-400"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="ATIVAÇÃO">ATIVAÇÃO</option><option className="bg-white dark:bg-neutral-900" value="MIGRAÇÃO">MIGRAÇÃO</option></select></div>)}

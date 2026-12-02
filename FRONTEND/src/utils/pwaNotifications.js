@@ -2,6 +2,9 @@
 
 let swRegistration = null;
 let bgKeepAliveInterval = null;
+let visibilityListenerAttached = false;
+let bgPermissionSetupDone = false;
+let bgPermissionInFlight = null;
 
 // Detecta se o usuário está em um dispositivo iOS / iPhone / iPad
 export const isIosDevice = () => {
@@ -22,13 +25,13 @@ export const isRunningStandalone = () => {
   );
 };
 
-// Inicia o canal de segundo plano entre a janela aberta/minimizada e o Service Worker
+// Inicia o canal de segundo plano entre a janela aberta/minimizada e o Service Worker (singleton)
 const startBackgroundKeepAlive = (registration) => {
   if (typeof window === 'undefined') return;
   if (bgKeepAliveInterval) clearInterval(bgKeepAliveInterval);
 
   const sendKeepAlive = () => {
-    const activeWorker = registration?.active || navigator.serviceWorker?.controller;
+    const activeWorker = swRegistration?.active || registration?.active || navigator.serviceWorker?.controller;
     if (activeWorker) {
       activeWorker.postMessage({
         type: 'KEEP_ALIVE_PING',
@@ -38,57 +41,61 @@ const startBackgroundKeepAlive = (registration) => {
     }
   };
 
-  // Mantém batimento cardíaco a cada 25 segundos para que o Service Worker processe notificações em 2º plano
-  bgKeepAliveInterval = setInterval(sendKeepAlive, 25000);
+  // Mantém batimento cardíaco a cada 45 segundos sem acumular listeners duplicados
+  bgKeepAliveInterval = setInterval(sendKeepAlive, 45000);
 
-  document.addEventListener('visibilitychange', () => {
-    sendKeepAlive();
-  });
+  if (!visibilityListenerAttached) {
+    visibilityListenerAttached = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        sendKeepAlive();
+      }
+    });
+  }
 };
 
-// Solicita permissões de execução e sincronização em segundo plano (Background Sync / Periodic Sync)
+// Solicita permissões de execução e sincronização em segundo plano (executado no máximo 1x por sessão)
 export const requestBackgroundExecutionPermission = async (registrationParam) => {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const reg = registrationParam || swRegistration || (await navigator.serviceWorker?.ready.catch(() => null));
-  if (!reg) return false;
+  if (bgPermissionSetupDone) return true;
+  if (bgPermissionInFlight) return bgPermissionInFlight;
 
-  try {
-    if ('permissions' in navigator && navigator.permissions?.query) {
-      try {
-        await navigator.permissions.query({ name: 'notifications' });
-      } catch (e) {}
-      try {
-        await navigator.permissions.query({ name: 'periodic-background-sync' });
-      } catch (e) {}
-      try {
-        await navigator.permissions.query({ name: 'background-sync' });
-      } catch (e) {}
+  bgPermissionInFlight = (async () => {
+    const reg = registrationParam || swRegistration || (await navigator.serviceWorker?.ready.catch(() => null));
+    if (!reg) return false;
+
+    try {
+      if ('periodicSync' in reg && reg.periodicSync?.register) {
+        try {
+          await reg.periodicSync.register('workflow-periodic-check', {
+            minInterval: 15 * 60 * 1000 // 15 minutos
+          });
+        } catch (e) {}
+      }
+
+      if ('sync' in reg && reg.sync?.register) {
+        try {
+          await reg.sync.register('workflow-bg-sync');
+        } catch (e) {}
+      }
+
+      startBackgroundKeepAlive(reg);
+      bgPermissionSetupDone = true;
+      localStorage.setItem('wf_bg_permission_granted', 'true');
+      return true;
+    } catch (err) {
+      return false;
+    } finally {
+      bgPermissionInFlight = null;
     }
+  })();
 
-    if ('periodicSync' in reg && reg.periodicSync?.register) {
-      try {
-        await reg.periodicSync.register('workflow-periodic-check', {
-          minInterval: 15 * 60 * 1000 // 15 minutos
-        });
-      } catch (e) {}
-    }
-
-    if ('sync' in reg && reg.sync?.register) {
-      try {
-        await reg.sync.register('workflow-bg-sync');
-      } catch (e) {}
-    }
-
-    startBackgroundKeepAlive(reg);
-    localStorage.setItem('wf_bg_permission_granted', 'true');
-    return true;
-  } catch (err) {
-    return false;
-  }
+  return bgPermissionInFlight;
 };
 
 export const registerWorkflowServiceWorker = async () => {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+  if (swRegistration) return swRegistration;
   try {
     const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
     swRegistration = registration;

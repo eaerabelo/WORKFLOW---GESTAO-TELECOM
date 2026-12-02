@@ -28,6 +28,9 @@ export const requireAuth = (req, res, next) => {
         // FORÇA que o StoreId do token seja usado (Isolamento Multi-Tenant)
         req.query.storeId = decoded.storeId;
         if (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') {
+            if (!req.body || typeof req.body !== 'object') {
+                req.body = {};
+            }
             req.body.storeId = decoded.storeId;
         }
         

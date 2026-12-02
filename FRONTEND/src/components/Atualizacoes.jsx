@@ -53,19 +53,24 @@ const DEFAULT_WELCOME_UPDATES = {
     ]
 };
 
-export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {} }) {
+export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBackendReady = true }) {
     const [isOpen, setIsOpen] = useState(false);
     const [timeLeft, setTimeLeft] = useState(5);
     const [hasBeenClosedInSession, setHasBeenClosedInSession] = useState(false);
     const [systemUpdates, setSystemUpdates] = useState(DEFAULT_WELCOME_UPDATES);
     const [activeView, setActiveView] = useState('BOAS_VINDAS'); // 'BOAS_VINDAS' | 'NOVIDADES'
     const [isZoomOpen, setIsZoomOpen] = useState(false);
+    const checkedUserRef = React.useRef(null);
+
+    const loggedUsernameKey = String(globalUser?.username || '').trim().toUpperCase();
 
     useEffect(() => {
-        if (!globalUser || hasBeenClosedInSession) return;
+        if (!loggedUsernameKey || !isBackendReady || hasBeenClosedInSession) return;
+        // Evita re-executar a consulta e reabrir a tela a cada evento Socket.IO de outros usuários
+        if (checkedUserRef.current === loggedUsernameKey) return;
+        checkedUserRef.current = loggedUsernameKey;
 
-        const userKey = String(globalUser.username || '').toUpperCase();
-        const localStorageKey = `wf_seen_welcome_${userKey}`;
+        const localStorageKey = `wf_seen_welcome_${loggedUsernameKey}`;
 
         const checkUpdates = async () => {
             let effectiveUpdates = DEFAULT_WELCOME_UPDATES;
@@ -73,7 +78,6 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {} }) {
             try {
                 const remote = await getLatestUpdateAPI();
                 if (remote && remote.version) {
-                    // Usa a versão mais recente entre o servidor e o pacote atual v2.6.0
                     const targetVersion =
                         remote.version > CURRENT_WELCOME_VERSION ? remote.version : CURRENT_WELCOME_VERSION;
                     effectiveUpdates = {
@@ -86,21 +90,25 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {} }) {
                     };
                 }
             } catch (error) {
-                // Mantém DEFAULT_WELCOME_UPDATES para garantir recepção a novos usuários mesmo offline
+                // Mantém DEFAULT_WELCOME_UPDATES em caso de indisponibilidade pontual
             }
 
             setSystemUpdates(effectiveUpdates);
 
             const dbUser =
-                usersDB[userKey] ||
-                usersDB[globalUser.username] ||
+                usersDB[loggedUsernameKey] ||
+                usersDB[globalUser?.username] ||
                 Object.values(usersDB || {}).find(
-                    (u) => String(u?.username || '').toUpperCase() === userKey
+                    (u) => String(u?.username || '').toUpperCase() === loggedUsernameKey
                 );
 
-            const lastSeenDb = dbUser?.lastSeenUpdateVersion || globalUser.lastSeenUpdateVersion;
+            const lastSeenDb = dbUser?.lastSeenUpdateVersion || globalUser?.lastSeenUpdateVersion;
             const lastSeenLocal =
                 typeof window !== 'undefined' ? localStorage.getItem(localStorageKey) : null;
+
+            if (lastSeenDb === effectiveUpdates.version && typeof window !== 'undefined') {
+                localStorage.setItem(localStorageKey, effectiveUpdates.version);
+            }
 
             if (lastSeenDb !== effectiveUpdates.version && lastSeenLocal !== effectiveUpdates.version) {
                 setIsOpen(true);
@@ -110,7 +118,7 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {} }) {
         };
 
         checkUpdates();
-    }, [globalUser, usersDB, hasBeenClosedInSession]);
+    }, [loggedUsernameKey, isBackendReady, hasBeenClosedInSession]);
 
     useEffect(() => {
         if (isOpen && timeLeft > 0) {

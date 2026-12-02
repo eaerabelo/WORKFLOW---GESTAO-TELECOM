@@ -15,7 +15,13 @@ import toast, { Toaster } from 'react-hot-toast';
 // Acesso direto ao Firebase restaurado provisoriamente (Serverless Multi-Tenant)
 // Acesso via API Oracle / Websocket
 import { io } from 'socket.io-client';
-const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:3000');
+const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:3000', {
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 2000,
+  reconnectionDelayMax: 15000,
+  timeout: 20000
+});
 
 // Importações de constantes como usuários padrões e base para as metas
 import {
@@ -126,28 +132,50 @@ export default function App() {
 
   // --- LÓGICA DE MONITORAMENTO (ALERTA VERMELHO) E TAMANHO DO BANCO ---
   useEffect(() => {
-    // Escuta os eventos do Socket já existente
-    socket.on('disconnect', () => setIsOffline(true));
-    socket.on('connect', () => setIsOffline(false));
+    let consecutiveFailures = 0;
+    let isMounted = true;
 
-    // Polling contínuo a cada 30 segundos para checar o banco
+    const handleSocketConnect = () => {
+      consecutiveFailures = 0;
+      if (isMounted) setIsOffline(false);
+    };
+    socket.on('connect', handleSocketConnect);
+
+    // Polling leve a cada 60 segundos; exige 3 falhas reais consecutivas para exibir tela offline
     const checkStatus = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const data = await fetchStatus();
+        consecutiveFailures = 0;
+        if (!isMounted) return;
         setIsOffline(false);
         if (data.oracleDBSizeMB !== undefined) {
           setDbSizeMB(data.oracleDBSizeMB);
         }
       } catch (e) {
-        setIsOffline(true);
+        if (!isMounted) return;
+        // HTTP 429 (pico momentâneo) NÃO significa servidor offline
+        if (e?.status === 429) return;
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 3) {
+          setIsOffline(true);
+        }
       }
     };
+
+    const handleBrowserOnline = () => {
+      consecutiveFailures = 0;
+      checkStatus();
+    };
+    window.addEventListener('online', handleBrowserOnline);
+
     checkStatus();
-    const interval = setInterval(checkStatus, 30000);
+    const interval = setInterval(checkStatus, 60000);
 
     return () => {
-      socket.off('disconnect');
-      socket.off('connect');
+      isMounted = false;
+      socket.off('connect', handleSocketConnect);
+      window.removeEventListener('online', handleBrowserOnline);
       clearInterval(interval);
     };
   }, []);
@@ -231,9 +259,14 @@ export default function App() {
     };
   }, []);
 
-  // Solicita permissão de notificação e uso em segundo plano ao navegador/PC/Celular após o login na primeira interação
+  // Solicita permissão de notificação e uso em segundo plano no máximo 1 vez por sessão/usuário
+  const notifPromptedUserRef = useRef(null);
   useEffect(() => {
-    if (!globalUser) return;
+    const usernameKey = String(globalUser?.username || '').trim().toUpperCase();
+    if (!usernameKey) return;
+    if (notifPromptedUserRef.current === usernameKey) return;
+    notifPromptedUserRef.current = usernameKey;
+
     const currentPerm = getNativeNotificationPermission();
     setNativeNotifPermission(currentPerm);
 
@@ -242,7 +275,13 @@ export default function App() {
         if (ok) setBgPermissionGranted(true);
       });
     } else if (currentPerm === 'default') {
+      const promptFlagKey = `wf_notif_prompted_${usernameKey}`;
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(promptFlagKey) === '1') {
+        return;
+      }
       const requestOnFirstClick = async () => {
+        window.removeEventListener('click', requestOnFirstClick);
+        if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(promptFlagKey, '1');
         const res = await requestNativeNotificationPermission();
         setNativeNotifPermission(res);
         if (res === 'granted') {
@@ -254,12 +293,11 @@ export default function App() {
             desc: 'Você receberá os alertas de campanhas, instalações UR e parciais mesmo com a janela em segundo plano.'
           }, true);
         }
-        window.removeEventListener('click', requestOnFirstClick);
       };
       window.addEventListener('click', requestOnFirstClick, { once: true });
       return () => window.removeEventListener('click', requestOnFirstClick);
     }
-  }, [globalUser]);
+  }, [globalUser?.username]);
 
   const handleEnableNativeNotifications = async () => {
     const res = await requestNativeNotificationPermission();
@@ -706,18 +744,24 @@ export default function App() {
     if (!globalUser?.username) return;
 
     setUsersDB(prev => {
-      const upperUsername = globalUser.username.toUpperCase();
-      const rawUser = prev[upperUsername] || {}[globalUser.username] || {}[globalUser.username.toLowerCase()] || {};
-      const currentDbUser = (rawUser && rawUser.role) ? rawUser : {};
-      const newDbUser = { ...currentDbUser, ...updates };
-        
+      const safePrev = prev || {};
+      const upperUsername = String(globalUser.username).toUpperCase();
+      const matchedKey =
+        (safePrev[upperUsername] && upperUsername) ||
+        (safePrev[globalUser.username] && globalUser.username) ||
+        Object.keys(safePrev).find(k => String(k).toUpperCase() === upperUsername) ||
+        upperUsername;
+      const rawUser = safePrev[matchedKey] || {};
+      const newDbUser = { ...rawUser, username: rawUser.username || globalUser.username, ...updates };
+
       return {
-        ...prev,
-        [upperUsername]: newDbUser
+        ...safePrev,
+        [matchedKey]: newDbUser
       };
     });
 
     setGlobalUser(prev => {
+      if (!prev) return prev;
       const newUser = { ...prev, ...updates };
       localStorage.setItem('sessionUser', JSON.stringify(newUser));
       return newUser;
@@ -902,137 +946,256 @@ export default function App() {
     });
   };
 
-  // 1. CARREGAMENTO REAL-TIME VIA ORACLE E SOCKET.IO
+  // Refs de controle de concorrência para sincronização multi-usuário sem tempestade de requisições
+  const isSyncingRef = useRef(false);
+  const lastLocalSyncRef = useRef({});
+  const inFlightFetchRef = useRef({});
+  const socketTimersRef = useRef({});
+
+  // 1. CARREGAMENTO REAL-TIME VIA ORACLE E SOCKET.IO (GRANULAR POR COLEÇÃO + ANTI-STORM)
+  const loggedUsernameForSync = String(globalUser?.username || '').trim().toUpperCase();
   useEffect(() => {
-    const fetchAllData = async () => {
-      try {
-        const [vendas, config, estoque, reprovados, geek, campanhas] = await Promise.all([
-          fetchSales(),
-          fetchConfig(),
-          fetchSimcards(),
-          fetchReprovados(),
-          fetchGeekDocs(),
-          fetchCampanhas()
-        ]);
+    const hasToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('jwt_token'));
+    if (!loggedUsernameForSync || !hasToken) {
+      setisBackendReady(true);
+      return;
+    }
 
-        // Ordenações
-        const sortChronologically = (a, b) => {
-          const getTime = (d) => (typeof d === 'string') ? new Date(d.includes('/') ? d.split('/').reverse().join('-') : d.substring(0, 10)).getTime() : 0;
-          const timeA = getTime(a.data);
-          const timeB = getTime(b.data);
-          if (timeA !== timeB) return timeB - timeA;
-          return (b.id || 0) - (a.id || 0);
+    let isDisposed = false;
+
+    const sortChronologically = (a, b) => {
+      const getTime = (d) => {
+        if (typeof d !== 'string' || !d) return 0;
+        const iso = d.includes('/') ? d.split('/').reverse().join('-') : d.substring(0, 10);
+        const ms = new Date(`${iso}T12:00:00`).getTime();
+        return Number.isFinite(ms) ? ms : 0;
+      };
+      const timeA = getTime(a?.data);
+      const timeB = getTime(b?.data);
+      if (timeA !== timeB) return timeB - timeA;
+      return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+    };
+
+    const applyConfigData = (config) => {
+      if (!config || isDisposed) return;
+      const recoveredUsers = (config.usersDB && Object.keys(config.usersDB).length > 0) ? config.usersDB : {};
+      const recoveredGoals = (config.goalsDB && Object.keys(config.goalsDB).length > 0) ? config.goalsDB : { [currentYYYYMM]: { ...safeMetasPadrao } };
+      const recoveredPricing = (config.pricingData && Object.keys(config.pricingData).length > 0) ? config.pricingData : {};
+
+      setUsersDB(recoveredUsers);
+      setGlobalUser(prev => {
+        if (!prev || !prev.username) return prev;
+        if (prev.storeId && prev.storeId !== 'DEFAULT') {
+          localStorage.setItem('storeId', prev.storeId);
+        }
+        const uKey = String(prev.username).toUpperCase();
+        const dbU = recoveredUsers[uKey] || recoveredUsers[prev.username] || Object.values(recoveredUsers).find(u => String(u?.username || '').toUpperCase() === uKey);
+        if (!dbU) return prev;
+
+        const nextName = dbU.name || prev.name;
+        const nextRole = dbU.role || prev.role;
+        const nextPhoto = dbU.photoUrl ?? prev.photoUrl ?? '';
+        const nextLastSeen = dbU.lastSeenUpdateVersion || prev.lastSeenUpdateVersion;
+        const nextViewedGeek = { ...(dbU.viewedGeekDocs || {}), ...(prev.viewedGeekDocs || {}) };
+        const nextViewedCamp = { ...(dbU.viewedCampanhas || {}), ...(prev.viewedCampanhas || {}) };
+
+        // Só gera novo objeto se houver alteração real (evita re-renders e re-disparos em cascata)
+        if (
+          nextName === prev.name &&
+          nextRole === prev.role &&
+          nextPhoto === (prev.photoUrl ?? '') &&
+          nextLastSeen === prev.lastSeenUpdateVersion &&
+          JSON.stringify(nextViewedGeek) === JSON.stringify(prev.viewedGeekDocs || {}) &&
+          JSON.stringify(nextViewedCamp) === JSON.stringify(prev.viewedCampanhas || {})
+        ) {
+          return prev;
+        }
+
+        const next = {
+          ...prev,
+          name: nextName,
+          role: nextRole,
+          photoUrl: nextPhoto,
+          ...(nextLastSeen ? { lastSeenUpdateVersion: nextLastSeen } : {}),
+          viewedGeekDocs: nextViewedGeek,
+          viewedCampanhas: nextViewedCamp
         };
+        localStorage.setItem('sessionUser', JSON.stringify(next));
+        return next;
+      });
 
-        vendas.sort(sortChronologically);
-        reprovados.sort(sortChronologically);
-        estoque.sort((a, b) => b.id - a.id);
-        geek.sort((a, b) => b.id - a.id);
-        campanhas.sort((a, b) => b.id - a.id);
+      setGoalsDB(recoveredGoals);
+      setPricingData(recoveredPricing);
+      if (Array.isArray(config.retencaoData)) setRetencaoData(config.retencaoData);
+      if (Array.isArray(config.simcardSellerTabs)) setSimcardSellerTabs(config.simcardSellerTabs);
+      if (config.scheduleData) setScheduleData(config.scheduleData);
+      if (config.monthlyOverrides) setMonthlyOverrides(config.monthlyOverrides);
 
-        setSalesData(vendas);
-        cloudRefs.current.sales = vendas;
+      cloudRefs.current.config = JSON.stringify({
+        usersDB: recoveredUsers,
+        goalsDB: recoveredGoals,
+        scheduleData: config.scheduleData || {},
+        monthlyOverrides: config.monthlyOverrides || {},
+        pricingData: recoveredPricing,
+        retencaoData: Array.isArray(config.retencaoData) ? config.retencaoData : [],
+        simcardSellerTabs: Array.isArray(config.simcardSellerTabs) ? config.simcardSellerTabs : []
+      });
+    };
 
-        setSimcardsData(estoque);
-        cloudRefs.current.simcards = estoque;
-
-        setReprovadosData(reprovados);
-        cloudRefs.current.reprovados = reprovados;
-
-        setGeekDocs(geek);
-        cloudRefs.current.geekDocs = geek;
-
-        setCampanhasData(campanhas);
-        cloudRefs.current.campanhas = campanhas;
-
-        const recoveredUsers = (config && config.usersDB && Object.keys(config.usersDB).length > 0) ? config.usersDB : {};
-        const recoveredGoals = (config && config.goalsDB && Object.keys(config.goalsDB).length > 0) ? config.goalsDB : { [currentYYYYMM]: { ...safeMetasPadrao } };
-        const recoveredPricing = (config && config.pricingData && Object.keys(config.pricingData).length > 0) ? config.pricingData : {};
-
-        setUsersDB(recoveredUsers);
-        setGlobalUser(prev => {
-          if (!prev || !prev.username) return prev;
-          if (prev.storeId && prev.storeId !== 'DEFAULT') {
-            localStorage.setItem('storeId', prev.storeId);
-          }
-          const uKey = String(prev.username).toUpperCase();
-          const dbU = recoveredUsers[uKey] || recoveredUsers[prev.username] || Object.values(recoveredUsers).find(u => String(u?.username || '').toUpperCase() === uKey);
-          if (!dbU) return prev;
-          const next = {
-            ...prev,
-            name: dbU.name || prev.name,
-            role: dbU.role || prev.role,
-            photoUrl: dbU.photoUrl ?? prev.photoUrl ?? '',
-            viewedGeekDocs: { ...(dbU.viewedGeekDocs || {}), ...(prev.viewedGeekDocs || {}) },
-            viewedCampanhas: { ...(dbU.viewedCampanhas || {}), ...(prev.viewedCampanhas || {}) }
-          };
-          localStorage.setItem('sessionUser', JSON.stringify(next));
-          return next;
+    const runDeduplicatedFetch = (key, fn) => {
+      if (inFlightFetchRef.current[key]) return inFlightFetchRef.current[key];
+      const p = Promise.resolve()
+        .then(fn)
+        .catch((err) => {
+          console.error(`Erro ao atualizar ${key} da Oracle:`, err?.message || err);
+        })
+        .finally(() => {
+          delete inFlightFetchRef.current[key];
         });
-        setGoalsDB(recoveredGoals);
-        setPricingData(recoveredPricing);
-        if (config && Array.isArray(config.retencaoData)) setRetencaoData(config.retencaoData);
-        if (config && Array.isArray(config.simcardSellerTabs)) setSimcardSellerTabs(config.simcardSellerTabs);
-        if (config && config.scheduleData) setScheduleData(config.scheduleData);
-        if (config && config.monthlyOverrides) setMonthlyOverrides(config.monthlyOverrides);
+      inFlightFetchRef.current[key] = p;
+      return p;
+    };
 
-        cloudRefs.current.config = JSON.stringify({
-          usersDB: recoveredUsers,
-          goalsDB: recoveredGoals,
-          scheduleData: config?.scheduleData || {},
-          monthlyOverrides: config?.monthlyOverrides || {},
-          pricingData: recoveredPricing,
-          retencaoData: Array.isArray(config?.retencaoData) ? config.retencaoData : [],
-          simcardSellerTabs: Array.isArray(config?.simcardSellerTabs) ? config.simcardSellerTabs : []
-        });
+    const refreshSales = () => runDeduplicatedFetch('vendas', async () => {
+      const vendas = await fetchSales();
+      if (isDisposed || !Array.isArray(vendas)) return;
+      vendas.sort(sortChronologically);
+      cloudRefs.current.sales = vendas;
+      setSalesData(vendas);
+    });
 
-        setisBackendReady(true);
-      } catch (err) {
-        console.error("Erro ao buscar dados da Oracle:", err);
-        setisBackendReady(true); // Evita tela de carregamento infinita se a API falhar
+    const refreshSimcards = () => runDeduplicatedFetch('simcards', async () => {
+      const estoque = await fetchSimcards();
+      if (isDisposed || !Array.isArray(estoque)) return;
+      estoque.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+      cloudRefs.current.simcards = estoque;
+      setSimcardsData(estoque);
+    });
+
+    const refreshReprovados = () => runDeduplicatedFetch('reprovados', async () => {
+      const reprovados = await fetchReprovados();
+      if (isDisposed || !Array.isArray(reprovados)) return;
+      reprovados.sort(sortChronologically);
+      cloudRefs.current.reprovados = reprovados;
+      setReprovadosData(reprovados);
+    });
+
+    const refreshGeekDocs = () => runDeduplicatedFetch('geek-docs', async () => {
+      const geek = await fetchGeekDocs();
+      if (isDisposed || !Array.isArray(geek)) return;
+      geek.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+      cloudRefs.current.geekDocs = geek;
+      setGeekDocs(geek);
+    });
+
+    const refreshCampanhas = () => runDeduplicatedFetch('campanhas', async () => {
+      const campanhas = await fetchCampanhas();
+      if (isDisposed || !Array.isArray(campanhas)) return;
+      campanhas.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+      cloudRefs.current.campanhas = campanhas;
+      setCampanhasData(campanhas);
+    });
+
+    const refreshConfig = () => runDeduplicatedFetch('config', async () => {
+      const config = await fetchConfig();
+      applyConfigData(config);
+    });
+
+    // Carga inicial: Promise.allSettled garante que falha pontual em 1 coleção não trave as demais
+    const fetchInitialData = async () => {
+      try {
+        await Promise.allSettled([
+          refreshSales(),
+          refreshConfig(),
+          refreshSimcards(),
+          refreshReprovados(),
+          refreshGeekDocs(),
+          refreshCampanhas()
+        ]);
+      } finally {
+        if (!isDisposed) setisBackendReady(true);
       }
     };
 
-    fetchAllData();
+    fetchInitialData();
 
-    // SOCKET.IO LISTENERS
-    socket.on('connect', () => setIsSocketConnected(true));
-    socket.on('disconnect', () => setIsSocketConnected(false));
-    socket.on('connect_error', () => setIsSocketConnected(false));
+    // Agenda refresh isolado da coleção alterada com debounce + jitter aleatório (350-850ms)
+    // Evita que todos os usuários da loja consultem a Oracle no mesmo milissegundo
+    const scheduleTargetedRefresh = (key, refreshFn) => {
+      const lastLocal = lastLocalSyncRef.current[key] || 0;
+      if (Date.now() - lastLocal < 1500) {
+        return; // Ignora eco imediato da própria gravação deste terminal
+      }
+      if (socketTimersRef.current[key]) {
+        clearTimeout(socketTimersRef.current[key]);
+      }
+      const jitterMs = 350 + Math.floor(Math.random() * 500);
+      socketTimersRef.current[key] = setTimeout(() => {
+        delete socketTimersRef.current[key];
+        if (isDisposed) return;
+        if (isSyncingRef.current) {
+          // Adia levemente se este terminal estiver gravando agora para evitar conflito de estado
+          scheduleTargetedRefresh(key, refreshFn);
+          return;
+        }
+        refreshFn();
+      }, jitterMs);
+    };
+
+    // SOCKET.IO LISTENERS GRANULARES
+    const onConnect = () => setIsSocketConnected(true);
+    const onDisconnect = () => setIsSocketConnected(false);
+    const onConnectError = () => setIsSocketConnected(false);
 
     const isCurrentStoreEvent = (sId) => {
       const currentSId = localStorage.getItem('storeId') || STORE_ID;
       return sId === currentSId;
     };
-    socket.on('vendas-atualizadas', (sId) => { if (isCurrentStoreEvent(sId)) fetchAllData(); });
-    socket.on('simcards-atualizados', (sId) => { if (isCurrentStoreEvent(sId)) fetchAllData(); });
-    socket.on('reprovados-atualizados', (sId) => { if (isCurrentStoreEvent(sId)) fetchAllData(); });
-    socket.on('geek-docs-atualizados', (sId) => { if (isCurrentStoreEvent(sId)) fetchAllData(); });
-    socket.on('campanhas-atualizadas', (sId) => { if (isCurrentStoreEvent(sId)) fetchAllData(); });
-    socket.on('config-atualizada', (sId) => { if (isCurrentStoreEvent(sId)) fetchAllData(); });
+
+    const onVendas = (sId) => { if (isCurrentStoreEvent(sId)) scheduleTargetedRefresh('vendas', refreshSales); };
+    const onSimcards = (sId) => { if (isCurrentStoreEvent(sId)) scheduleTargetedRefresh('simcards', refreshSimcards); };
+    const onReprovados = (sId) => { if (isCurrentStoreEvent(sId)) scheduleTargetedRefresh('reprovados', refreshReprovados); };
+    const onGeek = (sId) => { if (isCurrentStoreEvent(sId)) scheduleTargetedRefresh('geek-docs', refreshGeekDocs); };
+    const onCampanhas = (sId) => { if (isCurrentStoreEvent(sId)) scheduleTargetedRefresh('campanhas', refreshCampanhas); };
+    const onConfig = (sId) => { if (isCurrentStoreEvent(sId)) scheduleTargetedRefresh('config', refreshConfig); };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('connect_error', onConnectError);
+    socket.on('vendas-atualizadas', onVendas);
+    socket.on('simcards-atualizados', onSimcards);
+    socket.on('reprovados-atualizados', onReprovados);
+    socket.on('geek-docs-atualizados', onGeek);
+    socket.on('campanhas-atualizadas', onCampanhas);
+    socket.on('config-atualizada', onConfig);
 
     return () => {
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('connect_error');
-      socket.off('vendas-atualizadas');
-      socket.off('simcards-atualizados');
-      socket.off('reprovados-atualizados');
-      socket.off('geek-docs-atualizados');
-      socket.off('campanhas-atualizadas');
-      socket.off('config-atualizada');
+      isDisposed = true;
+      Object.values(socketTimersRef.current).forEach(t => clearTimeout(t));
+      socketTimersRef.current = {};
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('connect_error', onConnectError);
+      socket.off('vendas-atualizadas', onVendas);
+      socket.off('simcards-atualizados', onSimcards);
+      socket.off('reprovados-atualizados', onReprovados);
+      socket.off('geek-docs-atualizados', onGeek);
+      socket.off('campanhas-atualizadas', onCampanhas);
+      socket.off('config-atualizada', onConfig);
     };
-  }, []);
+  }, [loggedUsernameForSync]);
 
-  // 2. AUTO-SAVE NA API ORACLE (Smart Diff)
+  // 2. AUTO-SAVE NA API ORACLE (Smart Diff com Mutex Anti-Concorrência)
   useEffect(() => {
-    if (!isBackendReady) return;
+    if (!isBackendReady || !loggedUsernameForSync) return;
     const timeoutId = setTimeout(async () => {
+      if (isSyncingRef.current) return;
+      isSyncingRef.current = true;
       try {
-        let hasChanges = false;
         const safeStr = (obj) => JSON.stringify(obj || {});
 
-        const syncCollectionOracle = async (localArray, cloudArray, endpoint) => {
+        const syncCollectionOracle = async (localArray, cloudRefKey, endpoint) => {
+          const cloudArray = cloudRefs.current[cloudRefKey] || [];
           const localMap = new Map((localArray || []).map(item => [String(item.id), item]));
           const cloudMap = new Map((cloudArray || []).map(item => [String(item.id), item]));
 
@@ -1053,42 +1216,43 @@ export default function App() {
           });
 
           if (upserts.length > 0 || deletes.length > 0) {
+            lastLocalSyncRef.current[endpoint] = Date.now();
             await syncCollectionDynamic(endpoint, upserts, deletes);
-            hasChanges = true;
+            cloudRefs.current[cloudRefKey] = [...localArray];
+            lastLocalSyncRef.current[endpoint] = Date.now();
           }
         };
 
-        await syncCollectionOracle(salesData, cloudRefs.current.sales, 'vendas');
-        await syncCollectionOracle(simcardsData, cloudRefs.current.simcards, 'simcards');
-        await syncCollectionOracle(reprovadosData, cloudRefs.current.reprovados, 'reprovados');
-        await syncCollectionOracle(geekDocs, cloudRefs.current.geekDocs, 'geek-docs');
-        await syncCollectionOracle(campanhasData, cloudRefs.current.campanhas, 'campanhas');
+        await syncCollectionOracle(salesData, 'sales', 'vendas');
+        await syncCollectionOracle(simcardsData, 'simcards', 'simcards');
+        await syncCollectionOracle(reprovadosData, 'reprovados', 'reprovados');
+        await syncCollectionOracle(geekDocs, 'geekDocs', 'geek-docs');
+        await syncCollectionOracle(campanhasData, 'campanhas', 'campanhas');
 
         // Config Global
         const currentConfigStr = safeStr({ usersDB, goalsDB, scheduleData, monthlyOverrides, pricingData, retencaoData, simcardSellerTabs });
         if (cloudRefs.current.config !== '' && currentConfigStr !== cloudRefs.current.config) {
+          lastLocalSyncRef.current['config'] = Date.now();
           await syncConfigData(JSON.parse(currentConfigStr));
           cloudRefs.current.config = currentConfigStr;
-        }
-
-        if (hasChanges) {
-          cloudRefs.current.sales = [...salesData];
-          cloudRefs.current.simcards = [...simcardsData];
-          cloudRefs.current.reprovados = [...reprovadosData];
-          cloudRefs.current.geekDocs = [...geekDocs];
-          cloudRefs.current.campanhas = [...campanhasData];
+          lastLocalSyncRef.current['config'] = Date.now();
         }
       } catch (error) {
         console.error("Erro no Auto-Save Oracle:", error);
+        if (error?.status === 429) {
+          toast.error('Muitas alterações simultâneas no servidor. Aguarde alguns segundos e tente novamente.', { id: 'autosave-rate-limit', duration: 4000 });
+        }
+      } finally {
+        isSyncingRef.current = false;
       }
-    }, 200);
+    }, 800);
     return () => clearTimeout(timeoutId);
-  }, [salesData, simcardsData, reprovadosData, geekDocs, campanhasData, goalsDB, scheduleData, monthlyOverrides, usersDB, pricingData, retencaoData, simcardSellerTabs, isBackendReady]);
+  }, [salesData, simcardsData, reprovadosData, geekDocs, campanhasData, goalsDB, scheduleData, monthlyOverrides, usersDB, pricingData, retencaoData, simcardSellerTabs, isBackendReady, loggedUsernameForSync]);
 
   // 3. TIMER DE SESSÃO EXPIRADA POR INATIVIDADE (45 MINUTOS)
   // Monitoramento de inatividade global do usuário, fazendo Logout automático caso ocioso
   useEffect(() => {
-    if (!globalUser) return;
+    if (!loggedUsernameForSync) return;
 
     let timeoutId;
 
@@ -1116,7 +1280,16 @@ export default function App() {
       timeoutId = setTimeout(logout, SESSION_TIMEOUT_MS);
     };
 
-    const timeLeft = SESSION_TIMEOUT_MS - (Date.now() - globalUser.loginTime);
+    const initialLoginTime = (() => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('sessionUser') || '{}');
+        return parsed?.loginTime || globalUser?.loginTime || Date.now();
+      } catch (e) {
+        return globalUser?.loginTime || Date.now();
+      }
+    })();
+
+    const timeLeft = SESSION_TIMEOUT_MS - (Date.now() - initialLoginTime);
     if (timeLeft <= 0) {
       logout();
       return;
@@ -1140,14 +1313,19 @@ export default function App() {
       clearTimeout(timeoutId);
       events.forEach(event => document.removeEventListener(event, handleActivity));
     };
-  }, [globalUser]);
+  }, [loggedUsernameForSync]);
 
   // 4. SINCRONIZAÇÃO EM TEMPO REAL DAS PERMISSÕES DO USUÁRIO ATUAL
   // Observa caso os cargos do usuário logado mudem no Banco e os desloga/altera na hora
   useEffect(() => {
     if (globalUser && globalUser.username && isBackendReady) {
-      const upperUsername = globalUser.username.toUpperCase();
-      const rawUser = (usersDB || {})[upperUsername] || {}[globalUser.username] || {}[globalUser.username.toLowerCase()];
+      const safeUsers = usersDB || {};
+      const upperUsername = String(globalUser.username).toUpperCase();
+      const rawUser =
+        safeUsers[upperUsername] ||
+        safeUsers[globalUser.username] ||
+        safeUsers[String(globalUser.username).toLowerCase()] ||
+        Object.values(safeUsers).find(u => String(u?.username || '').toUpperCase() === upperUsername);
       const currentDbUser = (rawUser && rawUser.role) ? rawUser : null;
       if (currentDbUser && (currentDbUser.role !== globalUser.role || currentDbUser.onVacation)) {
         if (currentDbUser.role === 'SUSPENDER' || currentDbUser.onVacation) {
@@ -1155,6 +1333,7 @@ export default function App() {
           setGlobalUser(null);
           setSelectedSeller(null);
           localStorage.removeItem('sessionUser');
+          localStorage.removeItem('jwt_token');
           setActiveTab('VENDA');
           toast.error(currentDbUser.onVacation ? 'Sua sessão foi encerrada por motivo de Férias.' : 'Sua conta foi suspensa temporariamente.', { duration: 6000 });
           return;
@@ -1835,7 +2014,7 @@ export default function App() {
       )}
 
       {/* MODAL DE ATUALIZAÇÕES (NOVIDADES) EXTRAÍDO */}
-      <Atualizacoes globalUser={globalUser} updateUserProfile={updateUserProfile} usersDB={usersDB} />
+      <Atualizacoes globalUser={globalUser} updateUserProfile={updateUserProfile} usersDB={usersDB} isBackendReady={isBackendReady} />
 
       {/* MODAL DE INSTALAÇÃO DO APP NO iOS / iPHONE / SAFARI */}
       {isIosInstallModalOpen && (

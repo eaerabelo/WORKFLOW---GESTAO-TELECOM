@@ -20,47 +20,75 @@ export const getActiveStoreId = () => {
     return localStorage.getItem('storeId') || 'uniao_osasco';
 };
 
-// Wrapper seguro de fetch que intercepta 'Failed to fetch' e quedas de rede
+// Wrapper seguro de fetch com timeout (AbortController) para evitar requisições presas em rede lenta
 export const safeFetch = async (url, options = {}) => {
+    const { timeoutMs = 25000, ...fetchOpts } = options;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timerId = controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-        const res = await fetch(url, options);
+        const res = await fetch(url, {
+            ...fetchOpts,
+            ...(controller && !fetchOpts.signal ? { signal: controller.signal } : {})
+        });
         return res;
     } catch (err) {
         const msg = String(err?.message || '');
         if (
+            err?.name === 'AbortError' ||
             msg.toLowerCase().includes('failed to fetch') ||
             msg.toLowerCase().includes('networkerror') ||
             msg.toLowerCase().includes('load failed') ||
             msg.toLowerCase().includes('fetch failed') ||
             msg.toLowerCase().includes('network error')
         ) {
-            throw new Error(MSG_SERVIDOR_OFFLINE);
+            const offlineErr = new Error(MSG_SERVIDOR_OFFLINE);
+            offlineErr.isNetworkError = true;
+            throw offlineErr;
         }
         throw err;
+    } finally {
+        if (timerId) clearTimeout(timerId);
     }
 };
 
 export const authFetch = async (url, options = {}) => {
     const token = getAuthToken();
+    const storeId = getActiveStoreId();
     const headers = { ...(options.headers || {}) };
     if (token) {
         headers['Authorization'] = `Bearer ${token}`;
     }
+    if (storeId && !headers['X-Store-ID']) {
+        headers['X-Store-ID'] = storeId;
+    }
     return safeFetch(url, { ...options, headers, credentials: 'include' });
 };
 
-// Helper para padronizar erros
+// Helper para padronizar erros preservando status HTTP (para distinguir 429/401 de queda real)
 export const handleResponse = async (res) => {
     if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         if (res.status >= 502 && res.status <= 504) {
-            throw new Error(MSG_SERVIDOR_OFFLINE);
+            const err = new Error(MSG_SERVIDOR_OFFLINE);
+            err.status = res.status;
+            err.isNetworkError = true;
+            throw err;
+        }
+        if (res.status === 429) {
+            const err = new Error(errorData.error || 'Muitas solicitações simultâneas. Aguarde alguns segundos.');
+            err.status = 429;
+            throw err;
         }
         const rawErr = errorData.error || `Erro HTTP: ${res.status}`;
         if (String(rawErr).toLowerCase().includes('failed to fetch')) {
-            throw new Error(MSG_SERVIDOR_OFFLINE);
+            const err = new Error(MSG_SERVIDOR_OFFLINE);
+            err.status = res.status;
+            err.isNetworkError = true;
+            throw err;
         }
-        throw new Error(rawErr);
+        const err = new Error(rawErr);
+        err.status = res.status;
+        throw err;
     }
     return res.json();
 };
@@ -159,7 +187,7 @@ export const logoutAPI = async () => {
 // SISTEMA (STATUS)
 // ============================================================================
 export const fetchStatus = async () => {
-    const res = await safeFetch(`${API_URL}/api/status`); // Status não precisa de token
+    const res = await safeFetch(`${API_URL}/api/status`, { timeoutMs: 10000 }); // Status não precisa de token
     return handleResponse(res);
 };
 

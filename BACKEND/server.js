@@ -3,7 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import { getOracleConnection } from './src/config/oracle.js';
+import { initOraclePool, getOracleConnection, getOraclePoolStats } from './src/config/oracle.js';
 import { consultarIA } from './src/controllers/iaController.js';
 import salesRoutes from './src/routes/salesRoutes.js';
 import simcardRoutes from './src/routes/simcardRoutes.js';
@@ -29,6 +29,14 @@ import { ENV } from './src/config/env.js';
 import { initCronJobs } from './src/jobs/cronJobs.js';
 import cookieParser from 'cookie-parser';
 
+// Proteção global contra queda do servidor por rejeições/exceções assíncronas transitórias
+process.on('unhandledRejection', (reason) => {
+    console.error('⚠️ [UNHANDLED REJECTION CAPTURADA]:', reason);
+});
+process.on('uncaughtException', (err) => {
+    console.error('🔥 [UNCAUGHT EXCEPTION CAPTURADA]:', err);
+});
+
 const app = express();
 app.set('trust proxy', 1); // Confia no Nginx para o X-Forwarded-For (Rate Limiter)
 const PORT = ENV.PORT;
@@ -46,6 +54,8 @@ const allowedOrigins = [
 // Criando o Servidor HTTP nativo e acoplando o Socket.io
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
+    pingTimeout: 60000,
+    pingInterval: 25000,
     cors: {
         origin: function (origin, callback) {
             if (!origin) return callback(null, true);
@@ -68,11 +78,14 @@ app.set('io', io); // Injetando o Socket.io no app para as rotas poderem usar!
 // Iniciando as rotinas em background (Jobs)
 initCronJobs(io);
 
-// Rate Limiter: Máximo 500 requisições por IP a cada 15 minutos
+// Rate Limiter ajustado para ambiente multi-usuário (vários terminais compartilhando o mesmo IP da loja)
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 500,
-    message: { error: 'Muitas requisições deste IP, tente novamente mais tarde.' }
+    max: 5000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.path === '/status',
+    message: { error: 'Muitas requisições deste IP, aguarde alguns segundos e tente novamente.' }
 });
 app.use('/api', limiter);
 
@@ -101,7 +114,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(requestLogger); // Log de todas as requisições
 
 // ============================================================================
-// 🔥 ROTAS DE STATUS E HEALTH CHECK
+// 🔥 ROTAS DE STATUS E HEALTH CHECK (COM CACHE PARA NÃO SOBRECARREGAR O ORACLE)
 // ============================================================================
 
 const getHolidayMessage = () => {
@@ -124,27 +137,62 @@ const getHolidayMessage = () => {
     return null;
 };
 
+let cachedHealth = {
+    checkedAt: 0,
+    sizeCheckedAt: 0,
+    oracleStatus: 'conectado',
+    oracleDBSizeMB: 0
+};
+let healthCheckInFlight = null;
+
+const refreshOracleHealth = async () => {
+    if (healthCheckInFlight) return healthCheckInFlight;
+    healthCheckInFlight = (async () => {
+        const now = Date.now();
+        const shouldRefreshSize = (now - cachedHealth.sizeCheckedAt) > 10 * 60 * 1000;
+        let conn;
+        try {
+            conn = await getOracleConnection();
+            if (shouldRefreshSize) {
+                const sizeRes = await conn.execute('SELECT sum(bytes)/1024/1024 as SIZE_MB FROM user_segments');
+                if (sizeRes.rows && sizeRes.rows.length > 0 && sizeRes.rows[0].SIZE_MB) {
+                    cachedHealth.oracleDBSizeMB = sizeRes.rows[0].SIZE_MB;
+                }
+                cachedHealth.sizeCheckedAt = now;
+            } else {
+                await conn.execute('SELECT 1 FROM DUAL');
+            }
+            cachedHealth.oracleStatus = 'conectado';
+            cachedHealth.checkedAt = now;
+        } catch (e) {
+            console.error('⚠️ [STATUS] Erro no health check Oracle:', e.message);
+            cachedHealth.oracleStatus = 'erro_conexao';
+            cachedHealth.checkedAt = now;
+        } finally {
+            if (conn) {
+                try { await conn.close(); } catch (_) {}
+            }
+            healthCheckInFlight = null;
+        }
+        return cachedHealth;
+    })();
+    return healthCheckInFlight;
+};
+
 app.get('/api/status', async (req, res) => {
     const memory = process.memoryUsage();
-    let oracleStatus = 'conectado';
-    let oracleDBSizeMB = 0;
-    try {
-        const conn = await getOracleConnection();
-        const sizeRes = await conn.execute('SELECT sum(bytes)/1024/1024 as SIZE_MB FROM user_segments');
-        if (sizeRes.rows && sizeRes.rows.length > 0 && sizeRes.rows[0].SIZE_MB) {
-            oracleDBSizeMB = sizeRes.rows[0].SIZE_MB;
-        }
-        await conn.close();
-    } catch (e) {
-        oracleStatus = 'erro_conexao';
+    const now = Date.now();
+    if (now - cachedHealth.checkedAt > 15000) {
+        await refreshOracleHealth();
     }
 
     res.json({ 
         status: 'online', 
         message: '🚀 Servidor Backend do WorkFlow está rodando perfeitamente e conectado na Oracle!',
         timestamp: new Date().toISOString(),
-        oracleDB: oracleStatus,
-        oracleDBSizeMB: oracleDBSizeMB,
+        oracleDB: cachedHealth.oracleStatus,
+        oracleDBSizeMB: cachedHealth.oracleDBSizeMB,
+        oraclePool: getOraclePoolStats(),
         holidayMessage: getHolidayMessage(),
         memoriaRAM: {
             totalAlocadoRSS: `${(memory.rss / 1024 / 1024).toFixed(2)} MB`,
@@ -155,14 +203,18 @@ app.get('/api/status', async (req, res) => {
 });
 
 app.get('/api/test-db', async (req, res) => {
+    let conn;
     try {
-        const conn = await getOracleConnection();
+        conn = await getOracleConnection();
         const snapshot = await conn.execute(`SELECT COUNT(*) as QTD FROM VENDAS`);
-        await conn.close();
         res.json({ success: true, message: 'Conexão com Oracle estabelecida com sucesso!', totalVendas: snapshot.rows[0].QTD });
     } catch (error) {
         console.error("Erro no Oracle DB:", error);
         res.status(500).json({ success: false, error: error.message });
+    } finally {
+        if (conn) {
+            try { await conn.close(); } catch (_) {}
+        }
     }
 });
 
@@ -215,4 +267,7 @@ io.on('connection', (socket) => {
 httpServer.listen(PORT, () => {
     console.log(`🟢 Backend Oracle inicializado na porta ${PORT}`);
     console.log(`👉 Teste acessando: http://localhost:${PORT}/api/status`);
+    initOraclePool().catch((err) => {
+        console.error('⚠️ Falha no pré-aquecimento do Pool Oracle (tentará sob demanda):', err?.message || err);
+    });
 });

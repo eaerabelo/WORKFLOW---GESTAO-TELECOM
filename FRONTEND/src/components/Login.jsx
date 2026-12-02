@@ -591,6 +591,9 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                 localStorage.setItem('storeId', finalStoreId);
                 setSelectedStore(finalStoreId);
             }
+            if (userUpper) {
+                localStorage.setItem(`wf_seen_welcome_${String(userUpper).toUpperCase()}`, 'v2.6.0');
+            }
 
             toast.success(
                 `CADASTRO REALIZADO COM SUCESSO! Cargo: ${finalRole}${finalStoreName ? ` • ${finalStoreName}` : ''}. Faça seu login!`,

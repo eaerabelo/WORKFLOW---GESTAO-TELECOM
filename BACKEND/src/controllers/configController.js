@@ -41,12 +41,18 @@ export const getConfig = async (req, res) => {
                 user.onVacation = false;
             }
 
-            // Mesclar preferências do usuário, se existirem no configData
-            if (configData && configData.userPreferences && configData.userPreferences[row.USERNAME]) {
-                const prefs = configData.userPreferences[row.USERNAME];
-                if (prefs.viewedCampanhas) user.viewedCampanhas = prefs.viewedCampanhas;
-                if (prefs.viewedGeekDocs) user.viewedGeekDocs = prefs.viewedGeekDocs;
-                if (prefs.lastSeenUpdateVersion) user.lastSeenUpdateVersion = prefs.lastSeenUpdateVersion;
+            // Mesclar preferências do usuário, se existirem no configData (lookup case-insensitive)
+            if (configData && configData.userPreferences) {
+                const upperKey = String(row.USERNAME || '').toUpperCase();
+                const prefs =
+                    configData.userPreferences[row.USERNAME] ||
+                    configData.userPreferences[upperKey] ||
+                    Object.entries(configData.userPreferences).find(([k]) => String(k).toUpperCase() === upperKey)?.[1];
+                if (prefs) {
+                    if (prefs.viewedCampanhas) user.viewedCampanhas = prefs.viewedCampanhas;
+                    if (prefs.viewedGeekDocs) user.viewedGeekDocs = prefs.viewedGeekDocs;
+                    if (prefs.lastSeenUpdateVersion) user.lastSeenUpdateVersion = prefs.lastSeenUpdateVersion;
+                }
             }
 
             // Mesclar foto e destaque do perfil (profilesDB)
@@ -67,7 +73,9 @@ export const getConfig = async (req, res) => {
         console.error("Erro ao buscar configuracoes:", error);
         res.status(500).json({ error: error.message });
     } finally {
-        if (conn) await conn.close();
+        if (conn) {
+            try { await conn.close(); } catch (_) {}
+        }
     }
 };
 
@@ -81,33 +89,38 @@ export const syncConfig = async (req, res) => {
             return res.status(400).json({ error: 'Faltam dados: storeId ou configData' });
         }
 
-        // Extrai preferências dos usuários antes de deletar usersDB
+        // Extrai apenas preferências realmente preenchidas antes de deletar usersDB
+        const incomingUserPrefs = {};
         if (configData.usersDB) {
-            configData.userPreferences = configData.userPreferences || {};
             for (const [username, userData] of Object.entries(configData.usersDB)) {
-                configData.userPreferences[username] = {
-                    ...configData.userPreferences[username],
-                    viewedCampanhas: userData.viewedCampanhas,
-                    viewedGeekDocs: userData.viewedGeekDocs,
-                    lastSeenUpdateVersion: userData.lastSeenUpdateVersion
-                };
-                // Limpa campos nulos/undefined
-                Object.keys(configData.userPreferences[username]).forEach(key => {
-                    if (configData.userPreferences[username][key] === undefined) {
-                        delete configData.userPreferences[username][key];
-                    }
-                });
+                if (!userData || typeof userData !== 'object') continue;
+                const upperKey = String(username || '').toUpperCase();
+                if (!upperKey) continue;
+                const extracted = {};
+                if (userData.viewedCampanhas && Object.keys(userData.viewedCampanhas).length > 0) {
+                    extracted.viewedCampanhas = userData.viewedCampanhas;
+                }
+                if (userData.viewedGeekDocs && Object.keys(userData.viewedGeekDocs).length > 0) {
+                    extracted.viewedGeekDocs = userData.viewedGeekDocs;
+                }
+                if (userData.lastSeenUpdateVersion) {
+                    extracted.lastSeenUpdateVersion = userData.lastSeenUpdateVersion;
+                }
+                if (Object.keys(extracted).length > 0) {
+                    incomingUserPrefs[upperKey] = extracted;
+                }
             }
             delete configData.usersDB;
         }
 
         conn = await getOracleConnection();
 
-        // Preserva profilesDB, customArgumentacoes e userPreferences já salvos no banco
+        // Preserva profilesDB, customArgumentacoes, ideiasScripts e faz merge profundo de userPreferences sem apagar dados de outros usuários
         const existingRes = await conn.execute(
             `SELECT DOCUMENT_DATA FROM CONFIGURACOES WHERE STORE_ID = :storeId`,
             { storeId }
         );
+        const mergedUserPreferences = {};
         if (existingRes.rows.length > 0 && existingRes.rows[0].DOCUMENT_DATA) {
             try {
                 const existingDoc = JSON.parse(existingRes.rows[0].DOCUMENT_DATA);
@@ -117,22 +130,41 @@ export const syncConfig = async (req, res) => {
                 if (existingDoc.customArgumentacoes && !configData.customArgumentacoes) {
                     configData.customArgumentacoes = existingDoc.customArgumentacoes;
                 }
+                if (existingDoc.ideiasScripts && !configData.ideiasScripts) {
+                    configData.ideiasScripts = existingDoc.ideiasScripts;
+                }
                 if (existingDoc.retencaoData && !configData.retencaoData) {
                     configData.retencaoData = existingDoc.retencaoData;
                 }
                 if (existingDoc.simcardSellerTabs && !configData.simcardSellerTabs) {
                     configData.simcardSellerTabs = existingDoc.simcardSellerTabs;
                 }
-                if (existingDoc.userPreferences) {
-                    configData.userPreferences = {
-                        ...existingDoc.userPreferences,
-                        ...(configData.userPreferences || {})
-                    };
+                if (existingDoc.userPreferences && typeof existingDoc.userPreferences === 'object') {
+                    for (const [k, v] of Object.entries(existingDoc.userPreferences)) {
+                        const upperKey = String(k || '').toUpperCase();
+                        if (!upperKey || !v || typeof v !== 'object') continue;
+                        mergedUserPreferences[upperKey] = {
+                            ...(mergedUserPreferences[upperKey] || {}),
+                            ...v
+                        };
+                    }
                 }
             } catch (e) {
                 console.error("Erro ao mesclar config existente:", e);
             }
         }
+
+        // Mescla preferências enviadas por campo (nunca apaga lastSeenUpdateVersion/viewed existentes com objeto vazio)
+        for (const [upperKey, incoming] of Object.entries(incomingUserPrefs)) {
+            const current = mergedUserPreferences[upperKey] || {};
+            mergedUserPreferences[upperKey] = {
+                ...current,
+                ...(incoming.lastSeenUpdateVersion ? { lastSeenUpdateVersion: incoming.lastSeenUpdateVersion } : {}),
+                ...(incoming.viewedCampanhas ? { viewedCampanhas: { ...(current.viewedCampanhas || {}), ...incoming.viewedCampanhas } } : {}),
+                ...(incoming.viewedGeekDocs ? { viewedGeekDocs: { ...(current.viewedGeekDocs || {}), ...incoming.viewedGeekDocs } } : {})
+            };
+        }
+        configData.userPreferences = mergedUserPreferences;
 
         const docString = JSON.stringify(configData);
         await conn.execute(
@@ -160,6 +192,8 @@ export const syncConfig = async (req, res) => {
         console.error("Erro ao sincronizar config:", error);
         res.status(500).json({ error: error.message });
     } finally {
-        if (conn) await conn.close();
+        if (conn) {
+            try { await conn.close(); } catch (_) {}
+        }
     }
 };
