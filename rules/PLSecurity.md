@@ -8,7 +8,7 @@ Esta política estabelece as diretrizes de segurança da informação para prote
 * **Credenciais Únicas e 2FA (OTP):** O acesso ao sistema exige a senha e, obrigatoriamente, a validação de um código de 6 dígitos enviado ao e-mail corporativo do colaborador (EmailJS (via REST API)), com trava anti-spam de 60 segundos. É expressamente proibido o compartilhamento de códigos OTP.
 * **Padrão de Matrícula:** Para garantir a rastreabilidade, apenas matrículas válidas iniciadas com `9` ou `F` são aceitas no registro.
 * **E-mail Corporativo:** A criação de contas está restrita ao domínio corporativo da companhia (`@corporativo.com.br`). E-mails pessoais não são autorizados.
-* **Sessão e Inatividade:** Para prevenir acessos indevidos em computadores de salão de vendas (terminais compartilhados), a sessão do usuário expira automaticamente após **30 minutos de inatividade** ou ao trocar de navegador.
+* **Sessão e Inatividade:** Para prevenir acessos indevidos em computadores de salão de vendas (terminais compartilhados), a sessão do usuário expira automaticamente após **45 minutos de inatividade** ou ao trocar de navegador.
 * **Níveis de Privilégio (RBAC):** O sistema aplica o Princípio do Menor Privilégio. Vendedores só têm acesso aos próprios dados. Apenas Gestores e Seniores possuem permissões de exclusão e auditoria de terceiros.
 
 ## 3. PROTEÇÃO DE DADOS E PRIVACIDADE (LGPD)

@@ -704,3 +704,22 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 
 2. **Seção `[GEEK]` (`FRONTEND/src/components/Geek.jsx`):**
    - Desativado/ocultado temporariamente o sistema completo de **Bundles e Acessórios** (`SHOW_BUNDLES_AND_ACCESSORIES = false`), incluindo o painel de ofertas conjuntas (`SAMSUNG`, `MOTOROLA`, `APPLE`), Lâmina Multi Friday avulsa e as categorias **`MÓDULOS BUNDLE`** e **`PROMOMEMO DE ACESSÓRIOS`**, mantendo ativos o Carrossel de Flyers 3:4 e os demais documentos oficiais.
+
+---
+
+## 02/12/2026 — Sigilo Individual em `[VENDA]`, Baixa Imediata de TV + Celular Único em Venda Conjunta e Sessão Ativa de 45 Minutos
+
+1. **Seção `[VENDA]` — Individualidade & Sigilo (`FRONTEND/src/components/Venda.jsx`):**
+   - Aplicado isolamento estrito por vendedor (`visibleSalesBase` / `belongsToLoggedSeller`): colaboradores com perfil **`VENDEDOR`** visualizam, buscam, totalizam, editam e excluem **exclusivamente suas próprias vendas** (com selo **`Minhas Vendas`**), enquanto os perfis de **Gestão / Liderança** mantêm a visualização consolidada de toda a equipe (**`Visão da Gestão`**).
+   - O campo de seleção de vendedor no modal e as operações de edição/exclusão também validam rigorosamente a titularidade do registro (`vendedorUsername` + nome do vendedor).
+
+2. **Seção `[VENDA]` — Baixa Imediata de TV na Venda Conjunta (`FRONTEND/src/components/Venda.jsx`):**
+   - Habilitado o botão **`BAIXA IMEDIATA`** para produtos de **TV / Soundbox / Ponto Adicional** também na aba **Venda Conjunta (Combo)**, preenchendo automaticamente a data de instalação, exibindo selo verde no resumo do combo e registrando o item na UR Residencial com `baixaImediata: true`, `statusUr: 'CONECTADO'` e `obsUr: 'BAIXA IMEDIATA'`.
+
+3. **Seção `[VENDA]` — Número de Celular Único na Venda Conjunta Não-Móvel (`FRONTEND/src/components/Venda.jsx`):**
+   - Na **Venda Conjunta**, o campo de celular por item (`Celular da Linha (Móvel)`) agora aparece **apenas para itens da categoria MÓVEL**.
+   - Quando o combo não envolve produtos móveis (ex: Residencial ou Aparelho & Outros), o número de celular do cliente é solicitado **somente 1 vez** no painel de resumo do combo e aplicado a todos os itens da venda; quando há linhas móveis preenchidas, o número é reaproveitado automaticamente sem exigir redigitação duplicada.
+
+4. **Tempo de Login Ativo / Inatividade (`FRONTEND/src/App.jsx`, `rules/`):**
+   - Alterado o tempo limite de sessão ativa / inatividade no sistema de **30 minutos** para **45 minutos** (`SESSION_TIMEOUT_MS = 45 * 60 * 1000`), com limpeza completa de `sessionUser` e `jwt_token` ao expirar.
+

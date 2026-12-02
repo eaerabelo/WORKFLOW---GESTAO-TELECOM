@@ -4,7 +4,7 @@
 
 - **REGRA 1:** O acesso ao sistema é protegido por uma tela de autenticação obrigatória. Nenhum módulo pode ser acessado sem que o usuário forneça uma credencial válida (matrícula e senha).
 - **REGRA 1.1:** Novos usuários que não possuem acesso podem se registrar diretamente na tela de login, sendo-lhes atribuído automaticamente o nível de acesso "VENDEDOR".
-- **REGRA 1.2:** A sessão de usuário sobrevive a recarregamentos de página (F5) mantendo a permanência na tela principal (Vendas). Ela expira em exatos 30 minutos ou se houver troca de navegador, obrigando novo login.
+- **REGRA 1.2:** A sessão de usuário sobrevive a recarregamentos de página (F5) mantendo a permanência na tela principal (Vendas). Ela expira em exatos 45 minutos ou se houver troca de navegador, obrigando novo login.
 - **REGRA 1.3:** Para um registro bem-sucedido, a matrícula informada pelo colaborador DEVE obrigatoriamente iniciar com o número "9" ou com a letra "F".
 - **REGRA 1.4:** O cadastro de novos usuários exige que o e-mail informado pertença obrigatoriamente à companhia, terminando com o domínio "@corporativo.com.br".
 - **REGRA 2:** O sistema possui perfis de hierarquia de acesso: GESTOR, SENIOR (e equivalentes: ASSISTENTE RELACIONAMENTO, ADMINISTRAÇÃO, JOVEM APRENDIZ, GEEK) e VENDEDOR.

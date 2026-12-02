@@ -9,7 +9,7 @@ Este documento detalha o fluxo de uso da plataforma, dividido em camadas operaci
 ### Camada 1: Autenticação e Acesso
 - **Login Seguro (2FA):** O acesso é feito obrigatoriamente com a sua Matrícula, sua senha pessoal e a inserção de um Código de Verificação (OTP) de 6 dígitos enviado na hora para o seu e-mail.
 - **Tela de Login Personalizada:** O sistema se adapta ao seu dispositivo (PC ou Celular) carregando um papel de parede temático esticado, mudando o design de acordo com o tamanho da tela.
-- **Sessão Inteligente:** A plataforma mantém você logado enquanto trabalha, mas por segurança, sua sessão expira automaticamente se você ficar inativo por 30 minutos ou se trocar de navegador.
+- **Sessão Inteligente:** A plataforma mantém você logado enquanto trabalha, mas por segurança, sua sessão expira automaticamente se você ficar inativo por 45 minutos ou se trocar de navegador.
 - **Modo Noturno:** Para quem atua horas no salão de vendas, clique no atalho de Sol/Lua para ativar a versão Escura do sistema. O tema realiza uma transição suave para não agredir os olhos e melhora a legibilidade de todas as tabelas.
 - **Central de Notificações:** Fique de olho no sininho (🔔) no topo da tela. Ele avisará automaticamente sempre que a Gestão atualizar suas Metas ou quando houver lembretes operacionais importantes.
 - **Espaço de Tela Otimizado:** Precisa de mais espaço para ver as planilhas? Dê um "Duplo Clique" no título da tela (Ex: "Registro de Vendas Diárias") para esconder os filtros! Você também pode fechar a barra lateral clicando de novo na aba atual que você já está trabalhando, ou dando duplo clique no nome da aba lá em cima.

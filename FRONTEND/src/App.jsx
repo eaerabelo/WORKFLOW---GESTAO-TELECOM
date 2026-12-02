@@ -80,6 +80,9 @@ const STORE_ID = (typeof window !== 'undefined' ? localStorage.getItem('storeId'
 // Variáveis seguras (Fallback) caso as constantes falhem ou estejam ausentes
 const safeMetasPadrao = METAS_PADRAO;
 
+// Tempo limite de sessão ativa / inatividade no sistema (45 minutos)
+const SESSION_TIMEOUT_MS = 45 * 60 * 1000;
+
 
 // Função / Componente Principal do Aplicativo (Ponto de Entrada)
 export default function App() {
@@ -150,7 +153,7 @@ export default function App() {
   }, []);
 
   // --- ESTADOS DO SISTEMA DE LOGIN GLOBAL ---
-  // Carrega o usuário da sessão a partir do LocalStorage com validade de 30 minutos
+  // Carrega o usuário da sessão a partir do LocalStorage com validade de 45 minutos
   const [globalUser, setGlobalUser] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('sessionUser');
@@ -158,8 +161,8 @@ export default function App() {
       if (saved && token) {
         try {
           const parsed = JSON.parse(saved);
-          // Só mantém o login se não passou de 30 minutos sem atividade
-          if (Date.now() - parsed.loginTime < 30 * 60 * 1000) return parsed;
+          // Só mantém o login se não passou de 45 minutos sem atividade
+          if (Date.now() - parsed.loginTime < SESSION_TIMEOUT_MS) return parsed;
           localStorage.removeItem('sessionUser');
           localStorage.removeItem('jwt_token');
         } catch (e) { }
@@ -681,7 +684,7 @@ export default function App() {
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (Date.now() - parsed.loginTime < 30 * 60 * 1000 && parsed.role === 'VENDEDOR') return parsed.name;
+          if (Date.now() - parsed.loginTime < SESSION_TIMEOUT_MS && parsed.role === 'VENDEDOR') return parsed.name;
         } catch (e) { }
       }
     }
@@ -1082,7 +1085,7 @@ export default function App() {
     return () => clearTimeout(timeoutId);
   }, [salesData, simcardsData, reprovadosData, geekDocs, campanhasData, goalsDB, scheduleData, monthlyOverrides, usersDB, pricingData, retencaoData, simcardSellerTabs, isBackendReady]);
 
-  // 3. TIMER DE SESSÃO EXPIRADA POR INATIVIDADE (30 MINUTOS)
+  // 3. TIMER DE SESSÃO EXPIRADA POR INATIVIDADE (45 MINUTOS)
   // Monitoramento de inatividade global do usuário, fazendo Logout automático caso ocioso
   useEffect(() => {
     if (!globalUser) return;
@@ -1094,8 +1097,9 @@ export default function App() {
       setGlobalUser(null);
       setSelectedSeller(null);
       localStorage.removeItem('sessionUser');
+      localStorage.removeItem('jwt_token');
       setAuthModal({ isOpen: false, pendingAction: null, pendingId: null, requiredRole: null });
-      toast.error('Sessão expirada por inatividade. Faça login novamente para continuar.', { duration: 5000 });
+      toast.error('Sessão expirada por inatividade (45 min). Faça login novamente para continuar.', { duration: 5000 });
     };
 
     const resetTimer = () => {
@@ -1109,10 +1113,10 @@ export default function App() {
       }
 
       clearTimeout(timeoutId);
-      timeoutId = setTimeout(logout, 30 * 60 * 1000);
+      timeoutId = setTimeout(logout, SESSION_TIMEOUT_MS);
     };
 
-    const timeLeft = (30 * 60 * 1000) - (Date.now() - globalUser.loginTime);
+    const timeLeft = SESSION_TIMEOUT_MS - (Date.now() - globalUser.loginTime);
     if (timeLeft <= 0) {
       logout();
       return;

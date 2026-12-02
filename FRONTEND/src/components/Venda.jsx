@@ -47,14 +47,45 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     const safeSeguroOptions = DEFAULT_SEGURO_OPTIONS;
     const safeDependenteOptions = (Array.isArray(DEPENDENTE_OPTIONS) && DEPENDENTE_OPTIONS.length > 0) ? DEPENDENTE_OPTIONS : DEFAULT_DEPENDENTE_OPTIONS;
 
+    const loggedName = String(globalUser?.name || '').trim();
+    const loggedUsernameUpper = String(globalUser?.username || '').trim().toUpperCase();
+    const userRoleUpper = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
+    const isSellerRestricted = Boolean(isVendedor) || !userRoleUpper || userRoleUpper === 'VENDEDOR' || userRoleUpper.includes('VENDEDOR');
+    const canViewAllSales = !isSellerRestricted;
+
+    const belongsToLoggedSeller = (sale) => {
+        if (!sale) return false;
+        const saleUserUpper = String(sale.vendedorUsername || '').trim().toUpperCase();
+        if (saleUserUpper && loggedUsernameUpper) {
+            return saleUserUpper === loggedUsernameUpper;
+        }
+        const saleVendedorUpper = String(sale.vendedor || '').trim().toUpperCase();
+        return Boolean(loggedName) && saleVendedorUpper === loggedName.toUpperCase();
+    };
+
+    const resolveVendedorUsername = (vendedorName) => {
+        const target = String(vendedorName || '').trim().toUpperCase();
+        if (!target) return '';
+        if (loggedName.toUpperCase() === target && loggedUsernameUpper) return loggedUsernameUpper;
+        const matchedEntry = Object.entries(usersDB || {}).find(([, u]) => String(u?.name || '').trim().toUpperCase() === target);
+        return matchedEntry ? String(matchedEntry[1]?.username || matchedEntry[0] || '').trim().toUpperCase() : '';
+    };
+
+    // Base estrita de sigilo: Vendedor visualiza apenas suas próprias vendas; Gestão visualiza todas
+    const visibleSalesBase = canViewAllSales
+        ? (salesData || [])
+        : (salesData || []).filter(belongsToLoggedSeller);
+
     const activeVendedores = Object.values(usersDB || {})
         .filter(u => !u?.role || u?.role === 'VENDEDOR')
         .map(u => String(u?.name || ""))
         .filter(Boolean);
 
-    const historicalVendedores = (salesData || []).map(s => String(s.vendedor || '')).filter(Boolean);
+    const historicalVendedores = visibleSalesBase.map(s => String(s.vendedor || '')).filter(Boolean);
 
-    const safeVendedores = [...new Set([...activeVendedores, ...historicalVendedores])].sort();
+    const safeVendedores = isSellerRestricted
+        ? (loggedName ? [loggedName] : [])
+        : [...new Set([...activeVendedores, ...historicalVendedores])].sort();
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [formError, setFormError] = useState('');
@@ -102,6 +133,11 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         return prod.includes('FIBRA') || prod.includes('TV') || prod.includes('SOUNDBOX') || prod.includes('PONTO ADICIONAL') || prod.includes('FIXO') || prod.includes('MESH');
     };
 
+    const isMovelProduct = (p) => {
+        const prod = String(p || '').toUpperCase();
+        return ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE'].some(term => prod.includes(term));
+    };
+
     const isTvProduct = (p) => {
         const prod = String(p || '').toUpperCase();
         return prod.includes('TV') || prod.includes('SOUNDBOX') || prod.includes('PONTO ADICIONAL');
@@ -112,8 +148,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     const isResidencial = currentCategoria === 'RESIDENCIAL' || isResidencialProduct(formData?.produto);
     const isCurrentProdTv = isTvProduct(formData?.produto);
     const requiresContrato = isResidencial;
-    const requiresCelular = !isResidencial;
-    const isMovel = currentCategoria === 'MÓVEL' || ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE'].some(term => String(formData?.produto || '').toUpperCase().includes(term));
+    const isMovel = currentCategoria === 'MÓVEL' || isMovelProduct(formData?.produto);
     const isMplayAlreadySelectedInCombo = vendaMode === 'COMBO' && comboItems.some(item => item.mplay === 'SIM');
     const showMplay = (isMovel || isResidencial) && !isMplayAlreadySelectedInCombo;
     const isServico = isMovel;
@@ -218,6 +253,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             receita: '',
             isReceitaReadonly: false,
             contrato: '',
+            ...(vendaMode === 'COMBO' && cat !== 'MÓVEL' ? { celular: '' } : {}),
             tipoOperacao: '',
             portabilidade: '',
             operadoraOrigem: '',
@@ -234,7 +270,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         setComboItems([]);
         setComboGlobal({ celular: '', cpf: '', contrato: '', adicionais: [] });
         setFormData({
-            vendedor: isVendedor && globalUser ? String(globalUser?.name || '') : '',
+            vendedor: isSellerRestricted && loggedName ? loggedName : '',
             data: filterDateEnd || getTodaySP(),
             qtda: 1,
             portabilidade: '',
@@ -259,6 +295,10 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     };
 
     const handleEditSale = (sale) => {
+        if (!canViewAllSales && !belongsToLoggedSeller(sale)) {
+            toast.error('Você só pode editar suas próprias vendas.');
+            return;
+        }
         setFormError('');
         setEditingId(sale.id);
         setVendaMode('INDIVIDUAL');
@@ -290,6 +330,11 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     };
 
     const handleDeleteSale = (id) => {
+        const targetSale = (salesData || []).find(s => s.id === id);
+        if (!canViewAllSales && targetSale && !belongsToLoggedSeller(targetSale)) {
+            toast.error('Você só pode excluir suas próprias vendas.');
+            return;
+        }
         if (window.confirm('Tem certeza que deseja excluir este registro de venda?')) {
             setSalesData(prev => prev.filter(sale => sale.id !== id));
             toast.success('Venda excluída com sucesso!');
@@ -314,7 +359,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                         next.dataInstalacao = '';
                     }
                     if (value === 'FIBRA') next.subOption = '350 MEGA'; else if (value === 'TV' || value === 'TV-BOX') next.subOption = 'TV BOX'; else if (value === 'FIXO') next.subOption = 'FIXO MUNDO'; else if (value === 'MESH') next.subOption = 'MESH 2UN'; else if (value === 'SEGURO') next.subOption = 'SEGURO R$ 60,00'; else if (value === 'DEPENDENTE') next.subOption = 'GRATUITO'; else next.subOption = '';
-                    const isNewMovel = ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE'].some(term => String(value || '').toUpperCase().includes(term));
+                    const isNewMovel = isMovelProduct(value);
                     if (!isNewMovel) { next.tipoOperacao = ''; next.operadoraOrigem = ''; }
                 }
                 const price = calculatePrice(next.produto, next.combo, next.subOption);
@@ -364,12 +409,14 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     const handleSubmitSale = (e) => {
         e.preventDefault();
         const { vendedor, data, qtda, portabilidade, produto, receita, cpf, contrato, mplay, adicionais, tipoOperacao, subOption } = formData;
+        const effectiveVendedor = isSellerRestricted && loggedName ? loggedName : vendedor;
+        const effectiveVendedorUsername = resolveVendedorUsername(effectiveVendedor);
 
         const finalPortabilidade = isMovel ? (tipoOperacao === 'MIGRAÇÃO' ? 'NÃO' : portabilidade) : 'NÃO';
         const finalOperadoraOrigem = (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
         const finalMplay = showMplay ? mplay : 'NÃO';
 
-        if (!vendedor || !data || !qtda || !produto || receita === '' || (isMovel && !finalPortabilidade) || (showMplay && !mplay)) { setFormError('Atenção: Você precisa preencher todas as informações obrigatórias para incluir a venda.'); return; }
+        if (!effectiveVendedor || !data || !qtda || !produto || receita === '' || (isMovel && !finalPortabilidade) || (showMplay && !mplay)) { setFormError('Atenção: Você precisa preencher todas as informações obrigatórias para incluir a venda.'); return; }
         if (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Atenção: Selecione a operadora de origem da portabilidade.'); return; }
         if (getSubOptions().length > 0 && !subOption) { setFormError('Atenção: Selecione a especificação (Plano/Velocidade) do produto.'); return; }
         if (isServico && !tipoOperacao) { setFormError('Atenção: Selecione o Tipo de Operação (Ativação, Upgrade, etc).'); return; }
@@ -412,6 +459,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const novaVenda = {
             id: editingId || Date.now(),
             ...formData,
+            vendedor: effectiveVendedor,
+            ...(effectiveVendedorUsername ? { vendedorUsername: effectiveVendedorUsername } : {}),
             data: convertToBRDate(formData.data),
             adicionais: cleanedAdicionais,
             produtoBase: formData.produto,
@@ -443,6 +492,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 const brutoSeguro = SEGURO_TABELA[formData.seguroOption]?.bruto || precoSeguro;
                 const vendaSeguro = {
                     ...formData,
+                    vendedor: effectiveVendedor,
+                    ...(effectiveVendedorUsername ? { vendedorUsername: effectiveVendedorUsername } : {}),
                     id: Date.now() + 1,
                     data: convertToBRDate(formData.data),
                     produtoBase: 'SEGURO',
@@ -463,7 +514,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 novasVendas.unshift(vendaSeguro);
             }
 
-            setSalesData([...novasVendas, ...salesData]);
+            setSalesData(prev => [...novasVendas, ...prev]);
             toast.success('Venda registrada com sucesso!');
         }
         setIsModalOpen(false);
@@ -474,15 +525,16 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     // =========================================================
     const handleAddComboItem = () => {
         const { vendedor, data, qtda, portabilidade, produto, receita, mplay, tipoOperacao, subOption } = formData;
+        const effectiveVendedor = isSellerRestricted && loggedName ? loggedName : vendedor;
 
-        const isItemMovel = ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE'].some(term => String(produto || '').toUpperCase().includes(term));
-        const itemShowMplay = (isItemMovel || ['FIBRA', 'TV', 'TV-BOX', 'FIXO', 'MESH'].includes(produto || '')) && !isMplayAlreadySelectedInCombo;
+        const isItemMovel = isMovelProduct(produto);
+        const itemShowMplay = (isItemMovel || isResidencialProduct(produto)) && !isMplayAlreadySelectedInCombo;
 
         const finalPortabilidade = isItemMovel ? (tipoOperacao === 'MIGRAÇÃO' ? 'NÃO' : portabilidade) : 'NÃO';
         const finalOperadoraOrigem = (isItemMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
         const finalMplay = itemShowMplay ? mplay : 'NÃO';
 
-        if (!vendedor || !data || !qtda || !produto || receita === '' || (isItemMovel && !finalPortabilidade) || (itemShowMplay && !mplay)) {
+        if (!effectiveVendedor || !data || !qtda || !produto || receita === '' || (isItemMovel && !finalPortabilidade) || (itemShowMplay && !mplay)) {
             setFormError('Preencha os campos obrigatórios do produto para adicioná-lo ao combo.');
             return;
         }
@@ -491,19 +543,29 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         if (isItemMovel && !tipoOperacao) { setFormError('Selecione o Tipo de Operação.'); return; }
 
         const itemIsRes = isResidencialProduct(produto);
-        const itemDataInstalacao = itemIsRes ? (formData.dataInstalacao || '') : '';
+        const itemIsTv = isTvProduct(produto);
+        const itemBaixaImediata = itemIsTv && Boolean(formData.baixaImediata);
+        const itemDataInstalacao = itemIsRes
+            ? (itemBaixaImediata ? (formData.dataInstalacao || data || getTodaySP()) : (formData.dataInstalacao || ''))
+            : '';
 
         if (itemIsRes && !itemDataInstalacao) {
             setFormError('Atenção: O preenchimento da Data de Instalação é obrigatório para produtos residenciais.');
             return;
         }
 
+        // Celular por item é exclusivo para linhas MÓVEIS; itens não-móveis usam o celular único do combo
+        const itemCelular = isItemMovel ? (formData.celular || '') : '';
+        if (isItemMovel && String(itemCelular).replace(/\D/g, '').length >= 10) {
+            setComboGlobal(prev => (prev.celular ? prev : { ...prev, celular: itemCelular }));
+        }
+
         setComboItems(prev => [...prev, {
-            vendedor, data, qtda, portabilidade: finalPortabilidade, operadoraOrigem: finalOperadoraOrigem, combo: formData.combo,
+            vendedor: effectiveVendedor, data, qtda, portabilidade: finalPortabilidade, operadoraOrigem: finalOperadoraOrigem, combo: formData.combo,
             produtoBase: produto, subOption, produto, receita, mplay: finalMplay, tipoOperacao, seguroOption: formData.seguroOption,
-            celular: formData.celular || '',
+            celular: itemCelular,
             dataInstalacao: itemDataInstalacao,
-            baixaImediata: false
+            baixaImediata: itemBaixaImediata
         }]);
 
         // Limpa apenas os dados do produto para facilitar a inclusão do próximo
@@ -533,7 +595,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             return;
         }
 
-        const hasResidential = comboItems.some(i => (PRODUTOS_CONTRATO_OBRIGATORIO || []).includes(i.produtoBase || i.produto));
+        const hasResidential = comboItems.some(i => isResidencialProduct(i.produtoBase || i.produto));
         if (hasResidential && !comboGlobal.contrato) { setFormError('O Contrato é obrigatório, pois há produtos residenciais adicionados no combo.'); return; }
 
         let cidadeAuto = '';
@@ -550,7 +612,10 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         let currentId = Date.now();
 
         comboItems.forEach(item => {
+            const effectiveItemVendedor = isSellerRestricted && loggedName ? loggedName : item.vendedor;
+            const effectiveItemUsername = resolveVendedorUsername(effectiveItemVendedor);
             const isItemResidential = isResidencialProduct(item.produtoBase || item.produto);
+            const finalBaixaImediata = isTvProduct(item.produtoBase || item.produto) && Boolean(item.baixaImediata);
             const pBase = String(item.produtoBase || item.produto || '').toUpperCase();
             const isTitularCandidate = !mainTitularFound && (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('CONTROLE')) && !pBase.includes('DEPENDENTE') && !pBase.includes('DEP');
 
@@ -569,17 +634,22 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
             const cleanedAdicionais = (item.produtoBase || item.produto) === 'APARELHO' ? itemAdicionais.filter(a => a !== 'SEGURO') : itemAdicionais;
             const itemCelular = item.celular || comboGlobal.celular || '';
+            const finalItemDataInstalacao = isItemResidential
+                ? (finalBaixaImediata ? (item.dataInstalacao || item.data || getTodaySP()) : (item.dataInstalacao || ''))
+                : '';
 
             novasVendas.push({
-                id: currentId++, vendedor: item.vendedor, data: convertToBRDate(item.data), qtda: item.qtda, portabilidade: item.portabilidade, operadoraOrigem: item.operadoraOrigem, combo: item.combo,
+                id: currentId++, vendedor: effectiveItemVendedor,
+                ...(effectiveItemUsername ? { vendedorUsername: effectiveItemUsername } : {}),
+                data: convertToBRDate(item.data), qtda: item.qtda, portabilidade: item.portabilidade, operadoraOrigem: item.operadoraOrigem, combo: item.combo,
                 produtoBase: item.produtoBase || item.produto, subOption: item.subOption, produto: item.subOption ? `${item.produtoBase || item.produto} (${item.subOption})` : (item.produtoBase || item.produto),
                 receita: valorComissao, comissao: valorComissao, valorBruto: itemBrutoFinal,
                 celular: itemCelular,
                 cpf: '', contrato: isItemResidential ? comboGlobal.contrato : '-',
                 mplay: item.mplay, adicionais: cleanedAdicionais, tipoOperacao: item.tipoOperacao, seguroOption: item.seguroOption || '',
-                dataInstalacao: isItemResidential ? (item.dataInstalacao || '') : '',
-                baixaImediata: Boolean(item.baixaImediata),
-                ...(item.baixaImediata ? { obsUr: 'BAIXA IMEDIATA' } : {}),
+                dataInstalacao: finalItemDataInstalacao,
+                baixaImediata: finalBaixaImediata,
+                ...(finalBaixaImediata ? { statusUr: 'CONECTADO', obsUr: 'BAIXA IMEDIATA' } : {}),
                 ...(cidadeAuto && isItemResidential ? { cidade: cidadeAuto } : {})
             });
 
@@ -587,7 +657,9 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 const precoSeguro = calculatePrice('SEGURO', 'SINGLE', item.seguroOption) || 0;
                 const brutoSeguro = SEGURO_TABELA[item.seguroOption]?.bruto || precoSeguro;
                 novasVendas.unshift({
-                    id: currentId++, vendedor: item.vendedor, data: convertToBRDate(item.data), qtda: 1, portabilidade: 'NÃO', operadoraOrigem: '', combo: 'SINGLE', produtoBase: 'SEGURO',
+                    id: currentId++, vendedor: effectiveItemVendedor,
+                    ...(effectiveItemUsername ? { vendedorUsername: effectiveItemUsername } : {}),
+                    data: convertToBRDate(item.data), qtda: 1, portabilidade: 'NÃO', operadoraOrigem: '', combo: 'SINGLE', produtoBase: 'SEGURO',
                     subOption: item.seguroOption, produto: `SEGURO (${item.seguroOption})`, receita: precoSeguro, comissao: precoSeguro, valorBruto: brutoSeguro,
                     celular: itemCelular, cpf: '',
                     contrato: '-', mplay: 'NÃO', adicionais: [], tipoOperacao: ''
@@ -609,7 +681,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         return '';
     };
 
-    const filteredSales = (salesData || []).filter(sale => {
+    const filteredSales = visibleSalesBase.filter(sale => {
         const saleIsoDate = parseDateToISO(sale.data);
         let matchDate = true;
 
@@ -625,7 +697,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         if (searchTerm) {
             const term = String(searchTerm).toLowerCase();
             const cleanTerm = term.replace(/\D/g, ''); // Apenas números para a busca de CPF/CNPJ e Contrato
-            matchSearch = String(sale.vendedor || '').toLowerCase().includes(term) ||
+            matchSearch = (canViewAllSales && String(sale.vendedor || '').toLowerCase().includes(term)) ||
                 String(sale.produto || '').toLowerCase().includes(term) ||
                 String(sale.portabilidade || '').toLowerCase().includes(term) ||
                 (sale.portabilidade === 'SIM' && 'portabilidade'.includes(term)) ||
@@ -740,10 +812,20 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 <div className="p-4 border-b border-neutral-100 dark:border-neutral-800 flex flex-col md:flex-row gap-3 justify-between items-start md:items-center bg-white dark:bg-neutral-900 shrink-0">
                     <h2
                         onDoubleClick={() => setIsOptionsCollapsed(!isOptionsCollapsed)}
-                        className="font-semibold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 cursor-pointer select-none hover:text-[#E3000F] transition-colors"
+                        className="font-semibold text-neutral-800 dark:text-neutral-100 flex items-center flex-wrap gap-2 cursor-pointer select-none hover:text-[#E3000F] transition-colors"
                         title="Duplo clique para expandir/recolher as opções"
                     >
-                        Registro de Vendas Diárias <span className="bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 text-xs px-2 py-0.5 rounded-full font-normal">{filteredSales.length} registros</span>
+                        Registro de Vendas Diárias
+                        <span className="bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 text-xs px-2 py-0.5 rounded-full font-normal">{filteredSales.length} registros</span>
+                        {!canViewAllSales ? (
+                            <span className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center gap-1" title="Sigilo individual: somente você e a gestão visualizam suas vendas">
+                                <Lock size={10} className="text-[#E3000F]" /> Minhas Vendas
+                            </span>
+                        ) : (
+                            <span className="px-2.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#E3000F]/10 text-[#E3000F] border border-[#E3000F]/20">
+                                Visão da Gestão
+                            </span>
+                        )}
                     </h2>
                     {!isOptionsCollapsed && (
                         <div className="flex flex-col sm:flex-row flex-wrap gap-2 items-center w-full md:w-auto animate-fade-in">
@@ -751,7 +833,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" size={16} />
                                 <input
                                     type="text"
-                                    placeholder="Buscar Vendedor, Produto, Contrato, Operadora..."
+                                    placeholder={canViewAllSales ? "Buscar Vendedor, Produto, Celular, Contrato..." : "Buscar Produto, Celular, Contrato, Operadora..."}
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                     className="w-full sm:w-56 pl-9 pr-4 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 rounded-lg text-sm outline-none focus:border-[#E3000F] focus:ring-1 focus:ring-[#E3000F] transition-all"
@@ -843,7 +925,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                     <td className="px-6 py-3"><span className={`flex items-center gap-1.5 text-xs font-medium ${sale.mplay === 'SIM' ? 'text-[#E3000F]' : 'text-neutral-400 dark:text-neutral-500'}`}>{sale.mplay === 'SIM' ? <MonitorPlay size={14} /> : <div className="w-3.5 h-3.5 rounded-full border border-neutral-300 dark:border-neutral-600"></div>}{sale.mplay}</span></td>
                                     <td className="px-6 py-3 text-center">{Array.isArray(sale.adicionais) && sale.adicionais.length > 0 ? (<div className="flex justify-center gap-1.5 flex-wrap">{sale.adicionais.map(ad => (<span key={ad} className="bg-[#E3000F]/10 text-[#E3000F] px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">{ad}</span>))}</div>) : <span className="text-neutral-300 text-xs">-</span>}</td>
                                     <td className="px-6 py-3 text-center">
-                                        {(!isVendedor || sale.vendedor === globalUser?.name || sale.vendedor === String(globalUser?.name || '')) ? (
+                                        {(canViewAllSales || belongsToLoggedSeller(sale)) ? (
                                             <div className="flex items-center justify-center gap-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                                                 <button onClick={(e) => { e.stopPropagation(); handleEditSale(sale); }} className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors" title="Editar Venda"><Edit3 size={16} /></button>
                                                 <button onClick={(e) => { e.stopPropagation(); handleDeleteSale(sale.id); }} className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors" title="Excluir Venda"><Trash2 size={16} /></button>
@@ -916,7 +998,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                         </div>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-                                        <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isVendedor && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isVendedor} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isVendedor ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
+                                        <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isSellerRestricted && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isSellerRestricted} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isSellerRestricted ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
                                         <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Data <span className="text-[#E3000F]">*</span></label><input type="date" name="data" max={getTodaySP()} value={formData.data} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
                                         <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Produto Principal <span className="text-[#E3000F]">*</span></label><select name="produto" value={formData.produto} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium"><option className="bg-white dark:bg-neutral-900" value="">Selecione o produto</option>{(PRODUTOS_POR_CATEGORIA[formData.categoriaVenda || 'MÓVEL'] || safeProdutos).map(p => <option className="bg-white dark:bg-neutral-900" key={p} value={p}>{p}</option>)}</select></div>
                                         {getSubOptions().length > 0 && (<div className="space-y-1.5 animate-fade-in bg-yellow-50/50 dark:bg-yellow-900/20 p-2 -m-2 rounded-lg border border-yellow-100 dark:border-yellow-800"><label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">Especificação <span className="text-[#E3000F]">*</span></label><select name="subOption" value={formData.subOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-[#E3000F]"><option className="bg-white dark:bg-neutral-900" value="">Selecione a opção</option>{getSubOptions().map(o => <option className="bg-white dark:bg-neutral-900" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}</select></div>)}
@@ -1002,7 +1084,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                                     ? 'bg-emerald-600 text-white shadow-sm'
                                                                     : 'bg-white dark:bg-neutral-800 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-50'
                                                             }`}
-                                                            title="Exclusivo Venda Individual TV: Sobe o contrato como CONECTADO na UR"
+                                                            title="Sobe o contrato de TV como CONECTADO na UR (Baixa Imediata)"
                                                         >
                                                             {formData.baixaImediata && <Check size={10} />}
                                                             <span>BAIXA IMEDIATA</span>
@@ -1064,7 +1146,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                             </div>
 
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                                                <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isVendedor && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isVendedor} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isVendedor ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
+                                                <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isSellerRestricted && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isSellerRestricted} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isSellerRestricted ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
                                                 <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Data <span className="text-[#E3000F]">*</span></label><input type="date" name="data" value={formData.data} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
                                                 <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Produto <span className="text-[#E3000F]">*</span></label><select name="produto" value={formData.produto} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium"><option className="bg-white dark:bg-neutral-900" value="">Selecione o produto</option>{(PRODUTOS_POR_CATEGORIA[formData.categoriaVenda || 'MÓVEL'] || safeProdutos).map(p => <option className="bg-white dark:bg-neutral-900" key={p} value={p}>{p}</option>)}</select></div>
                                                 {getSubOptions().length > 0 && (<div className="space-y-1.5 animate-fade-in bg-yellow-50/50 dark:bg-yellow-900/20 p-2 -m-2 rounded-lg border border-yellow-100 dark:border-yellow-800"><label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">Especificação <span className="text-[#E3000F]">*</span></label><select name="subOption" value={formData.subOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-[#E3000F]"><option className="bg-white dark:bg-neutral-900" value="">Selecione a opção</option>{getSubOptions().map(o => <option className="bg-white dark:bg-neutral-900" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}</select></div>)}
@@ -1096,13 +1178,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                         </select>
                                                     </div>
                                                 )}
-                                                {requiresCelular && (
+                                                {isMovel && (
                                                     <div className="space-y-1.5 animate-fade-in">
                                                         <label className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                                                            <span>Celular (Linha/Item)</span>
+                                                            <span>Celular da Linha (Móvel)</span>
                                                         </label>
                                                         <input
-                                                            type="text"
+                                                            type="tel"
                                                             name="celular"
                                                             value={formData.celular}
                                                             onChange={handleFormChange}
@@ -1118,6 +1200,30 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                             <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
                                                                 <Calendar size={12} /> Data de Instalação (UR) <span className="text-[#E3000F]">*</span>
                                                             </label>
+                                                            {isCurrentProdTv && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setFormData(prev => {
+                                                                            const nextBaixa = !prev.baixaImediata;
+                                                                            return {
+                                                                                ...prev,
+                                                                                baixaImediata: nextBaixa,
+                                                                                dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao
+                                                                            };
+                                                                        });
+                                                                    }}
+                                                                    className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 ${
+                                                                        formData.baixaImediata
+                                                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                                                            : 'bg-white dark:bg-neutral-800 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-50'
+                                                                    }`}
+                                                                    title="Sobe o contrato de TV como CONECTADO na UR (Baixa Imediata)"
+                                                                >
+                                                                    {formData.baixaImediata && <Check size={10} />}
+                                                                    <span>BAIXA IMEDIATA</span>
+                                                                </button>
+                                                            )}
                                                         </div>
                                                         <input
                                                             type="date"
@@ -1152,7 +1258,14 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                     <div key={idx} className="bg-white dark:bg-neutral-900 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-700 flex justify-between items-center shadow-sm relative overflow-hidden group">
                                                         <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#E3000F]"></div>
                                                         <div className="flex flex-col pl-2">
-                                                            <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">{item.qtda}x {item.produtoBase || item.produto} {item.subOption && `(${item.subOption})`}</span>
+                                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">{item.qtda}x {item.produtoBase || item.produto} {item.subOption && `(${item.subOption})`}</span>
+                                                                {item.baixaImediata && (
+                                                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[9px] font-black uppercase">
+                                                                        Baixa Imediata
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                             <span className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">{item.combo} {item.tipoOperacao ? `• ${item.tipoOperacao}` : ''} {item.celular ? `• Cel: ${item.celular}` : ''}</span>
                                                         </div>
                                                         <div className="flex items-center gap-3">
@@ -1167,22 +1280,29 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                         <div className="space-y-4 pt-4 border-t border-neutral-200 dark:border-neutral-700 shrink-0">
                                             {(() => {
                                                 const hasResidential = comboItems.some(i => isResidencialProduct(i.produtoBase || i.produto));
+                                                const allItemsHaveOwnCelular = comboItems.length > 0 && comboItems.every(i => String(i.celular || '').replace(/\D/g, '').length >= 10);
                                                 return (
                                                     <div className="space-y-3">
-                                                        <div className="space-y-1.5 relative">
-                                                            <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                                <span>Número de Celular (Cliente/Titular) <span className="text-[#E3000F]">*</span></span>
-                                                            </label>
-                                                            <input
-                                                                type="tel"
-                                                                required
-                                                                value={comboGlobal.celular}
-                                                                onChange={e => setComboGlobal({ ...comboGlobal, celular: applyPhoneMask(e.target.value) })}
-                                                                placeholder="(XX) XXXXX-XXXX"
-                                                                maxLength={15}
-                                                                className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                                            />
-                                                        </div>
+                                                        {!allItemsHaveOwnCelular ? (
+                                                            <div className="space-y-1.5 relative">
+                                                                <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
+                                                                    <span>Número de Celular (Cliente) <span className="text-[#E3000F]">*</span></span>
+                                                                </label>
+                                                                <input
+                                                                    type="tel"
+                                                                    required
+                                                                    value={comboGlobal.celular}
+                                                                    onChange={e => setComboGlobal({ ...comboGlobal, celular: applyPhoneMask(e.target.value) })}
+                                                                    placeholder="(XX) XXXXX-XXXX"
+                                                                    maxLength={15}
+                                                                    className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                                                                />
+                                                            </div>
+                                                        ) : (
+                                                            <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                                                                <Check size={13} /> Celular informado em cada linha móvel do combo.
+                                                            </div>
+                                                        )}
                                                         {hasResidential && (
                                                             <div className="space-y-1.5 relative">
                                                                 <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
