@@ -1,0 +1,108 @@
+name: Deploy Backend Oracle VM (painel-backend)
+
+on:
+  push:
+    branches:
+      - atualizacao
+    paths:
+      - 'BACKEND/**'
+      - '.github/workflows/backend-oracle-deploy.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: backend-oracle-vm-atualizacao
+  cancel-in-progress: false
+
+jobs:
+  deploy_backend:
+    name: Sync BACKEND & Restart PM2 on Oracle VM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 for syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate syntax of server.js and src modules
+        run: |
+          node --check BACKEND/server.js
+          find BACKEND/src -type f -name "*.js" -print0 | xargs -0 -n 1 node --check
+          echo "Sintaxe de todos os módulos do BACKEND validada com sucesso!"
+
+      - name: Configure SSH key and known_hosts
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ORACLE_VM_SSH_KEY }}
+          VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_oracle
+          chmod 600 ~/.ssh/id_oracle
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sync BACKEND code to Oracle VM via rsync (preserving secrets & wallets)
+        env:
+          VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
+          VM_USER: ${{ secrets.ORACLE_VM_USER }}
+          VM_DIR: ${{ secrets.ORACLE_VM_BACKEND_DIR }}
+        run: |
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes" \
+            --exclude='.git/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='wallet_painel/' \
+            --exclude='wallet_painelclaro/' \
+            --exclude='node_modules/' \
+            --exclude='package-lock.json' \
+            --exclude='uploads/' \
+            --exclude='requests.log' \
+            --exclude='serviceAccountKey.json' \
+            --exclude='*firebase-adminsdk*.json' \
+            --exclude='*.key' \
+            --exclude='*.zip' \
+            --exclude='*.tar.gz' \
+            BACKEND/ "${VM_USER}@${VM_HOST}:${VM_DIR}/"
+
+      - name: Install production dependencies & Restart PM2 on Oracle VM
+        env:
+          VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
+          VM_USER: ${{ secrets.ORACLE_VM_USER }}
+          VM_DIR: ${{ secrets.ORACLE_VM_BACKEND_DIR }}
+          PM2_APP: ${{ secrets.ORACLE_VM_PM2_APP }}
+        run: |
+          ssh -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes "${VM_USER}@${VM_HOST}" << EOF
+            set -e
+            cd "${VM_DIR}"
+            if [ -d wallet_painelclaro ] && [ ! -e wallet_painel ]; then
+              ln -s wallet_painelclaro wallet_painel
+            fi
+            npm install --omit=dev --no-package-lock --no-audit --no-fund
+            pm2 restart "${PM2_APP}" --update-env
+            sleep 4
+            pm2 status "${PM2_APP}"
+          EOF
+
+      - name: Verify /api/status health & Oracle Pool (poolMax = 40)
+        env:
+          VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
+          VM_USER: ${{ secrets.ORACLE_VM_USER }}
+        run: |
+          STATUS_JSON=$(ssh -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes "${VM_USER}@${VM_HOST}" "curl -sf http://localhost:3000/api/status")
+          echo "Retorno /api/status:"
+          echo "$STATUS_JSON"
+          STATUS_JSON="$STATUS_JSON" node -e '
+            const data = JSON.parse(process.env.STATUS_JSON);
+            if (data.status !== "online") throw new Error("Backend status !== online");
+            if (data.oracleDB !== "conectado") throw new Error("Oracle DB !== conectado: " + data.oracleDB);
+            if (!data.oraclePool || data.oraclePool.poolMax !== 40) throw new Error("oraclePool.poolMax !== 40");
+            console.log("✅ Healthcheck aprovado: status=online, oracleDB=conectado, poolMax=" + data.oraclePool.poolMax);
+          '
+
+      - name: Cleanup temporary SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_oracle
