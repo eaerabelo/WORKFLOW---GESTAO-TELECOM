@@ -1,13 +1,17 @@
-// Middleware para garantir que o storeId foi enviado
+import { resolveCanonicalStoreId } from '../config/stores.js';
+
+// Middleware para garantir que o storeId foi enviado e normalizado para o ID canônico da loja
 export const requireStoreId = (req, res, next) => {
     // Procura o storeId na URL (query), no corpo (body) ou no cabeçalho (headers) da requisição
-    const storeId = req.query.storeId || req.body.storeId || req.headers['x-store-id'];
+    const rawStoreId = req.query.storeId || req.body.storeId || req.headers['x-store-id'];
     
-    if (!storeId) {
+    if (!rawStoreId) {
         return res.status(400).json({ error: "storeId é obrigatório. Requisição bloqueada pelo Middleware." });
     }
     
-    // Se tem o storeId, atrela ao objeto req e deixa a requisição continuar
-    req.storeId = storeId;
+    const canonicalStoreId = resolveCanonicalStoreId(rawStoreId);
+    req.storeId = canonicalStoreId;
+    if (req.query && req.query.storeId) req.query.storeId = canonicalStoreId;
+    if (req.body && req.body.storeId) req.body.storeId = canonicalStoreId;
     next();
 };

@@ -230,9 +230,20 @@ export const login = async (req, res) => {
             console.error("Aviso ao conferir cargo no login:", roleSyncErr.message);
         }
 
-        // Garante que o espaço da loja existe no banco de dados Oracle
+        // Garante que o espaço da loja existe no banco de dados Oracle e normaliza STORE_ID canônico
         const matchedStore = findStore(user.storeId);
         if (matchedStore) {
+            if (user.storeId !== matchedStore.id) {
+                const connFix = await getOracleConnection();
+                try {
+                    await connFix.execute(
+                        `UPDATE USUARIOS SET STORE_ID = :canonicalId WHERE USERNAME = :username`,
+                        { canonicalId: matchedStore.id, username: userUpper },
+                        { autoCommit: true }
+                    );
+                } catch (_) {}
+                finally { try { await connFix.close(); } catch (_) {} }
+            }
             user.storeId = matchedStore.id;
             ensureStoreSpaceInDB(matchedStore).catch(() => {});
         }

@@ -1,12 +1,14 @@
 import oracledb from 'oracledb';
 import { getOracleConnection } from '../config/oracle.js';
+import { resolveCanonicalStoreId } from '../config/stores.js';
 
 export async function queryTable(tableName, storeId, startDate, endDate) {
     let conn;
     try {
+        const canonicalStoreId = resolveCanonicalStoreId(storeId);
         conn = await getOracleConnection();
         const sql = `SELECT DOCUMENT_DATA FROM ${tableName} WHERE STORE_ID = :storeId`;
-        const params = { storeId };
+        const params = { storeId: canonicalStoreId };
 
         const res = await conn.execute(sql, params);
         let items = [];
@@ -39,7 +41,8 @@ export async function queryTable(tableName, storeId, startDate, endDate) {
     }
 }
 
-export async function syncTable(tableName, storeId, upserts, deletes) {
+export async function syncTable(tableName, rawStoreId, upserts, deletes) {
+    const storeId = resolveCanonicalStoreId(rawStoreId);
     let conn;
     try {
         conn = await getOracleConnection();

@@ -1,10 +1,11 @@
 import oracledb from 'oracledb';
 import { getOracleConnection } from '../config/oracle.js';
+import { resolveCanonicalStoreId } from '../config/stores.js';
 // O QUE FAZ : Busca as configuracoes na tabela CONFIGURACOES e os usuarios na tabela USUARIOS
 export const getConfig = async (req, res) => {
     let conn;
     try {
-        const { storeId } = req.query;
+        const storeId = resolveCanonicalStoreId(req.query.storeId);
         
         conn = await getOracleConnection();
         const result = await conn.execute(`SELECT DOCUMENT_DATA FROM CONFIGURACOES WHERE STORE_ID = :storeId`, { storeId });
@@ -83,7 +84,8 @@ export const getConfig = async (req, res) => {
 export const syncConfig = async (req, res) => {
     let conn;
     try {
-        const { storeId, configData } = req.body;
+        const { storeId: rawStoreId, configData } = req.body;
+        const storeId = resolveCanonicalStoreId(rawStoreId);
 
         if (!storeId || !configData) {
             return res.status(400).json({ error: 'Faltam dados: storeId ou configData' });

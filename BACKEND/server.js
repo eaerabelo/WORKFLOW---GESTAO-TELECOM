@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { initOraclePool, getOracleConnection, getOraclePoolStats } from './src/config/oracle.js';
+import { runDatabaseIntegritySync, getStoreIntegrityStats } from './src/services/storeSpaceService.js';
 import { consultarIA } from './src/controllers/iaController.js';
 import salesRoutes from './src/routes/salesRoutes.js';
 import simcardRoutes from './src/routes/simcardRoutes.js';
@@ -193,6 +194,7 @@ app.get('/api/status', async (req, res) => {
         oracleDB: cachedHealth.oracleStatus,
         oracleDBSizeMB: cachedHealth.oracleDBSizeMB,
         oraclePool: getOraclePoolStats(),
+        storeIntegrity: getStoreIntegrityStats(),
         holidayMessage: getHolidayMessage(),
         memoriaRAM: {
             totalAlocadoRSS: `${(memory.rss / 1024 / 1024).toFixed(2)} MB`,
@@ -267,7 +269,9 @@ io.on('connection', (socket) => {
 httpServer.listen(PORT, () => {
     console.log(`🟢 Backend Oracle inicializado na porta ${PORT}`);
     console.log(`👉 Teste acessando: http://localhost:${PORT}/api/status`);
-    initOraclePool().catch((err) => {
-        console.error('⚠️ Falha no pré-aquecimento do Pool Oracle (tentará sob demanda):', err?.message || err);
-    });
+    initOraclePool()
+        .then(() => runDatabaseIntegritySync())
+        .catch((err) => {
+            console.error('⚠️ Falha no pré-aquecimento do Pool Oracle (tentará sob demanda):', err?.message || err);
+        });
 });

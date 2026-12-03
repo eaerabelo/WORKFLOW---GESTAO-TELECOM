@@ -154,3 +154,9 @@ export const findStore = (input) => {
 };
 
 export const getStoreById = (id) => findStore(id) || STORES[1];
+
+export const resolveCanonicalStoreId = (input) => {
+  if (!input) return '';
+  const found = findStore(input);
+  return found ? found.id : String(input).trim();
+};

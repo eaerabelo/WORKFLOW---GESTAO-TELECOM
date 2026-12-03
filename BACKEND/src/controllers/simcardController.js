@@ -1,14 +1,19 @@
 import { queryTable, syncTable } from '../services/oracleService.js';
+import { resolveCanonicalStoreId } from '../config/stores.js';
+
+const CAN_SWITCH_STORE_ROLES = new Set(['ADMIN', 'ADM', 'ADMINISTRAÇÃO', 'COORDENADOR']);
 
 // O QUE FAZ : Busca os simcards na tabela ESTOQUE E ENVIA PARA O FRONTEND ATRAVES DO SOCKET.IO
 export const getSimcards = async (req, res) => {
     try {
         const { storeId: reqStoreId } = req.query;
         const userStoreId = req.user?.storeId;
-        const userRole = req.user?.role;
+        const userRole = String(req.user?.role || '').toUpperCase();
         
-        // ADMIN can query any store, others are locked to their own store
-        const targetStoreId = (userRole === 'ADMIN' && reqStoreId) ? reqStoreId : userStoreId;
+        // Cargos globais podem consultar qualquer loja; demais ficam travados na propria loja
+        const targetStoreId = resolveCanonicalStoreId(
+            (CAN_SWITCH_STORE_ROLES.has(userRole) && reqStoreId) ? reqStoreId : userStoreId
+        );
 
         const simcards = await queryTable('SIMCARDS', targetStoreId);
         res.json(simcards);
@@ -23,9 +28,11 @@ export const syncSimcards = async (req, res) => {
     try {
         const { storeId: reqStoreId, upserts, deletes } = req.body;
         const userStoreId = req.user?.storeId;
-        const userRole = req.user?.role;
+        const userRole = String(req.user?.role || '').toUpperCase();
         
-        const targetStoreId = (userRole === 'ADMIN' && reqStoreId) ? reqStoreId : userStoreId;
+        const targetStoreId = resolveCanonicalStoreId(
+            (CAN_SWITCH_STORE_ROLES.has(userRole) && reqStoreId) ? reqStoreId : userStoreId
+        );
         
         await syncTable('SIMCARDS', targetStoreId, upserts, deletes);
         
