@@ -1063,6 +1063,9 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             <option value="TR" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TR</option>
                             <option value="DOAR" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">DOAR</option>
                             <option value="PAGO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">PAGO</option>
+                            <option value="DEFEITO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">DEFEITO</option>
+                            <option value="TROCA P/M CÓDIGO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TROCA P/M CÓDIGO</option>
+                            <option value="TROCA P/O CÓDIGO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TROCA P/O CÓDIGO</option>
                         </select>
                     </div>
 
