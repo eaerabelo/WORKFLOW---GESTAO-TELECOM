@@ -779,3 +779,4 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - Botao "Limpar Todos" na aba ACOMPANHAR com confirmacao: "Voce confirma que ja efetuou os acompanhamentos sobre os ICCIDs?".
 - Blocos CHIP FISICO (ambar) e E-SIM VIRTUAL (azul) com cabecalho fixo colorido, borda e contador proprios.
 - 2026-12-03: Divisao Fisico/E-SIM redesenhada: cabecalho fixo discreto com acento vermelho do sistema (#E3000F) e separador central elegante entre os blocos.
+- 2026-12-03: [SIMCARDS] Especificacao "TROCA DE CHIP"; campo DATA compacto e PLANO/ESPECIFICACAO mais largos; OBS liberada somente para Gestores com modo Auditar ativo.

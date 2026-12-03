@@ -654,6 +654,10 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         if (field === 'caid' || field === 'ov' || field === 'plano' || field === 'cliente' || field === 'especificacao' || field === 'motivo') normalizedVal = String(value || '').toUpperCase();
 
         if (field === 'observacao') {
+            if (!(isManagerAuditor && isAuditMode)) {
+                toast.error('OBS liberada somente para Gestores com o modo "Auditar" ativo.');
+                return false;
+            }
             const obsUpper = String(value || '').trim().toUpperCase();
             let newColor = null;
             if (obsUpper === 'ECLI') newColor = 'green';
@@ -967,7 +971,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                 </div>
 
                 {/* Linha dos 8 Campos (Grid Responsivo Perfeito: 100% da Linha, Zero Vazamento!) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 w-full">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[max-content_minmax(0,1.1fr)_minmax(0,1.9fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2 w-full">
                     {/* 1. DATA */}
                     <div
                         className="bg-neutral-100/80 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 cursor-not-allowed select-none min-w-0"
@@ -982,7 +986,8 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             value={displayDate}
                             readOnly
                             disabled
-                            className="w-full bg-transparent text-xs font-bold text-neutral-600 dark:text-neutral-300 outline-none cursor-not-allowed"
+                            size={Math.max(String(displayDate).length, 5)}
+                            className="w-full lg:w-auto bg-transparent text-xs font-bold text-neutral-600 dark:text-neutral-300 outline-none cursor-not-allowed"
                         />
                     </div>
 
@@ -1038,6 +1043,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             <option value="MIGRAÇÃO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">MIGRAÇÃO</option>
                             <option value="PORTIN" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">PORTIN</option>
                             <option value="ATIVAÇÃO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">ATIVAÇÃO</option>
+                            <option value="TROCA DE CHIP" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TROCA DE CHIP</option>
                         </select>
                     </div>
 
@@ -1089,12 +1095,14 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     {/* 8. OBS */}
                     <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
                         <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
-                            OBS
+                            <span className="inline-flex items-center gap-1">OBS {!(isManagerAuditor && isAuditMode) && <Lock size={8} />}</span>
                         </label>
                         <select
+                            disabled={!(isManagerAuditor && isAuditMode)}
+                            title={isManagerAuditor && isAuditMode ? 'Observação' : 'Liberado somente para Gestores com o modo "Auditar" ativo'}
                             value={item.observacao || ''}
                             onChange={(e) => handleInlineChange(item.id, 'observacao', e.target.value)}
-                            className={`w-full bg-transparent text-xs font-bold uppercase outline-none cursor-pointer truncate ${
+                            className={`w-full bg-transparent text-xs font-bold uppercase outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 truncate ${
                                 obsUpper === 'ECLI'
                                     ? 'text-emerald-700 dark:text-emerald-400'
                                     : obsUpper === 'NÃO PAGO' || obsUpper === 'NAO PAGO'
