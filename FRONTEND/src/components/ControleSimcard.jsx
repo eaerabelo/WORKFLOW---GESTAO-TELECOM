@@ -26,14 +26,16 @@ export const applyPhoneMask = (val) => {
 
 // Lista de Siglas de Planos Padronizadas Claro Telecom
 export const SIGLAS_PLANOS = [
+    { sigla: '00', desc: '00 - Avulso' },
+    { sigla: '11', desc: '11 - Pré-pago' },
     { sigla: '07', desc: '07 - Dependente' },
     { sigla: 'ST', desc: 'ST - Ctrl ON 15 GB' },
     { sigla: 'SU', desc: 'SU - Ctrl ON 20 GB App' },
     { sigla: 'SV', desc: 'SV - Ctrl ON 25 GB' },
-    { sigla: 'TD', desc: 'TD - Controle 15 GB' },
-    { sigla: 'TE', desc: 'TE - Controle 20 GB' },
-    { sigla: 'TH', desc: 'TH - Pós 60 GB' },
-    { sigla: 'TL', desc: 'TL - Pós 60 GB GeForce Now' },
+    { sigla: 'TD', desc: 'TD - Controle 40 GB' },
+    { sigla: 'TE', desc: 'TE - Controle 45 GB' },
+    { sigla: 'TH', desc: 'TH - Pós 50 GB' },
+    { sigla: 'TL', desc: 'TL - Pós 50 GB GeForce Now' },
     { sigla: 'TI', desc: 'TI - Pós 100 GB' },
     { sigla: 'TJ', desc: 'TJ - Pós 150 GB' },
     { sigla: 'TK', desc: 'TK - Pós 200 GB' },
@@ -833,7 +835,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         // Tratamento inteligente do plano selecionado para garantir interação imediata
         const currentPlano = item.plano || '';
         const matchedPlano = SIGLAS_PLANOS.find(
-            p => p.desc.toUpperCase() === currentPlano.toUpperCase() || p.sigla.toUpperCase() === currentPlano.toUpperCase()
+            p => p.desc.toUpperCase() === currentPlano.toUpperCase() || p.sigla.toUpperCase() === currentPlano.toUpperCase() || p.sigla.toUpperCase() === currentPlano.split(' - ')[0].trim().toUpperCase()
         );
         const selectedPlanoValue = matchedPlano ? matchedPlano.desc : currentPlano;
 
