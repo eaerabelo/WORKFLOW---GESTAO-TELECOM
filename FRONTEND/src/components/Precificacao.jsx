@@ -160,8 +160,8 @@ export function Precificacao({ pricingData, setPricingData, globalUser }) {
 
                     {/* Content - Compact Table */}
                     <div className="flex-1 overflow-auto p-4 sm:p-6 bg-neutral-50/50 dark:bg-neutral-950/50">
-                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden shadow-sm max-w-4xl mx-auto">
-                            <table className="w-full text-sm text-left">
+                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-x-auto shadow-sm max-w-4xl mx-auto w-full">
+                            <table className="w-full text-sm text-left whitespace-nowrap">
                                 <thead className="bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 font-bold uppercase text-[10px] tracking-wider border-b border-neutral-200 dark:border-neutral-700">
                                     <tr>
                                         <th className="px-4 py-3 w-[30%]">Nome do Plano / Produto</th>

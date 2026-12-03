@@ -20,44 +20,126 @@ textarea::placeholder {
 }
 
 /* ==========================================================================
-   RESPONSIVIDADE MOBILE CALIBRADA (LEITURA CONFORTÁVEL E ESCALA PROPORCIONAL)
+   BASE DE VIEWPORT SEGURA (iOS / iPHONE NOTCH / DYNAMIC ISLAND / 100dvh)
    ========================================================================== */
-@media screen and (max-width: 640px) {
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.app-shell-height {
+  height: 100vh;
+  height: 100dvh;
+  min-height: -webkit-fill-available;
+}
+
+.safe-area-shell {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* ==========================================================================
+   RESPONSIVIDADE MOBILE & iPHONE CALIBRADA (TABELAS E PROPORÇÕES)
+   ========================================================================== */
+@media screen and (max-width: 768px) {
   html,
   body {
     font-size: 15px;
-    -webkit-text-size-adjust: 100%;
-    max-width: 100vw;
-    overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Alinhamento perfeito dos ícones Lucide no celular, preservando a proporção e baseline */
+  /* Alinhamento dos ícones Lucide preservando proporção */
   svg.lucide {
     display: inline-block;
     vertical-align: middle;
     flex-shrink: 0;
   }
 
-  /* Tabelas legíveis em telas verticais sem deixar a letra minúscula */
-  table th,
-  table td {
-    padding: 0.45rem 0.55rem;
-    font-size: 0.82rem;
+  /* Garante que todo container com rolagem de tabela nunca estoure a largura da tela */
+  .overflow-x-auto,
+  .overflow-auto,
+  .acessos-table-container,
+  .escala-scroll-box {
+    max-width: 100%;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
 
-  /* Botões, inputs e selects com leitura confortável no celular */
-  input:not([type="checkbox"]):not([type="radio"]),
-  select,
-  textarea {
-    font-size: 0.9rem !important;
+  /* Escala proporcional de tabelas em mobile (evita colunas gigantes com px-6) */
+  table th,
+  table td {
+    padding: 0.42rem 0.5rem !important;
+    font-size: 0.75rem !important;
+    line-height: 1.25;
+  }
+
+  /* Colunas fixas da Escala de Trabalho compactas para liberar visão dos dias no iPhone */
+  .escala-col-nome {
+    min-width: 105px !important;
+    max-width: 125px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .escala-col-cargo {
+    min-width: 85px !important;
+    max-width: 105px !important;
   }
 }
 
-@media screen and (max-width: 385px) {
-  /* Mantém leitura nítida mesmo em telas de 360px */
+/* Evita o auto-zoom forçado do Safari no iPhone ao tocar em inputs/selects (<16px) */
+@supports (-webkit-touch-callout: none) {
+  @media screen and (max-width: 768px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+/* iPhones padrão e Androids compactos (até 430px) */
+@media screen and (max-width: 430px) {
   html {
     font-size: 14.5px;
+  }
+
+  table th,
+  table td {
+    padding: 0.34rem 0.42rem !important;
+    font-size: 0.7rem !important;
+  }
+}
+
+/* Telas muito pequenas: iPhone SE / mini / 320px–375px */
+@media screen and (max-width: 375px) {
+  html {
+    font-size: 13.5px;
+  }
+
+  table th,
+  table td {
+    padding: 0.28rem 0.34rem !important;
+    font-size: 0.66rem !important;
+  }
+
+  .escala-col-nome {
+    min-width: 88px !important;
+    max-width: 104px !important;
+  }
+
+  .escala-col-cargo {
+    min-width: 72px !important;
+    max-width: 88px !important;
   }
 }
 

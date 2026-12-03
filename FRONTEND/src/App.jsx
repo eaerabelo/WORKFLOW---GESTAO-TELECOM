@@ -1614,7 +1614,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-[#F5F5F5] dark:bg-neutral-950 font-sans overflow-hidden print:overflow-visible print:h-auto print:block text-neutral-800 dark:text-neutral-100 print:bg-white transition-colors duration-500">
+    <div className="flex app-shell-height safe-area-shell w-full max-w-full bg-[#F5F5F5] dark:bg-neutral-950 font-sans overflow-hidden print:overflow-visible print:h-auto print:block text-neutral-800 dark:text-neutral-100 print:bg-white transition-colors duration-500">
       <Toaster position="top-center" containerStyle={{ top: 80 }} />
 
       {/* Overlay da Barra Lateral em dispositivos Mobile */}
@@ -1857,17 +1857,16 @@ export default function App() {
             </div>
 
             {/* Identificação de Empresa */}
-            <div className="flex items-center justify-center mx-1 sm:mx-2">
-              <div className="text-[#E3000F] font-black text-xs sm:text-xl tracking-tight sm:tracking-tighter uppercase whitespace-nowrap">{getCurrentStoreName()} <span className="hidden sm:inline">- {getCurrentStoreCode()}</span></div>
+            <div className="hidden md:flex items-center justify-center mx-1 sm:mx-2 min-w-0">
+              <div className="text-[#E3000F] font-black text-xs sm:text-xl tracking-tight sm:tracking-tighter uppercase whitespace-nowrap truncate">{getCurrentStoreName()} <span className="hidden lg:inline">- {getCurrentStoreCode()}</span></div>
             </div>
 
             {/* Dropdown/Perfil do Usuário Global Logado */}
-            <div className="pl-2 sm:pl-4 border-l border-neutral-200 dark:border-neutral-800">
+            <div className="pl-1.5 sm:pl-4 border-l border-neutral-200 dark:border-neutral-800 shrink-0">
               {globalUser && (
-                <div className="flex items-center gap-2 sm:gap-3 group relative cursor-pointer select-none" onClick={() => setIsUserMenuOpen(prev => !prev)} onMouseLeave={() => setIsUserMenuOpen(false)}>
-                  <div className="text-right flex flex-col justify-center">
-                    <div className="text-sm font-bold text-neutral-800 dark:text-neutral-100 leading-tight hidden sm:block">{String(globalUser?.name || '').split(' ').slice(0, 2).join(' ') || 'Usuário'}</div>
-                    <div className="text-xs font-bold text-neutral-800 dark:text-neutral-100 leading-tight sm:hidden">{String(globalUser?.name || '').split(' ')[0] || 'Usuário'}</div>
+                <div className="flex items-center gap-1.5 sm:gap-3 group relative cursor-pointer select-none" onClick={() => setIsUserMenuOpen(prev => !prev)} onMouseLeave={() => setIsUserMenuOpen(false)}>
+                  <div className="text-right hidden sm:flex flex-col justify-center">
+                    <div className="text-sm font-bold text-neutral-800 dark:text-neutral-100 leading-tight">{String(globalUser?.name || '').split(' ').slice(0, 2).join(' ') || 'Usuário'}</div>
                     <div className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wide font-medium">{globalUser?.role || ''}</div>
                   </div>
                   <div className="relative cursor-pointer">
