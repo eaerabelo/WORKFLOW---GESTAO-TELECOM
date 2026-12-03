@@ -772,3 +772,9 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 2. **Seção `[SIMCARD'S]` — Botão de Auditoria Exclusivo para Gestores (`ControleSimcard.jsx`):**
    - Adicionado na barra superior da tabela o botão selecionável **`Auditar ICCIDs (Copiar s/ Selo)`**, visível e operável **exclusivamente por gestores** (`GERENTE`, `COORDENADOR`, `ESPECIALISTA`, `SENIOR`, `GEEK` e `ADM`, oculto para `VENDEDOR`).
    - Quando selecionado pelo gestor (`isAuditMode`), todos os ICCIDs da tabela exibem o modo **`Copiar s/ Selo`** e permitem copiar qualquer serial/ICCID (por botão ou `Ctrl+C`) para conferência/auditoria sem aplicar o Selo Digital `"EM USO"`.
+
+
+### [SIMCARD'S] 2026-12-03 — ECLI -> ACOMPANHAR, Limpar Todos e divisao Fisico/E-SIM
+- Observacao ECLI agora tambem move o ICCID para a aba ACOMPANHAR (cor verde mantida).
+- Botao "Limpar Todos" na aba ACOMPANHAR com confirmacao: "Voce confirma que ja efetuou os acompanhamentos sobre os ICCIDs?".
+- Blocos CHIP FISICO (ambar) e E-SIM VIRTUAL (azul) com cabecalho fixo colorido, borda e contador proprios.

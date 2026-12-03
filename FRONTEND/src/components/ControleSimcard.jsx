@@ -662,7 +662,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
             setSimcardsData(prev => prev.map(item => {
                 if (item.id === id) {
-                    const shouldMove = obsUpper && obsUpper !== 'ECLI' && item.owner !== 'ACOMPANHAR' && item.owner !== 'SOBREPOSIÇÃO' && item.owner !== 'ESTOQUE TVBOX';
+                    const shouldMove = obsUpper && item.owner !== 'ACOMPANHAR' && item.owner !== 'SOBREPOSIÇÃO' && item.owner !== 'ESTOQUE TVBOX';
                     if (shouldMove) {
                         toast.success('Linha movida automaticamente para a aba ACOMPANHAR!', { icon: '📋' });
                     }
@@ -1317,8 +1317,31 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                 )}
                             </div>
                         );
-                    })() : (
-                        ['FÍSICO', 'VIRTUAL (E-SIM)'].map((tipoLote) => {
+                    })() : (<>
+                        {currentTab === 'ACOMPANHAR' && canModifySimcard && (() => {
+                            const acompItems = (simcardsData || []).filter(i => i.owner === 'ACOMPANHAR');
+                            return (
+                                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm">
+                                    <span className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
+                                        {acompItems.length} simcard(s) em acompanhamento
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={acompItems.length === 0}
+                                        onClick={() => {
+                                            if (!window.confirm('Você confirma que já efetuou os acompanhamentos sobre os ICCIDs?')) return;
+                                            const total = acompItems.length;
+                                            setSimcardsData(prev => prev.filter(i => i.owner !== 'ACOMPANHAR'));
+                                            toast.success(`${total} simcard(s) removido(s) da aba ACOMPANHAR.`);
+                                        }}
+                                        className="px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 bg-[#E3000F] hover:bg-red-700 text-white shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        <Trash2 size={14} /> Limpar Todos
+                                    </button>
+                                </div>
+                            );
+                        })()}
+                        {['FÍSICO', 'VIRTUAL (E-SIM)'].map((tipoLote) => {
                             const isFisico = tipoLote === 'FÍSICO';
                             const filteredData = (simcardsData || []).filter(item => {
                                 if (item.owner !== currentTab) return false;
@@ -1330,36 +1353,41 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
                             const serialField = isFisico ? 'simcardFisico' : 'simcardEsim';
                             const badgeLabel = isFisico ? 'SIMCARD FÍSICO' : 'E-SIM VIRTUAL';
+                            const theme = isFisico
+                                ? { wrap: 'border-amber-400 dark:border-amber-600 bg-amber-50/40 dark:bg-amber-950/10', head: 'bg-gradient-to-r from-amber-500 to-orange-600', label: 'CHIP FÍSICO' }
+                                : { wrap: 'border-sky-400 dark:border-sky-600 bg-sky-50/40 dark:bg-sky-950/10', head: 'bg-gradient-to-r from-sky-500 to-indigo-600', label: 'E-SIM VIRTUAL' };
 
                             return (
-                                <div key={tipoLote}>
-                                    <div className="flex items-center justify-between mb-4 px-1">
+                                <div key={tipoLote} className={`rounded-2xl border-2 ${theme.wrap} shadow-sm`}>
+                                    <div className={`sticky top-0 z-10 rounded-t-xl flex items-center justify-between px-4 py-3 text-white ${theme.head}`}>
                                         <div className="flex items-center gap-2">
-                                            <div className="p-2 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
-                                                <Smartphone size={18} />
+                                            <div className="p-2 rounded-xl bg-white/20">
+                                                {isFisico ? <CreditCard size={18} /> : <Smartphone size={18} />}
                                             </div>
-                                            <h3 className="font-black uppercase text-sm tracking-wider text-neutral-800 dark:text-neutral-100">
-                                                ICCID: {tipoLote}
+                                            <h3 className="font-black uppercase text-sm tracking-widest">
+                                                {theme.label}
                                             </h3>
                                         </div>
-                                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                        <span className="text-xs font-black px-3 py-1 rounded-full bg-white/25">
                                             {filteredData.length} caixinha(s)
                                         </span>
                                     </div>
 
+                                    <div className="p-3">
                                     {filteredData.length === 0 ? (
                                         <div className="text-center py-8 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
-                                            Nenhum registro encontrado em {tipoLote}.
+                                            Nenhum registro encontrado em {theme.label}.
                                         </div>
                                     ) : (
                                         <div className="flex flex-col space-y-2.5">
                                             {filteredData.map((item, idx) => renderSimcardCard(item, idx, badgeLabel, serialField))}
                                         </div>
                                     )}
+                                    </div>
                                 </div>
                             );
-                        })
-                    )}
+                        })}
+                    </>)}
                 </div>
             </div>
 
