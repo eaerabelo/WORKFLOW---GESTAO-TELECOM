@@ -1353,27 +1353,38 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
                             const serialField = isFisico ? 'simcardFisico' : 'simcardEsim';
                             const badgeLabel = isFisico ? 'SIMCARD FÍSICO' : 'E-SIM VIRTUAL';
-                            const theme = isFisico
-                                ? { wrap: 'border-amber-400 dark:border-amber-600 bg-amber-50/40 dark:bg-amber-950/10', head: 'bg-gradient-to-r from-amber-500 to-orange-600', label: 'CHIP FÍSICO' }
-                                : { wrap: 'border-sky-400 dark:border-sky-600 bg-sky-50/40 dark:bg-sky-950/10', head: 'bg-gradient-to-r from-sky-500 to-indigo-600', label: 'E-SIM VIRTUAL' };
+                            const theme = { label: isFisico ? 'CHIP FÍSICO' : 'E-SIM VIRTUAL' };
 
                             return (
-                                <div key={tipoLote} className={`rounded-2xl border-2 ${theme.wrap} shadow-sm`}>
-                                    <div className={`sticky top-0 z-10 rounded-t-xl flex items-center justify-between px-4 py-3 text-white ${theme.head}`}>
-                                        <div className="flex items-center gap-2">
-                                            <div className="p-2 rounded-xl bg-white/20">
-                                                {isFisico ? <CreditCard size={18} /> : <Smartphone size={18} />}
+                                <div key={tipoLote}>
+                                    {!isFisico && (
+                                        <div className="flex items-center gap-4 my-8" aria-hidden="true">
+                                            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-[#E3000F]/40 to-[#E3000F]/70" />
+                                            <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white dark:bg-neutral-900 border border-[#E3000F]/30 shadow-sm">
+                                                <CreditCard size={13} className="text-neutral-400" />
+                                                <span className="w-1.5 h-1.5 rounded-full bg-[#E3000F]" />
+                                                <Smartphone size={13} className="text-[#E3000F]" />
                                             </div>
-                                            <h3 className="font-black uppercase text-sm tracking-widest">
-                                                {theme.label}
-                                            </h3>
+                                            <div className="flex-1 h-px bg-gradient-to-l from-transparent via-[#E3000F]/40 to-[#E3000F]/70" />
                                         </div>
-                                        <span className="text-xs font-black px-3 py-1 rounded-full bg-white/25">
-                                            {filteredData.length} caixinha(s)
-                                        </span>
+                                    )}
+                                    <div className="sticky top-0 z-10 -mx-4 px-4 py-2.5 mb-3 bg-neutral-50/90 dark:bg-neutral-950/90 backdrop-blur-sm">
+                                        <div className="flex items-center justify-between pl-3 border-l-4 border-[#E3000F]">
+                                            <div className="flex items-center gap-2.5">
+                                                <div className="p-1.5 rounded-lg bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
+                                                    {isFisico ? <CreditCard size={16} /> : <Smartphone size={16} />}
+                                                </div>
+                                                <h3 className="font-black uppercase text-sm tracking-[0.15em] text-neutral-800 dark:text-neutral-100">
+                                                    {theme.label}
+                                                </h3>
+                                            </div>
+                                            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                                {filteredData.length} caixinha(s)
+                                            </span>
+                                        </div>
                                     </div>
 
-                                    <div className="p-3">
+                                    <div>
                                     {filteredData.length === 0 ? (
                                         <div className="text-center py-8 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
                                             Nenhum registro encontrado em {theme.label}.
