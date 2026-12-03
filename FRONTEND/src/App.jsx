@@ -241,18 +241,89 @@ export default function App() {
       setDeferredInstallPrompt(e);
     };
 
+    let reloadScheduled = false;
+    const schedulePoliteReload = (targetBuildId) => {
+      if (reloadScheduled) return;
+      if (targetBuildId && typeof sessionStorage !== 'undefined') {
+        if (sessionStorage.getItem('wf_reloaded_build_id') === targetBuildId) return;
+        sessionStorage.setItem('wf_reloaded_build_id', targetBuildId);
+      }
+      reloadScheduled = true;
+
+      const startAt = Date.now();
+      const attemptReload = () => {
+        const activeTag = document.activeElement?.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        if (isTyping && Date.now() - startAt < 12000) {
+          setTimeout(attemptReload, 2000);
+          return;
+        }
+        toast.loading('Nova atualização publicada! Atualizando sua tela...', {
+          id: 'wf-live-reload',
+          duration: 2500
+        });
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+        }
+        setTimeout(() => {
+          window.location.reload();
+        }, 1200);
+      };
+      attemptReload();
+    };
+
+    const currentBuildId = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : null;
+    const checkRemoteBuildVersion = async () => {
+      if (!currentBuildId || reloadScheduled || import.meta.env?.DEV) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.buildId && data.buildId !== currentBuildId) {
+          schedulePoliteReload(data.buildId);
+        }
+      } catch {
+        // Ignora falha pontual de rede
+      }
+    };
+
+    const initialVersionTimer = setTimeout(checkRemoteBuildVersion, 4000);
+    const versionPollInterval = setInterval(checkRemoteBuildVersion, 30000);
+    const handleVisibilityOrFocus = () => {
+      if (!document.hidden) checkRemoteBuildVersion();
+    };
+    const handlePreloadError = () => schedulePoliteReload(`preload-${Date.now()}`);
+
     const handleSwMessage = (event) => {
       if (event.data && event.data.type === 'NAVIGATE_TO_TAB' && event.data.tab) {
         setActiveTab(event.data.tab);
       }
+      if (event.data && event.data.type === 'WORKFLOW_NEW_BUILD') {
+        if (event.ports && event.ports[0]) {
+          event.ports[0].postMessage({ handled: true });
+        }
+        checkRemoteBuildVersion();
+        setTimeout(() => {
+          if (!reloadScheduled) schedulePoliteReload(`sw-${event.data.timestamp || Date.now()}`);
+        }, 1500);
+      }
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('vite:preloadError', handlePreloadError);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
     }
     return () => {
+      clearTimeout(initialVersionTimer);
+      clearInterval(versionPollInterval);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('vite:preloadError', handlePreloadError);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }

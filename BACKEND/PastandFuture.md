@@ -782,3 +782,4 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - 2026-12-03: [SIMCARDS] Especificacao "TROCA DE CHIP"; campo DATA compacto e PLANO/ESPECIFICACAO mais largos; OBS liberada somente para Gestores com modo Auditar ativo.
 - 2026-12-03: [SIMCARDS] Planos novos 00 - Avulso e 11 - Pre-pago; TD 40 GB, TE 45 GB, TH Pos 50 GB, TL Pos 50 GB GeForce atualizados.
 - 2026-12-03: [SIMCARDS] Motivos novos: DEFEITO, TROCA P/M CODIGO, TROCA P/O CODIGO.
+- 2026-12-03: [PARCIAL & SISTEMA] Removida a palavra "FEITO" do script de Parcial no WhatsApp; recarregamento automatico global (version.json + Service Worker) para atualizar todas as telas abertas a cada deploy.

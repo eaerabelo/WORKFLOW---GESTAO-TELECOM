@@ -4,12 +4,44 @@
 const CACHE_NAME = 'workflow-pwa-v3';
 const PENDING_NOTIFS_QUEUE = [];
 
+let isUpgradeInstall = false;
+let lastUpdateCheckAt = 0;
+
 self.addEventListener('install', (event) => {
+  isUpgradeInstall = Boolean(self.registration && self.registration.active);
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      await self.clients.claim();
+      if (!isUpgradeInstall) return;
+      const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      await Promise.all(
+        clientList.map(
+          (client) =>
+            new Promise((resolve) => {
+              let acked = false;
+              const channel = new MessageChannel();
+              channel.port1.onmessage = (e) => {
+                if (e.data && e.data.handled) acked = true;
+                resolve();
+              };
+              try {
+                client.postMessage({ type: 'WORKFLOW_NEW_BUILD', timestamp: Date.now() }, [channel.port2]);
+              } catch (err) {}
+              setTimeout(() => {
+                if (!acked && 'navigate' in client && client.url) {
+                  client.navigate(client.url).catch(() => {});
+                }
+                resolve();
+              }, 1200);
+            })
+        )
+      );
+    })()
+  );
 });
 
 // Função central para exibir notificação nativa do sistema operacional em 1º ou 2º plano
@@ -53,6 +85,11 @@ self.addEventListener('message', (event) => {
     // Mantém o Service Worker acordado enquanto o sistema estiver com janela aberta ou em segundo plano
     if (event.source && event.source.postMessage) {
       event.source.postMessage({ type: 'KEEP_ALIVE_PONG', timestamp: Date.now() });
+    }
+    const now = Date.now();
+    if (now - lastUpdateCheckAt > 40000 && self.registration && self.registration.update) {
+      lastUpdateCheckAt = now;
+      self.registration.update().catch(() => {});
     }
   }
 });

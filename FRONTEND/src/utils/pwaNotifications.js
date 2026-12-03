@@ -31,6 +31,10 @@ const startBackgroundKeepAlive = (registration) => {
   if (bgKeepAliveInterval) clearInterval(bgKeepAliveInterval);
 
   const sendKeepAlive = () => {
+    const regRef = swRegistration || registration;
+    if (regRef && typeof regRef.update === 'function' && document.visibilityState === 'visible') {
+      regRef.update().catch(() => {});
+    }
     const activeWorker = swRegistration?.active || registration?.active || navigator.serviceWorker?.controller;
     if (activeWorker) {
       activeWorker.postMessage({
@@ -97,7 +101,7 @@ export const registerWorkflowServiceWorker = async () => {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
   if (swRegistration) return swRegistration;
   try {
-    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
     swRegistration = registration;
     startBackgroundKeepAlive(registration);
 

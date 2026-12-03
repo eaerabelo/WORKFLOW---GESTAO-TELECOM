@@ -148,7 +148,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
     const handleSendWhatsApp = () => {
         const pad = (v) => String(v || 0).padStart(2, '0');
         const lojaFormatted = String(form.loja || '').replace(/SHOPPING/gi, 'LP');
-        const text = `Parcial ${form.hora}H\nÁrea ${form.area}\nLoja: ${lojaFormatted}\n\nFEITO\nSenhas: ${form.senhas || '0'}\nGross: ${pad(form.feitoGross)}\nGross PME: ${pad(form.feitoGrossPme)}\nAparelho: ${pad(form.feitoAparelho)}\nSeguro: ${pad(form.feitoSeguro)}\nAcessórios: ${pad(form.feitoAcessorio)}\nVirtua: ${pad(form.feitoVirtua)}\nVirtua PME: ${pad(form.feitoVirtuaPme)}\nTV: ${pad(form.feitoTv)}\nMplay: ${pad(form.feitoMplay)}\nClaro Up: ${pad(form.feitoUpgradeUp)}`;
+        const text = `Parcial ${form.hora}H\nÁrea ${form.area}\nLoja: ${lojaFormatted}\n\nSenhas: ${form.senhas || '0'}\nGross: ${pad(form.feitoGross)}\nGross PME: ${pad(form.feitoGrossPme)}\nAparelho: ${pad(form.feitoAparelho)}\nSeguro: ${pad(form.feitoSeguro)}\nAcessórios: ${pad(form.feitoAcessorio)}\nVirtua: ${pad(form.feitoVirtua)}\nVirtua PME: ${pad(form.feitoVirtuaPme)}\nTV: ${pad(form.feitoTv)}\nMplay: ${pad(form.feitoMplay)}\nClaro Up: ${pad(form.feitoUpgradeUp)}`;
         const encodedText = encodeURIComponent(text);
         window.open(`https://wa.me/?text=${encodedText}`, '_blank');
     };
