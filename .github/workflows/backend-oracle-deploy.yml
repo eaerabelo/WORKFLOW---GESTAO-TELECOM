@@ -59,6 +59,7 @@ jobs:
             --exclude='wallet_painelclaro/' \
             --exclude='node_modules/' \
             --exclude='package-lock.json' \
+            --exclude='.package_json.sha256' \
             --exclude='uploads/' \
             --exclude='requests.log' \
             --exclude='serviceAccountKey.json' \
@@ -68,31 +69,34 @@ jobs:
             --exclude='*.tar.gz' \
             BACKEND/ "${VM_USER}@${VM_HOST}:${VM_DIR}/"
 
-      - name: Install production dependencies & Restart PM2 on Oracle VM
+      - name: Install production dependencies (if changed) & Restart PM2 on Oracle VM
         env:
           VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
           VM_USER: ${{ secrets.ORACLE_VM_USER }}
           VM_DIR: ${{ secrets.ORACLE_VM_BACKEND_DIR }}
           PM2_APP: ${{ secrets.ORACLE_VM_PM2_APP }}
         run: |
-          ssh -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes "${VM_USER}@${VM_HOST}" << EOF
-            set -e
-            cd "${VM_DIR}"
-            if [ -d wallet_painelclaro ] && [ ! -e wallet_painel ]; then
-              ln -s wallet_painelclaro wallet_painel
-            fi
-            npm install --omit=dev --no-package-lock --no-audit --no-fund
-            pm2 restart "${PM2_APP}" --update-env
-            sleep 4
-            pm2 status "${PM2_APP}"
-          EOF
+          ssh -n -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes "${VM_USER}@${VM_HOST}" \
+            "set -e && cd '${VM_DIR}' && \
+             if [ -d wallet_painelclaro ] && [ ! -e wallet_painel ]; then ln -s wallet_painelclaro wallet_painel; fi && \
+             NEW_HASH=\$(sha256sum package.json | awk '{print \$1}') && \
+             OLD_HASH=\$(cat .package_json.sha256 2>/dev/null || echo '') && \
+             if [ ! -d node_modules ] || [ \"\$NEW_HASH\" != \"\$OLD_HASH\" ]; then \
+               echo 'Dependências alteradas — executando npm install...' && \
+               npm install --omit=dev --no-package-lock --no-audit --no-fund </dev/null && \
+               echo \"\$NEW_HASH\" > .package_json.sha256; \
+             else \
+               echo 'package.json inalterado — reutilizando node_modules existente.'; \
+             fi && \
+             pm2 restart '${PM2_APP}' --update-env </dev/null && \
+             sleep 4"
 
       - name: Verify /api/status health & Oracle Pool (poolMax = 40)
         env:
           VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
           VM_USER: ${{ secrets.ORACLE_VM_USER }}
         run: |
-          STATUS_JSON=$(ssh -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes "${VM_USER}@${VM_HOST}" "curl -sf http://localhost:3000/api/status")
+          STATUS_JSON=$(ssh -n -i ~/.ssh/id_oracle -o StrictHostKeyChecking=yes "${VM_USER}@${VM_HOST}" "curl -sf http://localhost:3000/api/status")
           echo "Retorno /api/status:"
           echo "$STATUS_JSON"
           STATUS_JSON="$STATUS_JSON" node -e '
@@ -106,3 +110,4 @@ jobs:
       - name: Cleanup temporary SSH key
         if: always()
         run: rm -f ~/.ssh/id_oracle
+

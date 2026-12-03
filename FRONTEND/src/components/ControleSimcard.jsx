@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getFirstName } from '../utils/nameFormatter.js';
-import { Lock, Unlock, FileSpreadsheet, Trash2, X, Copy, Check, CreditCard, Smartphone, Tv, ShieldCheck, Search, KeyRound, UserPlus, Users, Plus } from 'lucide-react';
+import { Lock, Unlock, FileSpreadsheet, Trash2, X, Copy, Check, CreditCard, Smartphone, Tv, ShieldCheck, Search, KeyRound, UserPlus, Users, Plus, Eye } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { applyDateShortMask, applyCpfCnpjMask, applyCurrencyMask, getTodaySP } from '../utils/masks';
@@ -159,9 +159,18 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
     const [sealAuthError, setSealAuthError] = useState('');
     const [sealAuthLoading, setSealAuthLoading] = useState(false);
 
-    // Visão exclusiva da Gestão para o botão lateral "Atribuir" (nunca visível para Vendedor)
+    // Visão exclusiva da Gestão para o botão lateral "Atribuir" e "Modo Auditoria (Copiar s/ Selo)" (nunca visível para Vendedor)
     const loggedRoleUpper = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
     const canAssignSimcard = Boolean(canModifySimcard) && loggedRoleUpper !== 'VENDEDOR' && !loggedRoleUpper.includes('VENDEDOR');
+    const MANAGER_AUDIT_ROLES = ['GERENTE', 'COORDENADOR', 'ESPECIALISTA', 'SENIOR', 'SÊNIOR', 'GEEK', 'ADMINISTRAÇÃO', 'ADMINISTRACAO', 'ADM', 'ADMIN'];
+    const isManagerAuditor = MANAGER_AUDIT_ROLES.includes(loggedRoleUpper) && !loggedRoleUpper.includes('VENDEDOR');
+    const [isAuditMode, setIsAuditMode] = useState(false);
+
+    useEffect(() => {
+        if (!isManagerAuditor && isAuditMode) {
+            setIsAuditMode(false);
+        }
+    }, [isManagerAuditor, isAuditMode]);
 
     // Estado do Modal de Atribuição Manual de SimCard pela Gestão
     const [assignModal, setAssignModal] = useState({ isOpen: false, targetId: null, serial: '', tipoLabel: '' });
@@ -317,6 +326,16 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
         setCopiedId(item.id);
         setTimeout(() => setCopiedId(prev => (prev === item.id ? null : prev)), 2000);
+
+        // MODO AUDITORIA EXCLUSIVO DE GESTORES: quando selecionado, copia qualquer ICCID sem aplicar Selo Digital
+        if (isManagerAuditor && isAuditMode) {
+            toast.success('ICCID copiado em Modo Auditoria (nenhum selo aplicado).', {
+                id: `audit-copy-${item.id}`,
+                icon: '🔎',
+                duration: 2800
+            });
+            return;
+        }
 
         // TRAVA DE SELO IMUTÁVEL: se outro vendedor copiar um chip que já possui selo, mantém o selo original do primeiro usuário
         if (item.emUsoPor && String(item.emUsoPor).trim()) {
@@ -856,7 +875,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             )}
                         </div>
 
-                        {/* Botão Copiar */}
+                        {/* Botão Copiar (muda automaticamente para Copiar s/ Selo quando Gestor ativa Modo Auditoria) */}
                         <button
                             type="button"
                             onClick={(e) => {
@@ -866,12 +885,18 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0 transition-all shadow-sm ${
                                 isCopied
                                     ? 'bg-emerald-600 text-white shadow-emerald-500/20'
+                                    : isManagerAuditor && isAuditMode
+                                    ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-500/20 ring-2 ring-amber-400/50'
                                     : 'bg-[#E3000F] hover:bg-red-700 text-white shadow-red-500/20'
                             }`}
-                            title="Copiar ICCID e selar caixinha como EM USO"
+                            title={
+                                isManagerAuditor && isAuditMode
+                                    ? 'Modo Auditoria Ativo: Copiar ICCID sem aplicar Selo Digital'
+                                    : 'Copiar ICCID e selar caixinha como EM USO'
+                            }
                         >
-                            {isCopied ? <Check size={13} /> : <Copy size={13} />}
-                            <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
+                            {isCopied ? <Check size={13} /> : isManagerAuditor && isAuditMode ? <Eye size={13} /> : <Copy size={13} />}
+                            <span>{isCopied ? 'Copiado' : isManagerAuditor && isAuditMode ? 'Copiar s/ Selo' : 'Copiar'}</span>
                         </button>
 
                         {/* Selo Digital EM USO Compacto no Topo */}
@@ -1211,13 +1236,54 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     )}
                 </div>
 
-                {/* Legenda do Selo Digital */}
+                {/* Legenda do Selo Digital + Botão de Auditoria Exclusivo de Gestores */}
                 <div className="bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 shrink-0 overflow-x-auto scrollbar-hide no-print">
-                    <div className="flex items-center justify-between gap-4 min-w-max">
-                        <div className="flex items-center gap-2 text-[10px] font-bold text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 px-3 py-1.5 rounded-lg border border-red-100 dark:border-[#E3000F]/20">
-                            <ShieldCheck size={14} />
-                            <span>Selo Digital "EM USO" automático ao copiar • Remoção exclusiva mediante Login e Senha (exceto Vendedor)</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className={`flex items-center gap-2 text-[10px] font-bold px-3 py-1.5 rounded-lg border transition-colors ${
+                            isManagerAuditor && isAuditMode
+                                ? 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700'
+                                : 'text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 border-red-100 dark:border-[#E3000F]/20'
+                        }`}>
+                            {isManagerAuditor && isAuditMode ? <Eye size={14} className="shrink-0" /> : <ShieldCheck size={14} className="shrink-0" />}
+                            <span>
+                                {isManagerAuditor && isAuditMode
+                                    ? 'MODO AUDITORIA ATIVO: Todos os ICCIDs podem ser verificados e copiados sem deixar Selo Digital.'
+                                    : 'Selo Digital "EM USO" automático ao copiar • Remoção exclusiva mediante Login e Senha (exceto Vendedor)'}
+                            </span>
                         </div>
+
+                        {isManagerAuditor && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const next = !isAuditMode;
+                                    setIsAuditMode(next);
+                                    toast(
+                                        next
+                                            ? 'Modo Auditoria ATIVADO: você pode copiar qualquer ICCID sem deixar selo.'
+                                            : 'Modo Auditoria DESATIVADO: o Selo Digital voltou ao padrão.',
+                                        { icon: next ? '🔎' : '🛡️', duration: 3200 }
+                                    );
+                                }}
+                                aria-pressed={isAuditMode}
+                                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer border shrink-0 select-none ${
+                                    isAuditMode
+                                        ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-500/25 ring-2 ring-amber-400/40'
+                                        : 'bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-700'
+                                }`}
+                                title="Exclusivo Gestores: selecione para auditar e copiar qualquer ICCID da tabela sem aplicar Selo Digital"
+                            >
+                                <span className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-colors ${
+                                    isAuditMode
+                                        ? 'bg-white border-white text-amber-600'
+                                        : 'border-neutral-400 dark:border-neutral-500 bg-transparent'
+                                }`}>
+                                    {isAuditMode && <Check size={11} strokeWidth={3} />}
+                                </span>
+                                <Eye size={14} />
+                                <span>{isAuditMode ? 'Auditoria Ativa (Copiar s/ Selo)' : 'Auditar ICCIDs (Copiar s/ Selo)'}</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 

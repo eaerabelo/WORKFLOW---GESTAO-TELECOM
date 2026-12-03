@@ -760,3 +760,15 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 
 
 
+
+---
+
+## 02/12/2026 (Noite) — Deploy Automático CI/CD (GitHub Actions -> Firebase & Oracle VM) e Modo Auditoria sem Selo em `[SIMCARD'S]`
+
+1. **Automação Completa de Deploy via GitHub Actions (`.github/workflows/`):**
+   - **Frontend (`firebase-hosting-deploy.yml`):** Deploy automático em `https://workflow-sistema.web.app` a cada `push` na branch `atualizacao` ou `workflow_dispatch`.
+   - **Backend (`backend-oracle-deploy.yml`):** Deploy automático na VM Oracle (`137.131.172.16`) via `rsync` (preservando `.env`, `wallet_painel*`, `serviceAccountKey.json`, `node_modules` e `uploads`), validação `node --check`, `pm2 restart painel-backend --update-env` e healthcheck automático de `/api/status` (`oracleDB: "conectado"` e `oraclePool.poolMax: 40`).
+
+2. **Seção `[SIMCARD'S]` — Botão de Auditoria Exclusivo para Gestores (`ControleSimcard.jsx`):**
+   - Adicionado na barra superior da tabela o botão selecionável **`Auditar ICCIDs (Copiar s/ Selo)`**, visível e operável **exclusivamente por gestores** (`GERENTE`, `COORDENADOR`, `ESPECIALISTA`, `SENIOR`, `GEEK` e `ADM`, oculto para `VENDEDOR`).
+   - Quando selecionado pelo gestor (`isAuditMode`), todos os ICCIDs da tabela exibem o modo **`Copiar s/ Selo`** e permitem copiar qualquer serial/ICCID (por botão ou `Ctrl+C`) para conferência/auditoria sem aplicar o Selo Digital `"EM USO"`.
