@@ -45,6 +45,7 @@ export const ESTILOS_CAMPANHA = [
     indicadores: [
       { key: "pontosFibra", metric: "fibraPf", label: "Fibra Residencial (PF)", default: 10, cor: "text-[#E3000F]" },
       { key: "pontosFibraPme", metric: "fibraPme", label: "Fibra PME (Empresas)", default: 15, cor: "text-rose-500" },
+      { key: "pontosTvBox", metric: "tvBox", label: "TV Box", default: 8, cor: "text-amber-500" },
     ],
   },
   {
@@ -121,6 +122,7 @@ export const ESTILOS_CAMPANHA = [
     indicadores: [
       { key: "pontosFibra", metric: "fibraPf", label: "Fibra PF", default: 10, cor: "text-cyan-500" },
       { key: "pontosFibraPme", metric: "fibraPme", label: "Fibra PME", default: 15, cor: "text-blue-500" },
+      { key: "pontosTvBox", metric: "tvBox", label: "TV Box", default: 8, cor: "text-amber-500" },
       { key: "pontosPosTitular", metric: "posTitular", label: "Pós-Pago Titular", default: 8, cor: "text-emerald-400" },
       { key: "pontosPos", metric: "pos", label: "Pós-Pago (Geral)", default: 5, cor: "text-blue-400" },
       { key: "pontosControle", metric: "controle", label: "Controle", default: 4, cor: "text-purple-500" },
@@ -143,6 +145,7 @@ const INDICADORES_CONJUNTO_OPCOES = [
   { metric: "controle", key: "pontosControle", label: "Controle" },
   { metric: "fibraPf", key: "pontosFibra", label: "Fibra PF" },
   { metric: "fibraPme", key: "pontosFibraPme", label: "Fibra PME" },
+  { metric: "tvBox", key: "pontosTvBox", label: "TV Box" },
   { metric: "trocafy", key: "pontosTrocafy", label: "Trocafy" },
   { metric: "claroUp", key: "pontosClaroUp", label: "Claro Up" },
   { metric: "gross", key: "pontosGross", label: "Portab./Migra" },
@@ -202,6 +205,7 @@ export function Campanha({
     tipoCampanha: "FIBRA",
     pontosFibra: "10",
     pontosFibraPme: "15",
+    pontosTvBox: "8",
     pontosAparelho: "8",
     pontosSeguro: "5",
     pontosAcessorio: "3",
@@ -256,6 +260,7 @@ export function Campanha({
       tipoCampanha: "FIBRA",
       pontosFibra: "10",
       pontosFibraPme: "15",
+      pontosTvBox: "8",
       pontosAparelho: "8",
       pontosSeguro: "5",
       pontosAcessorio: "3",
@@ -325,6 +330,7 @@ export function Campanha({
       tipoCampanha: campanha.tipoCampanha || "FIBRA",
       pontosFibra: campanha.pontosFibra ?? "10",
       pontosFibraPme: campanha.pontosFibraPme ?? "15",
+      pontosTvBox: campanha.pontosTvBox ?? "8",
       pontosAparelho: campanha.pontosAparelho ?? "8",
       pontosSeguro: campanha.pontosSeguro ?? "5",
       pontosAcessorio: campanha.pontosAcessorio ?? "3",
@@ -500,6 +506,7 @@ export function Campanha({
     const initMetrics = () => ({
       fibraPf: 0,
       fibraPme: 0,
+      tvBox: 0,
       aparelho: 0,
       seguro: 0,
       acessorio: 0,
@@ -581,6 +588,12 @@ export function Campanha({
         } else {
           addMetric("fibraPf", q);
         }
+      }
+
+      // TV Box
+      const tvMeta = `${pBase} ${sub} ${String(sale.subOption || "").toUpperCase()}`;
+      if (tvMeta.includes("TV BOX") || tvMeta.includes("TV-BOX") || tvMeta.includes("TVBOX")) {
+        addMetric("tvBox", q);
       }
 
       // Aparelho / Smartphone

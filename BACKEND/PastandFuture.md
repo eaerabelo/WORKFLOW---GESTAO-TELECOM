@@ -794,3 +794,4 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - 2026-12-04: [CAMPANHA - MODO BALAO] Adicionada pontuacao individual extra opcional em outros indicadores fora do combo e removida meta minima (atingimento livre: fez, ganhou — quem fizer mais, ganha mais).
 - 2026-12-04: [CAMPANHA] Adicionada caixa dedicada "Regras da Campanha" (1 regra por linha) no modal de lancamento, exibida em lista destacada no card da campanha.
 - 2026-12-04: [CAMPANHA] Adicionado indicador "Pos-Pago Titular" (contabiliza exclusivamente linha titular, excluindo Dependente, Linha Adicional e Banda Larga/BL) disponivel no Modo Balao (combo ou extra individual), Movel e Geral.
+- 2026-12-04: [CAMPANHA] Adicionado indicador TV Box (pontosTvBox) no Modo Balao / Estoure e Ganhe (combo conjunto e pontuacao individual extra), Fibra/Residencial e Geral.
