@@ -1450,7 +1450,7 @@ export default function App() {
   const canEditSchedule = isGerente;
   const hasScheduleAccess = isDesenvolvedor || ['GERENTE', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const hasMetaAccess = isDesenvolvedor || ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const canEditMeta = isDesenvolvedor || ['GERENTE', 'SENIOR', 'SÊNIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const canEditMeta = isDesenvolvedor || ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADMINISTRACAO', 'ADM', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const hasParcialAccess = isDesenvolvedor || ['GERENTE', 'SENIOR', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const hasAreaLojasAccess = isDesenvolvedor || ['GERENTE', 'SENIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const isVendedor = !isDesenvolvedor && (!userRoleUpper || userRoleUpper === 'VENDEDOR' || userRoleUpper.includes('VENDEDOR'));
