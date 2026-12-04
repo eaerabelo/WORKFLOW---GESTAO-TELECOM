@@ -791,3 +791,4 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - 2026-12-04: [VENDA & UR-RESIDENCIAL] Adicionado campo obrigatorio Agendamento (Horario da Instalacao: 08:00 A 12:00, 12:00 A 15:00, 15:00 A 18:00) em vendas residenciais (Individual e Conjunta) sempre que depender da data de instalacao, preenchendo automaticamente a coluna Agendamento e o WhatsApp na UR.
 - 2026-12-04: [GESTAO] Liberada edicao de metas (canEditMeta) para os cargos ADMINISTRACAO / ADM.
 - 2026-12-04: [CAMPANHA] Adicionado Modo Balao (Estoure e Ganhe) com regra de pontuacao conjunta obrigatoria (presets como Aparelho + Seguro + Acessorio ou combinacao livre), apuracao real por atendimento/cliente e controle interativo de baloes liberados/estourados.
+- 2026-12-04: [CAMPANHA - MODO BALAO] Adicionada pontuacao individual extra opcional em outros indicadores fora do combo e removida meta minima (atingimento livre: fez, ganhou — quem fizer mais, ganha mais).

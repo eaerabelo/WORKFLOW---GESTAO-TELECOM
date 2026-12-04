@@ -133,17 +133,24 @@ export const ESTILOS_CAMPANHA = [
 ];
 
 const INDICADORES_CONJUNTO_OPCOES = [
-  { metric: "aparelho", label: "Aparelho" },
-  { metric: "seguro", label: "Seguro" },
-  { metric: "acessorio", label: "Acessório" },
-  { metric: "pos", label: "Pós-Pago" },
-  { metric: "controle", label: "Controle" },
-  { metric: "fibraPf", label: "Fibra PF" },
-  { metric: "fibraPme", label: "Fibra PME" },
-  { metric: "trocafy", label: "Trocafy" },
-  { metric: "claroUp", label: "Claro Up" },
-  { metric: "gross", label: "Portab./Migra" },
+  { metric: "aparelho", key: "pontosAparelho", label: "Aparelho" },
+  { metric: "seguro", key: "pontosSeguro", label: "Seguro" },
+  { metric: "acessorio", key: "pontosAcessorio", label: "Acessório" },
+  { metric: "pos", key: "pontosPos", label: "Pós-Pago" },
+  { metric: "controle", key: "pontosControle", label: "Controle" },
+  { metric: "fibraPf", key: "pontosFibra", label: "Fibra PF" },
+  { metric: "fibraPme", key: "pontosFibraPme", label: "Fibra PME" },
+  { metric: "trocafy", key: "pontosTrocafy", label: "Trocafy" },
+  { metric: "claroUp", key: "pontosClaroUp", label: "Claro Up" },
+  { metric: "gross", key: "pontosGross", label: "Portab./Migra" },
 ];
+
+const getBalaoExtrasAtivos = (camp) => {
+  const reqs = new Set(getComboRequisitos(camp));
+  return INDICADORES_CONJUNTO_OPCOES.filter(
+    (opt) => !reqs.has(opt.metric) && Number(camp?.[opt.key] || 0) > 0
+  );
+};
 
 const PRESETS_COMBO_BALAO = [
   { label: "Aparelho + Seguro + Acessório", requisitos: ["aparelho", "seguro", "acessorio"] },
@@ -277,6 +284,14 @@ export function Campanha({
         else if (estiloId === "ACE") next.titulo = "MARATONA DE ACESSÓRIOS";
         else if (estiloId === "BALAO") next.titulo = "ESTOURE E GANHE • CAMPANHA DO BALÃO";
       }
+      if (estiloId === "BALAO") {
+        next.metaPontos = "";
+        if (!editingId) {
+          INDICADORES_CONJUNTO_OPCOES.forEach((opt) => {
+            next[opt.key] = "0";
+          });
+        }
+      }
       return next;
     });
   };
@@ -373,15 +388,17 @@ export function Campanha({
       return;
     }
 
+    const payload = formData.tipoCampanha === "BALAO" ? { ...formData, metaPontos: "" } : { ...formData };
+
     if (editingId) {
       setCampanhasData((prev) =>
         prev.map((c) =>
-          c.id === editingId ? { ...c, ...formData, updatedAt: Date.now() } : c,
+          c.id === editingId ? { ...c, ...payload, updatedAt: Date.now() } : c,
         ),
       );
       toast.success("Campanha atualizada com sucesso!");
     } else {
-      const newCamp = { ...formData, id: Date.now(), updatedAt: Date.now(), aceites: {}, baloesEstourados: {} };
+      const newCamp = { ...payload, id: Date.now(), updatedAt: Date.now(), aceites: {}, baloesEstourados: {} };
       setCampanhasData((prev) => [
         newCamp,
         ...prev,
@@ -622,15 +639,21 @@ export function Campanha({
           const minMatched = Math.min(...comboReqs.map((m) => Number(b[m] || 0)));
           if (minMatched > 0) combosValidos += minMatched;
         });
+        const extrasAtivos = getBalaoExtrasAtivos(camp);
+        let pontosExtras = 0;
+        extrasAtivos.forEach((opt) => {
+          pontosExtras += Number(seller[opt.metric] || 0) * Number(camp[opt.key] || 0);
+        });
         const baloesEstourados = Number((camp.baloesEstourados || {})[seller.nome] || 0);
         const baloesDisponiveis = Math.max(0, combosValidos - baloesEstourados);
         return {
           ...seller,
           combosValidos,
+          pontosExtras,
           baloesGanhos: combosValidos,
           baloesEstourados,
           baloesDisponiveis,
-          totalPontos: combosValidos * pontosPorCombo,
+          totalPontos: combosValidos * pontosPorCombo + pontosExtras,
         };
       }
 
@@ -802,7 +825,7 @@ export function Campanha({
                     <div className="mb-3.5 p-3 bg-neutral-50 dark:bg-neutral-800/60 rounded-xl border border-neutral-200/80 dark:border-neutral-700/80 space-y-2 w-full max-w-full min-w-0 overflow-hidden box-border">
                       <div className="text-[10px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 flex items-center justify-between gap-2 flex-wrap">
                         <span className="flex items-center gap-1"><Target size={12} className="text-[#E3000F] shrink-0" /> Tabela de Pontos:</span>
-                        {camp.metaPontos && <span className="text-amber-500 font-bold">Meta: {camp.metaPontos} pts</span>}
+                        {camp.tipoCampanha === "BALAO" ? (<span className="text-emerald-600 dark:text-emerald-400 font-black">🎈 Sem Meta • Fez, Ganhou!</span>) : (camp.metaPontos && <span className="text-amber-500 font-bold">Meta: {camp.metaPontos} pts</span>)}
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-0.5 max-w-full">
                         {camp.tipoCampanha === "BALAO" ? (
@@ -818,6 +841,18 @@ export function Campanha({
                             <div className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
                               Obrigatório vender junto: {getComboRequisitos(camp).map(getMetricLabel).join(" + ")}
                             </div>
+                            {getBalaoExtrasAtivos(camp).length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-1 border-t border-red-200/60 dark:border-[#E3000F]/20">
+                                {getBalaoExtrasAtivos(camp).map((opt) => (
+                                  <span
+                                    key={opt.key}
+                                    className="px-2 py-0.5 rounded-md bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-[10px] font-bold text-neutral-700 dark:text-neutral-200"
+                                  >
+                                    {opt.label}: <strong className="text-[#E3000F]">+{camp[opt.key]} pts</strong>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ) : (
                           estilo.indicadores.map((ind) => (
@@ -984,16 +1019,22 @@ export function Campanha({
                   {(() => {
                     if (activeCampanhaForStatus.tipoCampanha === "BALAO") {
                       const reqs = getComboRequisitos(activeCampanhaForStatus);
+                      const extras = getBalaoExtrasAtivos(activeCampanhaForStatus);
                       return (
                         <>
                           {reqs.map((m) => (
                             <th key={m} className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center">
-                              {getMetricLabel(m)} (Qtd)
+                              {getMetricLabel(m)} (Combo)
                             </th>
                           ))}
                           <th className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center bg-rose-950/60 text-rose-200">
                             Combos Válidos (+{activeCampanhaForStatus.pontosComboBalao ?? 10}pts)
                           </th>
+                          {extras.map((opt) => (
+                            <th key={opt.key} className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center">
+                              {opt.label} (+{activeCampanhaForStatus[opt.key]}pts)
+                            </th>
+                          ))}
                           <th className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center bg-amber-950/50 text-amber-200">
                             🎈 Balões (Estoure e Ganhe)
                           </th>
@@ -1059,6 +1100,16 @@ export function Campanha({
                               {(seller.combosValidos || 0) > 0 ? "Válido(s)" : "Incompleto"}
                             </span>
                           </td>
+                          {getBalaoExtrasAtivos(activeCampanhaForStatus).map((opt) => {
+                            const qty = Number(seller[opt.metric] || 0);
+                            const pts = qty * Number(activeCampanhaForStatus[opt.key] || 0);
+                            return (
+                              <td key={opt.key} className="px-3.5 py-3 text-center font-mono">
+                                <span className="font-bold text-neutral-800 dark:text-neutral-200">{qty}</span>
+                                <span className="text-[10px] text-neutral-400 block font-normal">({pts} pts)</span>
+                              </td>
+                            );
+                          })}
                           <td className="px-3.5 py-3 text-center">
                             <div className="flex flex-col items-center gap-1">
                               <div className="flex items-center gap-1.5 text-[11px] font-black">
@@ -1367,6 +1418,34 @@ export function Campanha({
                           <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#E3000F] pointer-events-none">pts / balão</span>
                         </div>
                       </div>
+
+                      <div className="pt-2 border-t border-neutral-200 dark:border-neutral-700 space-y-2">
+                        <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400">
+                          Pontuação Individual Extra em Outros Indicadores (Opcional — deixe 0 para não pontuar)
+                        </label>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                          {INDICADORES_CONJUNTO_OPCOES.filter(
+                            (opt) => !(formData.comboRequisitos || []).includes(opt.metric)
+                          ).map((opt) => (
+                            <div key={opt.key} className="min-w-0">
+                              <label className="block text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400 mb-0.5 truncate">
+                                {opt.label}
+                              </label>
+                              <div className="relative">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={formData[opt.key] ?? "0"}
+                                  onChange={(e) => setFormData({ ...formData, [opt.key]: e.target.value })}
+                                  placeholder="0"
+                                  className="w-full pl-2.5 pr-8 py-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-xs font-black text-neutral-900 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
+                                />
+                                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">pts</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 min-w-0 max-w-full">
@@ -1390,21 +1469,27 @@ export function Campanha({
                     </div>
                   )}
 
-                  <div className="pt-1 min-w-0 max-w-full">
-                    <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400 mb-1">
-                      Meta Mínima de Pontos da Campanha
-                    </label>
-                    <div className="relative min-w-0 max-w-full">
-                      <input
-                        type="number"
-                        value={formData.metaPontos}
-                        onChange={(e) => setFormData({ ...formData, metaPontos: e.target.value })}
-                        placeholder="Ex: 100"
-                        className="w-full max-w-full min-w-0 pl-3 pr-16 py-2 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-900 dark:text-neutral-100 outline-none focus:border-[#E3000F] box-border"
-                      />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">pts meta</span>
+                  {formData.tipoCampanha === "BALAO" ? (
+                    <div className="pt-1 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                      🏆 <strong>Sem Meta Mínima:</strong> campanha por atingimento livre — fez, já ganha! Quem fizer mais, ganha mais.
                     </div>
-                  </div>
+                  ) : (
+                    <div className="pt-1 min-w-0 max-w-full">
+                      <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400 mb-1">
+                        Meta Mínima de Pontos da Campanha
+                      </label>
+                      <div className="relative min-w-0 max-w-full">
+                        <input
+                          type="number"
+                          value={formData.metaPontos}
+                          onChange={(e) => setFormData({ ...formData, metaPontos: e.target.value })}
+                          placeholder="Ex: 100"
+                          className="w-full max-w-full min-w-0 pl-3 pr-16 py-2 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-900 dark:text-neutral-100 outline-none focus:border-[#E3000F] box-border"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400 pointer-events-none">pts meta</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* 4. REGRAS E DESCRIÇÃO */}
