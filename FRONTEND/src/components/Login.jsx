@@ -560,7 +560,14 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
             if (result.token) {
                 localStorage.setItem('jwt_token', result.token);
             }
-            localStorage.setItem('storeId', realStoreId);
+            if (realStoreId === 'DEFAULT') {
+                const existingStoreId = localStorage.getItem('storeId');
+                if (!existingStoreId || existingStoreId === 'DEFAULT') {
+                    localStorage.setItem('storeId', 'uniao_osasco');
+                }
+            } else {
+                localStorage.setItem('storeId', realStoreId);
+            }
 
             const userDataToSave = { ...result.user, loginTime: Date.now() };
             localStorage.setItem('sessionUser', JSON.stringify(userDataToSave));

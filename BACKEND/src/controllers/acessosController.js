@@ -17,8 +17,13 @@ export const saveUser = async (req, res) => {
         }
 
         conn = await getOracleConnection();
-        const upperUsername = userData.username.toUpperCase();
-        const editingUsernameUpper = editingUsername ? editingUsername.toUpperCase() : null;
+        const upperUsername = userData.username.toUpperCase().trim();
+        const editingUsernameUpper = editingUsername ? editingUsername.toUpperCase().trim() : null;
+        const requestedRoleUpper = String(userData.role || '').toUpperCase().trim();
+
+        if (upperUsername === 'DESENVOLVEDOR' || editingUsernameUpper === 'DESENVOLVEDOR' || requestedRoleUpper === 'DESENVOLVEDOR') {
+            return res.status(403).json({ error: "Ação bloqueada: perfil reservado do sistema." });
+        }
 
         // Validar conflito de username se for criação
         if (!editingUsernameUpper) {
@@ -58,8 +63,11 @@ export const saveUser = async (req, res) => {
             { autoCommit: true }
         );
 
-        // Retorna o usersDB atualizado
-        const usersResult = await conn.execute(`SELECT * FROM USUARIOS WHERE STORE_ID = :storeId OR STORE_ID = 'DEFAULT'`, { storeId });
+        // Retorna o usersDB atualizado (ocultando DESENVOLVEDOR)
+        const usersResult = await conn.execute(
+            `SELECT * FROM USUARIOS WHERE (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR' AND UPPER(USERNAME) != 'DESENVOLVEDOR'`,
+            { storeId }
+        );
         let usersDB = {};
         for (let row of usersResult.rows) {
             usersDB[row.USERNAME] = {
@@ -108,7 +116,7 @@ export const deleteUser = async (req, res) => {
         const storeId = req.storeId; // via middleware
         const { username } = req.params;
         const requestingUserRole = req.user ? req.user.role : null;
-        if (requestingUserRole !== "GERENTE" && requestingUserRole !== "ADMINISTRAÇÃO") {
+        if (requestingUserRole !== "GERENTE" && requestingUserRole !== "ADMINISTRAÇÃO" && requestingUserRole !== "DESENVOLVEDOR") {
             return res.status(403).json({ error: "Ação bloqueada. Apenas o Gerente ou Administração possuem permissão para excluir usuários." });
         }
 
@@ -116,14 +124,25 @@ export const deleteUser = async (req, res) => {
             return res.status(400).json({ error: "Nome de usuário não fornecido." });
         }
 
+        if (username.toUpperCase().trim() === 'DESENVOLVEDOR') {
+            return res.status(403).json({ error: "Ação bloqueada: perfil reservado do sistema." });
+        }
+
         conn = await getOracleConnection();
-        const result = await conn.execute(`DELETE FROM USUARIOS WHERE USERNAME = :username AND (STORE_ID = :storeId OR STORE_ID = 'DEFAULT')`, { username: username.toUpperCase(), storeId }, { autoCommit: true });
+        const result = await conn.execute(
+            `DELETE FROM USUARIOS WHERE USERNAME = :username AND (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR'`,
+            { username: username.toUpperCase(), storeId },
+            { autoCommit: true }
+        );
 
         if (result.rowsAffected === 0) {
             return res.status(404).json({ error: "Usuário não encontrado." });
         }
 
-        const usersResult = await conn.execute(`SELECT * FROM USUARIOS WHERE STORE_ID = :storeId OR STORE_ID = 'DEFAULT'`, { storeId });
+        const usersResult = await conn.execute(
+            `SELECT * FROM USUARIOS WHERE (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR' AND UPPER(USERNAME) != 'DESENVOLVEDOR'`,
+            { storeId }
+        );
         let usersDB = {};
         for (let row of usersResult.rows) {
             usersDB[row.USERNAME] = {
@@ -166,7 +185,10 @@ export const unlockCofre = async (req, res) => {
             return res.status(401).json({ error: "Senha de desenvolvedor incorreta!" });
         }
         conn = await getOracleConnection();
-        const usersResult = await conn.execute(`SELECT * FROM USUARIOS WHERE STORE_ID = :storeId OR STORE_ID = 'DEFAULT'`, { storeId });
+        const usersResult = await conn.execute(
+            `SELECT * FROM USUARIOS WHERE (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR' AND UPPER(USERNAME) != 'DESENVOLVEDOR'`,
+            { storeId }
+        );
         let usersDB = {};
         for (let row of usersResult.rows) {
             usersDB[row.USERNAME] = {
@@ -181,8 +203,13 @@ export const unlockCofre = async (req, res) => {
                 vacationEnd: row.VACATION_END
             };
         }
+        const isDevCaller = String(req.user?.role || '').toUpperCase() === 'DESENVOLVEDOR';
         const elevatedToken = jwt.sign(
-            { username: req.user?.username || 'DEV', role: 'GERENTE', storeId },
+            {
+                username: req.user?.username || 'DEV',
+                role: isDevCaller ? 'DESENVOLVEDOR' : 'GERENTE',
+                storeId: isDevCaller ? 'DEFAULT' : storeId
+            },
             process.env.JWT_SECRET,
             { expiresIn: '8h' }
         );

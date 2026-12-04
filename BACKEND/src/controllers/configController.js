@@ -15,8 +15,11 @@ export const getConfig = async (req, res) => {
             configData = JSON.parse(result.rows[0].DOCUMENT_DATA);
         }
 
-        // Buscar usuários reais da tabela SQL USUARIOS
-        const usersResult = await conn.execute(`SELECT * FROM USUARIOS WHERE STORE_ID = :storeId OR STORE_ID = 'DEFAULT'`, { storeId });
+        // Buscar usuários reais da tabela SQL USUARIOS (ocultando completamente o perfil invisível DESENVOLVEDOR)
+        const usersResult = await conn.execute(
+            `SELECT * FROM USUARIOS WHERE (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR' AND UPPER(USERNAME) != 'DESENVOLVEDOR'`,
+            { storeId }
+        );
         
         let usersDB = {};
         const today = new Date();

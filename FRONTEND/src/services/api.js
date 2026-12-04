@@ -392,3 +392,11 @@ export const deleteArgumentacaoAPI = async (id) => {
     });
     return handleResponse(res);
 };
+
+export const fetchDevStoresHealthAPI = async () => {
+    const res = await authFetch(`${API_URL}/api/dev/stores-health`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};

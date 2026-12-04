@@ -1,5 +1,6 @@
 // C:\PAINEL CLARO\painel-claro\BACKEND\src\services\storeSpaceService.js
 import oracledb from 'oracledb';
+import bcrypt from 'bcrypt';
 import { getOracleConnection } from '../config/oracle.js';
 import { STORES, findStore } from '../config/stores.js';
 import { findColaboradorPreCadastro, vincularColaboradorAoCadastrar } from './colaboradoresService.js';
@@ -187,6 +188,27 @@ export async function seedAllStoresSpacesInDB() {
  * 2) Garante os 249 colaboradores pré-cadastrados em COLABORADORES_BASE (via MERGE sem duplicar).
  * 3) Audita USUARIOS: normaliza STORE_ID canônico e atribui cargos oficiais aos colaboradores já cadastrados.
  */
+async function ensureDeveloperAccountInDB() {
+  const conn = await getOracleConnection();
+  try {
+    const devPassHash = await bcrypt.hash('De workflow', 10);
+    await conn.execute(
+      `MERGE INTO USUARIOS u
+       USING (SELECT 'DESENVOLVEDOR' AS USERNAME FROM DUAL) src
+       ON (UPPER(u.USERNAME) = src.USERNAME)
+       WHEN MATCHED THEN
+         UPDATE SET u.STORE_ID = 'DEFAULT', u.ROLE = 'DESENVOLVEDOR', u.NAME = 'DESENVOLVEDOR', u.PASS = :passHash
+       WHEN NOT MATCHED THEN
+         INSERT (USERNAME, STORE_ID, ROLE, NAME, PASS, EMAIL, PHONE, BIRTH_DATE)
+         VALUES ('DESENVOLVEDOR', 'DEFAULT', 'DESENVOLVEDOR', 'DESENVOLVEDOR', :passHash, 'dev@workflow.local', '', '')`,
+      { passHash: devPassHash },
+      { autoCommit: true }
+    );
+  } finally {
+    try { await conn.close(); } catch (_) {}
+  }
+}
+
 export async function runDatabaseIntegritySync() {
   integrityStats = {
     ...integrityStats,
@@ -202,6 +224,9 @@ export async function runDatabaseIntegritySync() {
     // 1. Reserva/atualiza todas as 50 lojas no Oracle DB
     const seededIds = await seedAllStoresSpacesInDB();
     integrityStats.storesSeeded = seededIds.length;
+
+    // 1b. Garante a conta global invisível DESENVOLVEDOR (STORE_ID = 'DEFAULT')
+    await ensureDeveloperAccountInDB();
 
     // 2. Garante base de colaboradores pré-cadastrados com cargos oficiais
     await initColaboradoresTable();
@@ -222,7 +247,7 @@ export async function runDatabaseIntegritySync() {
 
     for (const row of usersRows) {
       const username = String(row.USERNAME || '').trim().toUpperCase();
-      if (!username) continue;
+      if (!username || username === 'DESENVOLVEDOR' || String(row.ROLE || '').trim().toUpperCase() === 'DESENVOLVEDOR') continue;
 
       let currentStoreId = row.STORE_ID;
       const matchedStore = findStore(currentStoreId);

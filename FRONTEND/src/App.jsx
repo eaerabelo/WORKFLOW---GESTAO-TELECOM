@@ -59,6 +59,7 @@ import { Profile } from './components/profile.jsx';
 import { Help } from './components/help.jsx';
 import { WFLogoLoader } from './components/WFLogoLoader.jsx';
 import { SimCardIcon } from './components/SimCardIcon.jsx';
+import { DevStoreModal } from './components/DevStoreModal.jsx';
 import wfLogo from './assets/logo_WF.png';
 import qrWifiImg from "./assets/QR_CODEWIFI.png";
 
@@ -1441,20 +1442,22 @@ export default function App() {
   // --- REGRAS DE HIERARQUIA DERIVADAS DO LOGIN ---
   // Determina através de variáveis booleanas as permissões de acordo com os cargos
   const userRoleUpper = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
-  const isGerente = ['GERENTE', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const isSeniorEquivalent = ['SENIOR', 'SÊNIOR', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const isDesenvolvedor = userRoleUpper === 'DESENVOLVEDOR';
+  const isGerente = isDesenvolvedor || ['GERENTE', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const isSeniorEquivalent = isDesenvolvedor || ['SENIOR', 'SÊNIOR', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   
-  const canModifySimcard = ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const canModifySimcard = isDesenvolvedor || ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'JOVEM APRENDIZ', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
   const canEditSchedule = isGerente;
-  const hasScheduleAccess = ['GERENTE', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const hasMetaAccess = ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const canEditMeta = ['GERENTE', 'SENIOR', 'SÊNIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const hasParcialAccess = ['GERENTE', 'SENIOR', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const hasAreaLojasAccess = ['GERENTE', 'SENIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
-  const isVendedor = !userRoleUpper || userRoleUpper === 'VENDEDOR' || userRoleUpper.includes('VENDEDOR');
+  const hasScheduleAccess = isDesenvolvedor || ['GERENTE', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const hasMetaAccess = isDesenvolvedor || ['GERENTE', 'SENIOR', 'SÊNIOR', 'ADMINISTRAÇÃO', 'ADM', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const canEditMeta = isDesenvolvedor || ['GERENTE', 'SENIOR', 'SÊNIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const hasParcialAccess = isDesenvolvedor || ['GERENTE', 'SENIOR', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO', 'ADM', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const hasAreaLojasAccess = isDesenvolvedor || ['GERENTE', 'SENIOR', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userRoleUpper);
+  const isVendedor = !isDesenvolvedor && (!userRoleUpper || userRoleUpper === 'VENDEDOR' || userRoleUpper.includes('VENDEDOR'));
   const hasResultadoAccess = !isVendedor;
   const [standaloneView, setStandaloneView] = useState(null); // null | 'PROFILE' | 'HELP'
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isDevStoreModalOpen, setIsDevStoreModalOpen] = useState(false);
 
   // Redireciona caso tente acessar abas desativadas ou restritas
   useEffect(() => {
@@ -1734,6 +1737,19 @@ export default function App() {
               </button>
             )}
             
+            {/* Botão Exclusivo do Desenvolvedor: Seletor de Lojas & Raio-X Oracle (invisível para todos os outros cargos) */}
+            {isDesenvolvedor && (
+              <button
+                type="button"
+                onClick={() => setIsDevStoreModalOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 hover:bg-[#E3000F] dark:hover:bg-[#E3000F] dark:hover:text-white rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-sm transition-all cursor-pointer shrink-0"
+                title="Modo Desenvolvedor: Trocar de Loja e verificar saúde do banco Oracle (49 lojas)"
+              >
+                <Database size={14} />
+                <span className="hidden sm:inline">DEV • Lojas</span>
+              </button>
+            )}
+
             {/* Botão Global de Tutorial */}
             <button 
               onClick={() => setIsTutorialOpen(true)} 
@@ -2076,6 +2092,15 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* MODAL EXCLUSIVO DO DESENVOLVEDOR (SELETOR DE LOJAS + RAIO-X ORACLE) */}
+      {isDesenvolvedor && isDevStoreModalOpen && (
+        <DevStoreModal
+          isOpen={isDevStoreModalOpen}
+          onClose={() => setIsDevStoreModalOpen(false)}
+          currentStoreId={getActiveStoreId()}
+        />
       )}
 
       {/* MODAL GLOBAL DE TUTORIAIS */}

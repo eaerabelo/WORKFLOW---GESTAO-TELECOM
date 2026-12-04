@@ -1,7 +1,7 @@
 import { queryTable, syncTable } from '../services/oracleService.js';
 import { resolveCanonicalStoreId } from '../config/stores.js';
 
-const CAN_SWITCH_STORE_ROLES = new Set(['ADMIN', 'ADM', 'ADMINISTRAÇÃO', 'COORDENADOR']);
+const CAN_SWITCH_STORE_ROLES = new Set(['DESENVOLVEDOR', 'ADMIN', 'ADM', 'ADMINISTRAÇÃO', 'COORDENADOR']);
 
 // O QUE FAZ : Busca os simcards na tabela ESTOQUE E ENVIA PARA O FRONTEND ATRAVES DO SOCKET.IO
 export const getSimcards = async (req, res) => {

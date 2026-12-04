@@ -42,7 +42,10 @@ export const getColaboradoresDashboard = async (req, res) => {
 
         const goalsDB = configData.goalsDB || {};
 
-        const usersResult = await conn.execute(`SELECT * FROM USUARIOS WHERE STORE_ID = :storeId OR STORE_ID = 'DEFAULT'`, { storeId });
+        const usersResult = await conn.execute(
+            `SELECT * FROM USUARIOS WHERE (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR' AND UPPER(USERNAME) != 'DESENVOLVEDOR'`,
+            { storeId }
+        );
         let usersDB = {};
         let sellerProfilesMap = {};
         const profilesDB = configData.profilesDB || {};

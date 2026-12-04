@@ -164,7 +164,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
     // Visão exclusiva da Gestão para o botão lateral "Atribuir" e "Modo Auditoria (Copiar s/ Selo)" (nunca visível para Vendedor)
     const loggedRoleUpper = String(globalUser?.role || 'VENDEDOR').trim().toUpperCase();
     const canAssignSimcard = Boolean(canModifySimcard) && loggedRoleUpper !== 'VENDEDOR' && !loggedRoleUpper.includes('VENDEDOR');
-    const MANAGER_AUDIT_ROLES = ['GERENTE', 'COORDENADOR', 'ESPECIALISTA', 'SENIOR', 'SÊNIOR', 'GEEK', 'ADMINISTRAÇÃO', 'ADMINISTRACAO', 'ADM', 'ADMIN'];
+    const MANAGER_AUDIT_ROLES = ['DESENVOLVEDOR', 'GERENTE', 'COORDENADOR', 'ESPECIALISTA', 'SENIOR', 'SÊNIOR', 'GEEK', 'ADMINISTRAÇÃO', 'ADMINISTRACAO', 'ADM', 'ADMIN'];
     const isManagerAuditor = MANAGER_AUDIT_ROLES.includes(loggedRoleUpper) && !loggedRoleUpper.includes('VENDEDOR');
     const [isAuditMode, setIsAuditMode] = useState(false);
 
