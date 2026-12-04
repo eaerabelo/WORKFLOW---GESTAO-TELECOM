@@ -867,6 +867,26 @@ export function Campanha({
                         )}
                       </div>
                     </div>
+
+                    {camp.regraPontos && String(camp.regraPontos).trim() !== "" && (
+                      <div className="mb-3.5 p-3 bg-amber-50/60 dark:bg-amber-950/20 rounded-xl border border-amber-200/80 dark:border-amber-800/40 space-y-1.5 w-full max-w-full min-w-0 overflow-hidden box-border">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                          <FileCheck2 size={12} className="shrink-0" /> Regras da Campanha:
+                        </div>
+                        <ul className="space-y-1 text-[11px] text-neutral-700 dark:text-neutral-300 leading-snug">
+                          {String(camp.regraPontos)
+                            .split(/\r?\n/)
+                            .map((l) => l.replace(/^[-•*]\s*/, "").trim())
+                            .filter(Boolean)
+                            .map((regra, rIdx) => (
+                              <li key={rIdx} className="flex items-start gap-1.5 break-words">
+                                <span className="text-[#E3000F] font-black shrink-0">•</span>
+                                <span>{regra}</span>
+                              </li>
+                            ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
 
                   {/* RODAPÉ DO CARD: PRAZO, PRÊMIO E ACEITE DIGITAL */}
@@ -1492,7 +1512,7 @@ export function Campanha({
                   )}
                 </div>
 
-                {/* 4. REGRAS E DESCRIÇÃO */}
+                {/* 4. DESCRIÇÃO / MECÂNICA */}
                 <div className="min-w-0 max-w-full">
                   <label className="block text-[11px] font-black uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
                     4. Descrição Geral / Mecânica de Participação
@@ -1502,7 +1522,21 @@ export function Campanha({
                     onChange={(e) => setFormData({ ...formData, descricao: e.target.value })}
                     rows={2}
                     className="w-full max-w-full min-w-0 px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-800 dark:text-neutral-200 outline-none focus:border-[#E3000F] resize-none box-border"
-                    placeholder="Explique os critérios de desempate, período de apuração e orientações aos vendedores..."
+                    placeholder="Explique como funciona a campanha e orientações gerais aos vendedores..."
+                  />
+                </div>
+
+                {/* 5. LISTA DE REGRAS DA CAMPANHA */}
+                <div className="min-w-0 max-w-full">
+                  <label className="block text-[11px] font-black uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                    5. Regras da Campanha (Liste 1 regra por linha)
+                  </label>
+                  <textarea
+                    value={formData.regraPontos}
+                    onChange={(e) => setFormData({ ...formData, regraPontos: e.target.value })}
+                    rows={3}
+                    className="w-full max-w-full min-w-0 px-3.5 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs text-neutral-800 dark:text-neutral-200 outline-none focus:border-[#E3000F] resize-y box-border"
+                    placeholder={"Ex:\n• Somente vendas faturadas e sem cancelamento\n• Critério de desempate: maior receita\n• Válido somente com aceite digital"}
                   />
                 </div>
 

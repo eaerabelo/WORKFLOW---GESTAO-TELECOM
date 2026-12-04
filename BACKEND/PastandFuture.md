@@ -792,3 +792,4 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - 2026-12-04: [GESTAO] Liberada edicao de metas (canEditMeta) para os cargos ADMINISTRACAO / ADM.
 - 2026-12-04: [CAMPANHA] Adicionado Modo Balao (Estoure e Ganhe) com regra de pontuacao conjunta obrigatoria (presets como Aparelho + Seguro + Acessorio ou combinacao livre), apuracao real por atendimento/cliente e controle interativo de baloes liberados/estourados.
 - 2026-12-04: [CAMPANHA - MODO BALAO] Adicionada pontuacao individual extra opcional em outros indicadores fora do combo e removida meta minima (atingimento livre: fez, ganhou — quem fizer mais, ganha mais).
+- 2026-12-04: [CAMPANHA] Adicionada caixa dedicada "Regras da Campanha" (1 regra por linha) no modal de lancamento, exibida em lista destacada no card da campanha.
