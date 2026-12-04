@@ -74,7 +74,8 @@ export const ESTILOS_CAMPANHA = [
     bgBadge: "bg-red-500/10 text-red-400 border-red-500/30",
     desc: "Pós-Pago, Controle e Portabilidade / Migrações",
     indicadores: [
-      { key: "pontosPos", metric: "pos", label: "Pós-Pago", default: 5, cor: "text-blue-500" },
+      { key: "pontosPosTitular", metric: "posTitular", label: "Pós-Pago Titular", default: 8, cor: "text-emerald-500" },
+      { key: "pontosPos", metric: "pos", label: "Pós-Pago (Geral)", default: 5, cor: "text-blue-500" },
       { key: "pontosControle", metric: "controle", label: "Controle", default: 4, cor: "text-purple-500" },
       { key: "pontosGross", metric: "gross", label: "Portabilidade / Migração", default: 2, cor: "text-rose-500" },
     ],
@@ -120,7 +121,8 @@ export const ESTILOS_CAMPANHA = [
     indicadores: [
       { key: "pontosFibra", metric: "fibraPf", label: "Fibra PF", default: 10, cor: "text-cyan-500" },
       { key: "pontosFibraPme", metric: "fibraPme", label: "Fibra PME", default: 15, cor: "text-blue-500" },
-      { key: "pontosPos", metric: "pos", label: "Pós-Pago", default: 5, cor: "text-blue-400" },
+      { key: "pontosPosTitular", metric: "posTitular", label: "Pós-Pago Titular", default: 8, cor: "text-emerald-400" },
+      { key: "pontosPos", metric: "pos", label: "Pós-Pago (Geral)", default: 5, cor: "text-blue-400" },
       { key: "pontosControle", metric: "controle", label: "Controle", default: 4, cor: "text-purple-500" },
       { key: "pontosAparelho", metric: "aparelho", label: "Aparelho", default: 8, cor: "text-purple-400" },
       { key: "pontosSeguro", metric: "seguro", label: "Seguro", default: 5, cor: "text-indigo-400" },
@@ -136,6 +138,7 @@ const INDICADORES_CONJUNTO_OPCOES = [
   { metric: "aparelho", key: "pontosAparelho", label: "Aparelho" },
   { metric: "seguro", key: "pontosSeguro", label: "Seguro" },
   { metric: "acessorio", key: "pontosAcessorio", label: "Acessório" },
+  { metric: "posTitular", key: "pontosPosTitular", label: "Pós Titular" },
   { metric: "pos", key: "pontosPos", label: "Pós-Pago" },
   { metric: "controle", key: "pontosControle", label: "Controle" },
   { metric: "fibraPf", key: "pontosFibra", label: "Fibra PF" },
@@ -204,6 +207,7 @@ export function Campanha({
     pontosAcessorio: "3",
     pontosTrocafy: "4",
     pontosClaroUp: "6",
+    pontosPosTitular: "8",
     pontosPos: "5",
     pontosControle: "4",
     pontosGross: "2",
@@ -257,6 +261,7 @@ export function Campanha({
       pontosAcessorio: "3",
       pontosTrocafy: "4",
       pontosClaroUp: "6",
+      pontosPosTitular: "8",
       pontosPos: "5",
       pontosControle: "4",
       pontosGross: "2",
@@ -325,6 +330,7 @@ export function Campanha({
       pontosAcessorio: campanha.pontosAcessorio ?? "3",
       pontosTrocafy: campanha.pontosTrocafy ?? "4",
       pontosClaroUp: campanha.pontosClaroUp ?? "6",
+      pontosPosTitular: campanha.pontosPosTitular ?? "8",
       pontosPos: campanha.pontosPos ?? "5",
       pontosControle: campanha.pontosControle ?? "4",
       pontosGross: campanha.pontosGross ?? "2",
@@ -499,6 +505,7 @@ export function Campanha({
       acessorio: 0,
       trocafy: 0,
       claroUp: 0,
+      posTitular: 0,
       pos: 0,
       controle: 0,
       gross: 0,
@@ -610,9 +617,19 @@ export function Campanha({
         addMetric("claroUp", q);
       }
 
-      // Pós-Pago
+      // Pós-Pago (Geral e Titular estrito: exclui Dependente, Linha Adicional e Banda Larga/BL)
       if ((pBase.includes("PÓS") || pBase.includes("POS")) && !pBase.includes("APARELHO")) {
         addMetric("pos", q);
+        const fullMeta = `${pBase} ${sub} ${String(sale.subOption || "").toUpperCase()} ${op} ${plan}`;
+        const isExcludedPos =
+          fullMeta.includes("DEP") ||
+          fullMeta.includes("ADICIONAL") ||
+          fullMeta.includes("BANDA LARGA") ||
+          fullMeta.includes("BANDA-LARGA") ||
+          /\bBL\b/.test(fullMeta);
+        if (!isExcludedPos) {
+          addMetric("posTitular", q);
+        }
       }
 
       // Controle
