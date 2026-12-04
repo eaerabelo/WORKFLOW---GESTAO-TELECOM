@@ -546,24 +546,26 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         // Trava de data local (não editável)
         const shortDate = getTodayShortSP();
 
-        // Trava de Duplicidade para ICCID e CAID
+        // Trava de Duplicidade para ICCID e CAID (normalizada por dígitos puros em todas as abas)
         const existingIccids = new Set();
         const existingCaids = new Set();
 
         (simcardsData || []).forEach(sc => {
-            if (sc.simcardFisico) existingIccids.add(String(sc.simcardFisico).trim());
-            if (sc.simcardEsim) existingIccids.add(String(sc.simcardEsim).trim());
+            const fisDigits = String(sc.simcardFisico || '').replace(/\D/g, '');
+            const esimDigits = String(sc.simcardEsim || '').replace(/\D/g, '');
+            if (fisDigits) existingIccids.add(fisDigits);
+            if (esimDigits) existingIccids.add(esimDigits);
             if (sc.caid) existingCaids.add(String(sc.caid).trim().toUpperCase());
         });
 
-        let duplicatesBlocked = 0;
+        let duplicatesRemoved = 0;
         const novosRegistros = [];
         const baseId = -Date.now() * 1000;
 
         if (currentTab === 'ESTOQUE TVBOX') {
             linhasCaid.forEach((linha, i) => {
                 if (existingCaids.has(linha)) {
-                    duplicatesBlocked++;
+                    duplicatesRemoved++;
                     return;
                 }
                 existingCaids.add(linha);
@@ -584,7 +586,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     return;
                 }
                 if (existingIccids.has(cleanIccid)) {
-                    duplicatesBlocked++;
+                    duplicatesRemoved++;
                     return;
                 }
                 existingIccids.add(cleanIccid);
@@ -605,7 +607,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     return;
                 }
                 if (existingIccids.has(cleanIccid)) {
-                    duplicatesBlocked++;
+                    duplicatesRemoved++;
                     return;
                 }
                 existingIccids.add(cleanIccid);
@@ -624,16 +626,46 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
             }
         }
 
-        if (duplicatesBlocked > 0) {
-            toast.error(`${duplicatesBlocked} código(s) ICCID/CAID repetido(s) foram bloqueados pela trava de duplicidade!`);
-        }
-
         if (novosRegistros.length === 0) {
+            if (duplicatesRemoved > 0) {
+                toast(`${duplicatesRemoved} código(s) já estavam na planilha e foram removidos automaticamente (nenhum duplicado salvo).`, { icon: '🧹', duration: 4500 });
+                setBatchData({ fisicos: '', esims: '', caids: '', data: getTodaySP() });
+                setIsBatchModalOpen(false);
+            }
             return;
         }
 
-        setSimcardsData(prev => [...prev, ...novosRegistros]);
-        toast.success(`${novosRegistros.length} caixinha(s) adicionada(s) com sucesso!`);
+        // Checagem final contra o estado mais recente (evita duplicidade mesmo em envios simultâneos)
+        setSimcardsData(prev => {
+            const currentIccids = new Set();
+            const currentCaids = new Set();
+            (prev || []).forEach(sc => {
+                const f = String(sc.simcardFisico || '').replace(/\D/g, '');
+                const e = String(sc.simcardEsim || '').replace(/\D/g, '');
+                if (f) currentIccids.add(f);
+                if (e) currentIccids.add(e);
+                if (sc.caid) currentCaids.add(String(sc.caid).trim().toUpperCase());
+            });
+            const safeToAdd = novosRegistros.filter(item => {
+                if (item.caid) {
+                    const c = String(item.caid).trim().toUpperCase();
+                    if (currentCaids.has(c)) return false;
+                    currentCaids.add(c);
+                    return true;
+                }
+                const code = String(item.simcardFisico || item.simcardEsim || '').replace(/\D/g, '');
+                if (!code || currentIccids.has(code)) return false;
+                currentIccids.add(code);
+                return true;
+            });
+            return safeToAdd.length > 0 ? [...(prev || []), ...safeToAdd] : prev;
+        });
+
+        if (duplicatesRemoved > 0) {
+            toast.success(`${novosRegistros.length} novo(s) salvo(s)! ${duplicatesRemoved} repetido(s) já existente(s) na planilha foram removidos automaticamente.`, { duration: 5000 });
+        } else {
+            toast.success(`${novosRegistros.length} caixinha(s) adicionada(s) com sucesso!`);
+        }
         setIsBatchModalOpen(false);
         setBatchData({ fisicos: '', esims: '', caids: '', data: getTodaySP() });
     };
@@ -1605,6 +1637,39 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         </div>
                                     )}
                                 </div>
+                                {currentTab !== 'ESTOQUE TVBOX' && (() => {
+                                    const existingSet = new Set();
+                                    (simcardsData || []).forEach(sc => {
+                                        const f = String(sc.simcardFisico || '').replace(/\D/g, '');
+                                        const e = String(sc.simcardEsim || '').replace(/\D/g, '');
+                                        if (f) existingSet.add(f);
+                                        if (e) existingSet.add(e);
+                                    });
+                                    const seenInBatch = new Set();
+                                    let dupCount = 0;
+                                    let newCount = 0;
+                                    [
+                                        ...(batchData.fisicos || '').split(/\r?\n/),
+                                        ...(batchData.esims || '').split(/\r?\n/)
+                                    ].forEach(line => {
+                                        const d = line.replace(/\D/g, '');
+                                        if (d.length !== 20) return;
+                                        if (existingSet.has(d) || seenInBatch.has(d)) {
+                                            dupCount++;
+                                        } else {
+                                            seenInBatch.add(d);
+                                            newCount++;
+                                        }
+                                    });
+                                    if (dupCount === 0) return null;
+                                    return (
+                                        <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center justify-between gap-2">
+                                            <span>
+                                                ⚠️ {dupCount} ICCID(s) repetido(s) já constam na planilha e serão removidos automaticamente ao salvar ({newCount} novo(s) entrarão).
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
                                 <div className="pt-2 flex justify-end gap-3">
                                     <button
                                         type="button"
