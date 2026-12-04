@@ -68,7 +68,7 @@ import {
   fetchStatus, fetchSales, fetchConfig, fetchSimcards, 
   fetchReprovados, fetchGeekDocs, fetchCampanhas, 
   syncCollectionDynamic, syncConfigData, fetchColaboradoresDashboard,
-  logoutAPI
+  logoutAPI, getActiveStoreId
 } from './services/api.js';
 import { getCurrentStoreName, getCurrentStoreCode } from './utils/stores.js';
 import {
