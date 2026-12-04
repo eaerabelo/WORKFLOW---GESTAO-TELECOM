@@ -6,7 +6,7 @@ const CAN_SWITCH_STORE_ROLES = new Set(['DESENVOLVEDOR', 'ADMIN', 'ADM', 'ADMINI
 // O QUE FAZ : Busca os simcards na tabela ESTOQUE E ENVIA PARA O FRONTEND ATRAVES DO SOCKET.IO
 export const getSimcards = async (req, res) => {
     try {
-        const { storeId: reqStoreId } = req.query;
+        const reqStoreId = req.query.storeId || req.headers['x-store-id'];
         const userStoreId = req.user?.storeId;
         const userRole = String(req.user?.role || '').toUpperCase();
         
@@ -26,7 +26,8 @@ export const getSimcards = async (req, res) => {
 // O QUE FAZ : Sincroniza os simcards na tabela SIMCARDS E ENVIA PARA O FRONTEND ATRAVES DO SOCKET.IO
 export const syncSimcards = async (req, res) => {
     try {
-        const { storeId: reqStoreId, upserts, deletes } = req.body;
+        const { storeId: bodyStoreId, upserts, deletes } = req.body;
+        const reqStoreId = bodyStoreId || req.headers['x-store-id'];
         const userStoreId = req.user?.storeId;
         const userRole = String(req.user?.role || '').toUpperCase();
         
