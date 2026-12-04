@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getFirstName, getFirstAndLastName } from '../utils/nameFormatter.js';
-import { Plus, MonitorPlay, AlertCircle, X, Check, Lock, Briefcase, Trash2, Edit3, Calendar, Search, Upload, FileDown, FileText } from 'lucide-react';
+import { Plus, MonitorPlay, AlertCircle, X, Check, Lock, Briefcase, Trash2, Edit3, Calendar, Clock, Search, Upload, FileDown, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { PRODUTOS_CONTRATO_OBRIGATORIO, PRODUTOS, DEFAULT_SEGURO_OPTIONS, DEFAULT_DEPENDENTE_OPTIONS } from '../utils/constants';
@@ -12,6 +12,7 @@ import ClaroContractForm from '../utils/contrato.jsx';
 const safeProdutos = Array.isArray(PRODUTOS) ? PRODUTOS : [];
 
 export const CATEGORIAS_VENDA = ['MÓVEL', 'RESIDENCIAL', 'APARELHO & OUTROS'];
+const AGENDAMENTO_HORARIOS = ['08:00 A 12:00', '12:00 A 15:00', '15:00 A 18:00'];
 
 export const PRODUTOS_POR_CATEGORIA = {
     'MÓVEL': [
@@ -106,7 +107,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         vendedor: '', data: getTodaySP(), qtda: 1, portabilidade: '', operadoraOrigem: '',
         combo: 'SINGLE', categoriaVenda: 'MÓVEL', produto: '', subOption: '', receita: '', isReceitaReadonly: false,
         celular: '', cpf: '', contrato: '', mplay: '', adicionais: [], tipoOperacao: '', seguroOption: '',
-        dataInstalacao: '', baixaImediata: false
+        dataInstalacao: '', agendamento: '', baixaImediata: false
     });
 
     useEffect(() => {
@@ -259,6 +260,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             operadoraOrigem: '',
             seguroOption: '',
             dataInstalacao: '',
+            agendamento: '',
             baixaImediata: false
         }));
     };
@@ -289,6 +291,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             tipoOperacao: '',
             seguroOption: '',
             dataInstalacao: '',
+            agendamento: '',
             baixaImediata: false
         });
         setIsModalOpen(true);
@@ -324,6 +327,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             tipoOperacao: sale.tipoOperacao || '',
             seguroOption: '',
             dataInstalacao: sale.dataInstalacao || '',
+            agendamento: sale.agendamento || '',
             baixaImediata: Boolean(sale.baixaImediata)
         });
         setIsModalOpen(true);
@@ -357,6 +361,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     }
                     if (!isResidencialProduct(value)) {
                         next.dataInstalacao = '';
+                        next.agendamento = '';
                     }
                     if (value === 'FIBRA') next.subOption = '350 MEGA'; else if (value === 'TV' || value === 'TV-BOX') next.subOption = 'TV BOX'; else if (value === 'FIXO') next.subOption = 'FIXO MUNDO'; else if (value === 'MESH') next.subOption = 'MESH 2UN'; else if (value === 'SEGURO') next.subOption = 'SEGURO R$ 60,00'; else if (value === 'DEPENDENTE') next.subOption = 'GRATUITO'; else next.subOption = '';
                     const isNewMovel = isMovelProduct(value);
@@ -451,8 +456,14 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             ? (finalBaixaImediata ? (formData.dataInstalacao || formData.data || getTodaySP()) : (formData.dataInstalacao || ''))
             : '';
 
+        const finalAgendamento = (isResidencial && !finalBaixaImediata) ? (formData.agendamento || '') : '';
+
         if (isResidencial && !finalDataInstalacao) {
             setFormError('Atenção: O preenchimento da Data de Instalação é obrigatório para vendas residenciais.');
+            return;
+        }
+        if (isResidencial && !finalBaixaImediata && !finalAgendamento) {
+            setFormError('Atenção: Selecione o horário de Agendamento da instalação.');
             return;
         }
 
@@ -476,6 +487,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             operadoraOrigem: finalOperadoraOrigem,
             mplay: finalMplay,
             dataInstalacao: finalDataInstalacao,
+            agendamento: finalAgendamento,
             baixaImediata: finalBaixaImediata,
             ...(finalBaixaImediata ? { statusUr: 'CONECTADO', obsUr: 'BAIXA IMEDIATA' } : {}),
             ...(cidadeAuto && !editingId ? { cidade: cidadeAuto } : {})
@@ -553,8 +565,14 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             ? (itemBaixaImediata ? (formData.dataInstalacao || data || getTodaySP()) : (formData.dataInstalacao || ''))
             : '';
 
+        const itemAgendamento = (itemIsRes && !itemBaixaImediata) ? (formData.agendamento || '') : '';
+
         if (itemIsRes && !itemDataInstalacao) {
             setFormError('Atenção: O preenchimento da Data de Instalação é obrigatório para produtos residenciais.');
+            return;
+        }
+        if (itemIsRes && !itemBaixaImediata && !itemAgendamento) {
+            setFormError('Atenção: Selecione o horário de Agendamento da instalação.');
             return;
         }
 
@@ -569,6 +587,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             produtoBase: produto, subOption, produto, receita, mplay: finalMplay, tipoOperacao, seguroOption: formData.seguroOption,
             celular: itemCelular,
             dataInstalacao: itemDataInstalacao,
+            agendamento: itemAgendamento,
             baixaImediata: itemBaixaImediata
         }]);
 
@@ -576,7 +595,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         setFormData(prev => ({
             ...prev, produto: '', subOption: '', receita: '', isReceitaReadonly: false,
             portabilidade: '', operadoraOrigem: '', mplay: '', tipoOperacao: '', seguroOption: '', qtda: 1, celular: '',
-            dataInstalacao: '', baixaImediata: false
+            dataInstalacao: '', agendamento: '', baixaImediata: false
         }));
         setFormError('');
     };
@@ -652,6 +671,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 cpf: '', contrato: isItemResidential ? comboGlobal.contrato : '-',
                 mplay: item.mplay, adicionais: cleanedAdicionais, tipoOperacao: item.tipoOperacao, seguroOption: item.seguroOption || '',
                 dataInstalacao: finalItemDataInstalacao,
+                agendamento: (isItemResidential && !finalBaixaImediata) ? (item.agendamento || '') : '',
                 baixaImediata: finalBaixaImediata,
                 ...(finalBaixaImediata ? { statusUr: 'CONECTADO', obsUr: 'BAIXA IMEDIATA' } : {}),
                 ...(cidadeAuto && isItemResidential ? { cidade: cidadeAuto } : {})
@@ -1087,7 +1107,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                                     return {
                                                                         ...prev,
                                                                         baixaImediata: nextBaixa,
-                                                                        dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao
+                                                                        dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao,
+                                                                        agendamento: nextBaixa ? '' : prev.agendamento
                                                                     };
                                                                 });
                                                             }}
@@ -1114,6 +1135,28 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                     }}
                                                     className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
                                                 />
+                                                {!formData.baixaImediata && (
+                                                    <div className="pt-1.5 space-y-1">
+                                                        <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                                                            <Clock size={12} /> Agendamento (Horário da Instalação) <span className="text-[#E3000F]">*</span>
+                                                        </label>
+                                                        <select
+                                                            name="agendamento"
+                                                            required
+                                                            value={formData.agendamento || ''}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setFormData(prev => ({ ...prev, agendamento: val }));
+                                                            }}
+                                                            className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
+                                                        >
+                                                            <option value="" className="bg-white dark:bg-neutral-900">Selecione o horário...</option>
+                                                            {AGENDAMENTO_HORARIOS.map(h => (
+                                                                <option key={h} value={h} className="bg-white dark:bg-neutral-900">{h}</option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                         {showMplay && (<div className="space-y-1.5 animate-fade-in"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">M-Play <span className="text-[#E3000F]">*</span></label><select name="mplay" value={formData.mplay} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option><option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option></select></div>)}
@@ -1221,7 +1264,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                                             return {
                                                                                 ...prev,
                                                                                 baixaImediata: nextBaixa,
-                                                                                dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao
+                                                                                dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao,
+                                                                                agendamento: nextBaixa ? '' : prev.agendamento
                                                                             };
                                                                         });
                                                                     }}
@@ -1248,6 +1292,28 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                             }}
                                                             className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
                                                         />
+                                                        {!formData.baixaImediata && (
+                                                            <div className="pt-1.5 space-y-1">
+                                                                <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                                                                    <Clock size={12} /> Agendamento (Horário da Instalação) <span className="text-[#E3000F]">*</span>
+                                                                </label>
+                                                                <select
+                                                                    name="agendamento"
+                                                                    required
+                                                                    value={formData.agendamento || ''}
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        setFormData(prev => ({ ...prev, agendamento: val }));
+                                                                    }}
+                                                                    className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
+                                                                >
+                                                                    <option value="" className="bg-white dark:bg-neutral-900">Selecione o horário...</option>
+                                                                    {AGENDAMENTO_HORARIOS.map(h => (
+                                                                        <option key={h} value={h} className="bg-white dark:bg-neutral-900">{h}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 )}
                                                 {showMplay && (<div className="space-y-1.5 animate-fade-in"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">M-Play <span className="text-[#E3000F]">*</span></label><select name="mplay" value={formData.mplay} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option><option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option></select></div>)}
