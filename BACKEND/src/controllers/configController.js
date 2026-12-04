@@ -1,6 +1,6 @@
 import oracledb from 'oracledb';
 import { getOracleConnection } from '../config/oracle.js';
-import { resolveCanonicalStoreId } from '../config/stores.js';
+import { findStore, resolveCanonicalStoreId } from '../config/stores.js';
 // O QUE FAZ : Busca as configuracoes na tabela CONFIGURACOES e os usuarios na tabela USUARIOS
 export const getConfig = async (req, res) => {
     let conn;
@@ -170,6 +170,17 @@ export const syncConfig = async (req, res) => {
             };
         }
         configData.userPreferences = mergedUserPreferences;
+
+        // Garante que o bloco oficial storeInfo (id, name, code, sap) seja sempre preservado na loja
+        const officialStore = findStore(storeId);
+        if (officialStore) {
+            configData.storeInfo = {
+                id: officialStore.id,
+                name: officialStore.name,
+                code: officialStore.code,
+                sap: officialStore.sap
+            };
+        }
 
         const docString = JSON.stringify(configData);
         await conn.execute(

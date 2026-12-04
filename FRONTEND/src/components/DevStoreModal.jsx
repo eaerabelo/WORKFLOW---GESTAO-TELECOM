@@ -270,7 +270,15 @@ export function DevStoreModal({ isOpen, onClose, currentStoreId }) {
                             <CheckCircle2 size={11} /> OK
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
+                          <span
+                            title={[
+                              !store.inLojasSistema && 'Falta registro em LOJAS_SISTEMA',
+                              store.inLojasSistema && !store.lojasCodeMatch && 'Código/SAP divergente em LOJAS_SISTEMA',
+                              !store.inConfiguracoes && 'Falta registro em CONFIGURACOES',
+                              store.inConfiguracoes && !store.configInfoMatch && 'storeInfo (Código/SAP) ausente ou divergente em CONFIGURACOES'
+                            ].filter(Boolean).join(' • ')}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 cursor-help"
+                          >
                             <AlertTriangle size={11} /> ALERTA
                           </span>
                         )}
