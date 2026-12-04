@@ -5,6 +5,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import { initOraclePool, getOracleConnection, getOraclePoolStats } from './src/config/oracle.js';
 import { runDatabaseIntegritySync, getStoreIntegrityStats } from './src/services/storeSpaceService.js';
+import { recordInfraError } from './src/services/devErrorLogger.js';
 import { consultarIA } from './src/controllers/iaController.js';
 import salesRoutes from './src/routes/salesRoutes.js';
 import simcardRoutes from './src/routes/simcardRoutes.js';
@@ -34,9 +35,23 @@ import cookieParser from 'cookie-parser';
 // Proteção global contra queda do servidor por rejeições/exceções assíncronas transitórias
 process.on('unhandledRejection', (reason) => {
     console.error('⚠️ [UNHANDLED REJECTION CAPTURADA]:', reason);
+    recordInfraError({
+        origin: 'BACKEND',
+        level: 'ERROR',
+        route: 'PROCESS unhandledRejection',
+        message: reason?.message || String(reason),
+        stack: reason?.stack || ''
+    });
 });
 process.on('uncaughtException', (err) => {
     console.error('🔥 [UNCAUGHT EXCEPTION CAPTURADA]:', err);
+    recordInfraError({
+        origin: 'BACKEND',
+        level: 'ERROR',
+        route: 'PROCESS uncaughtException',
+        message: err?.message || String(err),
+        stack: err?.stack || ''
+    });
 });
 
 const app = express();
@@ -114,6 +129,26 @@ app.use(cookieParser());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(requestLogger); // Log de todas as requisições
+
+// Interceptador leve para capturar erros HTTP 500+ retornados pelos controllers no painel do Desenvolvedor
+app.use('/api', (req, res, next) => {
+    const origJson = res.json.bind(res);
+    res.json = (body) => {
+        if (res.statusCode >= 500 && req.originalUrl !== '/api/dev/report-client-error') {
+            recordInfraError({
+                origin: 'BACKEND',
+                level: 'ERROR',
+                route: `${req.method} ${req.originalUrl}`,
+                storeId: req.storeId || req.query?.storeId || req.body?.storeId || req.user?.storeId || '',
+                username: req.user?.username || '',
+                statusCode: res.statusCode,
+                message: (body && (body.error || body.message)) || `Erro HTTP ${res.statusCode}`
+            });
+        }
+        return origJson(body);
+    };
+    next();
+});
 
 // ============================================================================
 // 🔥 ROTAS DE STATUS E HEALTH CHECK (COM CACHE PARA NÃO SOBRECARREGAR O ORACLE)

@@ -1,6 +1,7 @@
 import { getOracleConnection, getOraclePoolStats } from '../config/oracle.js';
 import { STORES } from '../config/stores.js';
 import { getStoreIntegrityStats } from '../services/storeSpaceService.js';
+import { recordInfraError, getInfraErrors, clearInfraErrors } from '../services/devErrorLogger.js';
 
 export const requireDeveloper = (req, res, next) => {
   const role = String(req.user?.role || '').trim().toUpperCase();
@@ -143,5 +144,48 @@ export const getDevStoresHealth = async (req, res) => {
     if (conn) {
       try { await conn.close(); } catch (_) {}
     }
+  }
+};
+
+export const getDevInfraErrors = async (req, res) => {
+  const mem = process.memoryUsage();
+  res.json({
+    success: true,
+    serverInfo: {
+      nodeVersion: process.version,
+      uptimeSeconds: Math.floor(process.uptime()),
+      rssMB: Number((mem.rss / 1024 / 1024).toFixed(1)),
+      heapUsedMB: Number((mem.heapUsed / 1024 / 1024).toFixed(1)),
+      oraclePool: getOraclePoolStats(),
+      storeIntegrity: getStoreIntegrityStats()
+    },
+    errors: getInfraErrors()
+  });
+};
+
+export const clearDevInfraErrors = async (req, res) => {
+  const cleared = clearInfraErrors();
+  res.json({ success: true, cleared });
+};
+
+export const reportClientError = async (req, res) => {
+  try {
+    const { message, stack, route, storeId } = req.body || {};
+    if (!message) return res.status(400).json({ error: 'Mensagem de erro obrigatória.' });
+
+    recordInfraError({
+      origin: 'FRONTEND',
+      level: 'ERROR',
+      route: String(route || req.headers.referer || 'Frontend').slice(0, 200),
+      storeId: storeId || req.headers['x-store-id'] || req.user?.storeId || '',
+      username: req.user?.username || '',
+      statusCode: null,
+      message,
+      stack: stack || ''
+    });
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 };

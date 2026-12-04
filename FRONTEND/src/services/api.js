@@ -400,3 +400,19 @@ export const fetchDevStoresHealthAPI = async () => {
     });
     return handleResponse(res);
 };
+
+export const fetchDevInfraErrorsAPI = async () => {
+    const res = await authFetch(`${API_URL}/api/dev/infra-errors`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};
+
+export const clearDevInfraErrorsAPI = async () => {
+    const res = await authFetch(`${API_URL}/api/dev/infra-errors`, {
+        method: 'DELETE',
+        headers: { 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};

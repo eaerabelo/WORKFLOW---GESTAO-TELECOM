@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCcw } from 'lucide-react';
+import { reportClientError } from '../utils/errorReporter.js';
 
 export class ErrorBoundary extends React.Component {
     constructor(props) {
@@ -14,6 +15,11 @@ export class ErrorBoundary extends React.Component {
     componentDidCatch(error, errorInfo) {
         this.setState({ error, errorInfo });
         console.error("Erro capturado pelo Error Boundary:", error, errorInfo);
+        reportClientError({
+            message: error?.toString() || 'Erro de renderização React',
+            stack: `${error?.stack || ''}\n${errorInfo?.componentStack || ''}`,
+            route: 'React ErrorBoundary'
+        });
     }
 
     render() {
