@@ -10,8 +10,8 @@ import { getTodaySP } from '../utils/masks';
 
 const INTERNAL_GEEK_DOC_IDS = new Set(['CONFIG_FLYERS_34', 'CONFIG_BUNDLES_OFERTAS']);
 const INTERNAL_GEEK_CATEGORIES = new Set(['__FLYERS_CARROSSEL__', '__BUNDLES_OFERTAS__']);
-// Flag temporária: sistema de Bundles & Acessórios oculto por solicitação da gestão
-const SHOW_BUNDLES_AND_ACCESSORIES = false;
+// Sistema de Bundles & Acessórios ativo
+const SHOW_BUNDLES_AND_ACCESSORIES = true;
 const isBundleOrAccessoryCategory = (cat) => {
     const c = String(cat || '').toUpperCase();
     return c.includes('BUNDLE') || c.includes('ACESSÓRIO') || c.includes('ACESSORIO');
@@ -667,11 +667,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMÍLIA GALAXY S26',
                 leveCodigos: '62954;62955;62956;62980;62981',
                 porPreco: 'A partir de R$ 132,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
-                resumoCompre: 'Compre FAMÍLIA GALAXY S26 e leve Capa MagSafe Customic ou Laut',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
+                resumoCompre: 'Compre FAMÍLIA GALAXY S26 + PELÍCULA e leve Capa MagSafe Customic ou Laut (30% OFF)',
                 compreLista: [
                     { modelo: 'COMPRE: FAMÍLIA GALAXY S26 -> LEVE: CAPA CUSTOMIC SSG GAL S26 LIQUID SILICONE MAGSAFE (R$ 132,30)', codigos: '62954;62955;62956' },
                     { modelo: 'COMPRE: FAMÍLIA GALAXY S26 -> LEVE: CAPA LAUT SSG GAL S26 SHIELD MAGSAFE (R$ 139,30)', codigos: '62981' },
@@ -684,11 +684,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMÍLIA GALAXY S26 PLUS',
                 leveCodigos: '62957;62958;62959;62979',
                 porPreco: 'A partir de R$ 132,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
-                resumoCompre: 'Compre FAMÍLIA GALAXY S26 PLUS e leve Capa MagSafe Customic ou Laut',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
+                resumoCompre: 'Compre FAMÍLIA GALAXY S26 PLUS + PELÍCULA e leve Capa MagSafe Customic ou Laut (30% OFF)',
                 compreLista: [
                     { modelo: 'COMPRE: FAMÍLIA GALAXY S26 PLUS -> LEVE: CAPA CUSTOMIC SSG GAL S26 PLUS LIQUID SILICONE MAGSAFE (R$ 132,30)', codigos: '62957;62958;62959' },
                     { modelo: 'COMPRE: FAMÍLIA GALAXY S26 PLUS -> LEVE: CAPA LAUT SSG GAL S26 PLUS HOLOGRAFICA MAGSAFE (R$ 160,30)', codigos: '62979' }
@@ -700,11 +700,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPA CUSTOMIC SSG GAL S26 ULTRA LIQUID SILICONE MAGSAFE',
                 leveCodigos: '62960;62961;62962',
                 porPreco: 'R$ 132,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
-                resumoCompre: 'Compre FAMÍLIA GALAXY S26 ULTRA e leve Capa Customic Liquid Silicone MagSafe',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
+                resumoCompre: 'Compre FAMÍLIA GALAXY S26 ULTRA + PELÍCULA e leve Capa Customic Liquid Silicone MagSafe (30% OFF)',
                 compreLista: [
                     { modelo: 'COMPRE: FAMÍLIA GALAXY S26 ULTRA -> LEVE: CAPA CUSTOMIC SSG GAL S26 ULTRA LIQUID SILICONE MAGSAFE (R$ 132,30)', codigos: '62960;62961;62962' }
                 ]
@@ -821,10 +821,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE 17E + PELÍCULA',
                 leveCodigos: '62990;62992;62991;62983',
                 porPreco: 'R$ 132,30 a R$ 160,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE 17E + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC APPLE IPHONE 17E LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '62990;62992;62991' },
@@ -837,10 +837,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE 17 + PELÍCULA',
                 leveCodigos: '62937;62938;62939;62940;62984',
                 porPreco: 'R$ 132,30 a R$ 160,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE 17 + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC IPHONE 17 LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '62937;62938;62939;62940' },
@@ -853,10 +853,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE 17 PRO + PELÍCULA',
                 leveCodigos: '62941;62942;62945;62947;62948;62874;62985;62973;62975',
                 porPreco: 'R$ 132,30 a R$ 188,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE 17 PRO + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC IPHONE 17 PRO LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '62941;62942;62945;62947;62948;62874' },
@@ -870,10 +870,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE 17 PRO MAX + PELÍCULA',
                 leveCodigos: '62949;62950;62951;62952;62953;62875;62986;62972;62974',
                 porPreco: 'R$ 132,30 a R$ 188,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE 17 PRO MAX + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC APPLE IPHONE 17 PRO MAX LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '62949;62950;62951;62952;62953;62875' },
@@ -887,10 +887,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE 18 PRO + PELÍCULA',
                 leveCodigos: '63074;63127;63126;63103;63115;63097;63045;63092;63077',
                 porPreco: 'R$ 132,30 a R$ 188,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE 18 PRO + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC APPLE IPHONE 18 PRO LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '63074;63127;63126;63103' },
@@ -905,10 +905,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE 18 PRO MAX + PELÍCULA',
                 leveCodigos: '63082;63094;63125;63102;63114;63090;63093;63118;63098',
                 porPreco: 'R$ 132,30 a R$ 188,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE 18 PRO MAX + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC APPLE IPHONE 18 PRO MAX LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '63082;63094;63125;63102' },
@@ -923,10 +923,10 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveModelo: 'CAPAS MAGSAFE — FAMILIA IPHONE DUO + PELÍCULA',
                 leveCodigos: '63117;63081;63080;63079;63128;63091;63129;63096;63104',
                 porPreco: 'R$ 132,30 a R$ 279,30',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '04.11.2026 a 30.11.2026',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
+                vigencia: '04.11.2026 a 06.01.2027',
+                observacoes: '30% OFF NA CAPA COM SMARTPHONE + PELÍCULA • MESMO CPF E MESMA DATA (1 CAPA/APARELHO) • PRÉ-PAGO, CONTROLE E PÓS-PAGO (SINGLE E COMBO) • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre FAMILIA IPHONE DUO + PELÍCULA',
                 compreLista: [
                     { modelo: 'LEVE: CAPA CUSTOMIC APPLE IPHONE DUO LIQUID SILICONE MAGSAFE — POR R$ 132,30', codigos: '63117;63081;63080;63079' },
@@ -1972,7 +1972,49 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                 );
                             }
 
+                            const hasCapasInView =
+                                bundleSubFilter === 'CAPAS CUSTOMIC & LAUT' ||
+                                filteredBundles.some((b) => b.tipo === 'CAPAS CUSTOMIC & LAUT');
+
                             return (
+                                <div className="space-y-4 w-full max-w-full min-w-0">
+                                    {hasCapasInView && (
+                                        <div className="rounded-2xl border border-red-200 dark:border-[#E3000F]/30 bg-red-50/50 dark:bg-[#E3000F]/10 p-4 space-y-2.5 shadow-sm">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="px-2 py-0.5 rounded-md bg-[#E3000F] text-white text-[10px] font-black uppercase tracking-wider">
+                                                        30% OFF
+                                                    </span>
+                                                    <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-neutral-900 dark:text-white">
+                                                        Regras Oficiais — Ação Bundles Capas Customic & Laut
+                                                    </h4>
+                                                </div>
+                                                <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-white dark:bg-neutral-900 text-[#E3000F] border border-red-200 dark:border-[#E3000F]/30">
+                                                    Vigência: 04/11/2026 a 06/01/2027 • Lojas Próprias (Nacional)
+                                                </span>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px] text-neutral-700 dark:text-neutral-200">
+                                                <div className="bg-white/90 dark:bg-neutral-900/80 rounded-xl p-2.5 border border-neutral-200/80 dark:border-neutral-800">
+                                                    <div className="text-[10px] font-black uppercase text-[#E3000F] mb-1">Público-Alvo & Planos</div>
+                                                    <p className="leading-snug">
+                                                        <strong>Pessoa Física</strong> (Novos Clientes, Portabilidade e Base). Planos elegíveis: <strong>Pré-Pago, Controle e Pós-Pago</strong> (Single e Combo).
+                                                    </p>
+                                                </div>
+                                                <div className="bg-white/90 dark:bg-neutral-900/80 rounded-xl p-2.5 border border-neutral-200/80 dark:border-neutral-800">
+                                                    <div className="text-[10px] font-black uppercase text-[#E3000F] mb-1">Regras de Validação</div>
+                                                    <p className="leading-snug">
+                                                        Desconto de <strong>30% na capa</strong> na compra do smartphone participante <strong>+ película</strong>, no <strong>mesmo CPF</strong> e na <strong>mesma data</strong> (máx. 1 capa por aparelho).
+                                                    </p>
+                                                </div>
+                                                <div className="bg-white/90 dark:bg-neutral-900/80 rounded-xl p-2.5 border border-neutral-200/80 dark:border-neutral-800">
+                                                    <div className="text-[10px] font-black uppercase text-[#E3000F] mb-1">Ativação Simplificada</div>
+                                                    <p className="leading-snug">
+                                                        Lançar a capa após o smartphone + película: Tipo <strong>PRÉ-PAGO 3G</strong> → Plano <strong>1 - TODA HORA 3G</strong> → Campanha <strong>OFERTA ESPECIAL - ACESSÓRIOS</strong>.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full max-w-full min-w-0">
                                     {filteredBundles.map((bundle) => {
                                         const isExpanded = !!expandedBundleIds[bundle.id] || query.length > 0;
@@ -2140,6 +2182,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                             </div>
                                         );
                                     })}
+                                </div>
                                 </div>
                             );
                         })()
