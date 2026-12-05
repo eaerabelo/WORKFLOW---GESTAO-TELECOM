@@ -961,7 +961,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 9 44MM LTE', codigos: '19620;19598', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 2.499,00' },
         { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH ULTRA2 47MM LTE', codigos: '19599;19618', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 2.999,00' },
         // SAMSUNG — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
-        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL TAB S10 LITE 128GB (WIFI)', codigos: '90020', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 2.699,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL TAB S10 LITE 128GB (WIFI)', codigos: '90020', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', de: 'R$ 3.599,00', por: 'R$ 2.699,00' },
         // CUSTOMIC — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
         { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'CUSTOMIC', item: 'ALÇA CABO USBC USBC 60W', codigos: '62784;62785', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 99,00' },
         { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'CUSTOMIC', item: 'ALÇA CUSTOMIC CROSSBODY CORRENTE', codigos: '62993', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 99,00' },
@@ -982,6 +982,12 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'EPSON', item: 'PROJETOR LASER SMART EF21 EPSON', codigos: '90019', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 2.999,00' },
         // WAP — 01.12.2026 a 15.12.2026 (Alteração Dezembro)
         { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'WAP', item: 'ROBO ASPIRADOR W90 WAP', codigos: '62809', alteracao: true, vigencia: '01.12.2026 a 15.12.2026', por: 'R$ 499,00' }
+    ];
+
+    // Resumo Acessório — Reajuste de Tabela (Resumo_Acessório.xlsx)
+    const RESUMO_REAJUSTE_ACESSORIOS = [
+        { modelo: 'SSG GAL TAB S10 LITE 128GB (WIFI)', de: 'R$ 2.699,00', para: 'R$ 3.599,00', variacao: '+R$ 900,00', obs: 'Promocional Dezembro: R$ 2.699,00 até 06.01.2027' },
+        { modelo: 'SSG GAL TAB A11 PLUS 128GB (WIFI)', de: 'R$ 2.149,00', para: 'R$ 2.349,00', variacao: '+R$ 200,00', obs: 'Reajuste de preço tabela' }
     ];
 
     // Sincronizar com documento de flyers e bundles na nuvem (Oracle / GEEK_DOCS)
@@ -1958,6 +1964,35 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                         })}
                                     </div>
 
+                                    {/* Resumo Acessório — Reajuste de Tabela */}
+                                    <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 p-3.5 space-y-2.5">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <span className="text-xs font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
+                                                Resumo Acessório — Reajuste de Preço Tabela (Tablets)
+                                            </span>
+                                            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                                                Atenção à variação de tabela
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                            {RESUMO_REAJUSTE_ACESSORIOS.map((rj, idx) => (
+                                                <div key={idx} className="rounded-lg bg-white/85 dark:bg-neutral-900/80 border border-amber-200/70 dark:border-amber-800/40 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-bold text-neutral-800 dark:text-neutral-100 break-words">{rj.modelo}</p>
+                                                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{rj.obs}</p>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                        <span className="text-xs text-neutral-400 line-through font-medium">{rj.de}</span>
+                                                        <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">→ {rj.para}</span>
+                                                        <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 rounded-md">
+                                                            {rj.variacao}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
                                     {filtrados.length === 0 ? (
                                         <div className="p-8 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 text-center text-xs text-neutral-500 dark:text-neutral-400">
                                             Nenhum acessório encontrado para o filtro atual.
@@ -1989,6 +2024,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                                             <span className="block text-[10px] uppercase tracking-wide text-neutral-400 font-semibold">
                                                                 Pré-Pago / Avulso
                                                             </span>
+                                                            {ac.de && (
+                                                                <span className="block text-[11px] text-neutral-400 line-through font-medium">
+                                                                    Tabela: {ac.de}
+                                                                </span>
+                                                            )}
                                                             <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
                                                                 {ac.por}
                                                             </span>
