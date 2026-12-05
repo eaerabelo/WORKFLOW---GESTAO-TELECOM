@@ -718,11 +718,11 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 leveCodigos: '62828',
                 porPreco: 'R$ 99,00',
                 multiFridayAvulso: 'De R$ 1.299 por R$ 499 (21x R$ 24)',
-                campanha: 'BUD',
+                campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: '10.09.2026 até o final dos estoques',
-                observacoes: 'VÁLIDO PARA VENDAS NO SINGLE E COMBO MULTI',
-                resumoCompre: 'Compre MOTO RAZR 60 CRYSTALS BY SWAROVSKI (Cód. 19271)',
+                vigencia: 'Até o final dos estoques',
+                observacoes: 'MESMO CPF E MESMA DATA (1 BUNDLE/APARELHO) • KIT SWAROVSKI: OFERECER CAPA MOTOROLA RAZR 60 SWAROVSKI + MOTO BUDS LOOP CRYSTALS • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
+                resumoCompre: 'Compre MOTO RAZR 60 5G SWAROVSKI 256GB (Cód. 19271) — Kit Promocional Swarovski',
                 compreLista: [
                     { modelo: 'MOTO RAZR 60 CRYSTALS BY SWAROVSKI', codigos: '19271' }
                 ]
@@ -1975,9 +1975,47 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                             const hasCapasInView =
                                 bundleSubFilter === 'CAPAS CUSTOMIC & LAUT' ||
                                 filteredBundles.some((b) => b.tipo === 'CAPAS CUSTOMIC & LAUT');
+                            const hasMotorolaInView = selectedBundleBrand === 'MOTOROLA';
 
                             return (
                                 <div className="space-y-4 w-full max-w-full min-w-0">
+                                    {hasMotorolaInView && (
+                                        <div className="rounded-2xl border border-red-200 dark:border-[#E3000F]/30 bg-red-50/50 dark:bg-[#E3000F]/10 p-4 space-y-2.5 shadow-sm">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="px-2 py-0.5 rounded-md bg-[#E3000F] text-white text-[10px] font-black uppercase tracking-wider">
+                                                        MOTOROLA
+                                                    </span>
+                                                    <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-neutral-900 dark:text-white">
+                                                        Regras Oficiais — Ação Bundles Motorola
+                                                    </h4>
+                                                </div>
+                                                <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-white dark:bg-neutral-900 text-[#E3000F] border border-red-200 dark:border-[#E3000F]/30">
+                                                    Vigência: Até o final dos estoques • Lojas Próprias (Nacional)
+                                                </span>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px] text-neutral-700 dark:text-neutral-200">
+                                                <div className="bg-white/90 dark:bg-neutral-900/80 rounded-xl p-2.5 border border-neutral-200/80 dark:border-neutral-800">
+                                                    <div className="text-[10px] font-black uppercase text-[#E3000F] mb-1">Público-Alvo & Planos</div>
+                                                    <p className="leading-snug">
+                                                        <strong>Pessoa Física</strong> (Novos Clientes, Portabilidade e Base). Planos elegíveis: <strong>Pré-Pago, Controle e Pós-Pago</strong> (Single e Combo).
+                                                    </p>
+                                                </div>
+                                                <div className="bg-white/90 dark:bg-neutral-900/80 rounded-xl p-2.5 border border-neutral-200/80 dark:border-neutral-800">
+                                                    <div className="text-[10px] font-black uppercase text-[#E3000F] mb-1">Regras & Kit Swarovski</div>
+                                                    <p className="leading-snug">
+                                                        <strong>Mesmo CPF</strong> e <strong>mesma data</strong> do smartphone (1 Bundle/aparelho). No <strong>MOTO RAZR 60 5G SWAROVSKI 256GB</strong>, oferecer a <strong>CAPA RAZR 60 SWAROVSKI</strong> e o <strong>MOTO BUDS LOOP CRYSTALS</strong> (kit promocional).
+                                                    </p>
+                                                </div>
+                                                <div className="bg-white/90 dark:bg-neutral-900/80 rounded-xl p-2.5 border border-neutral-200/80 dark:border-neutral-800">
+                                                    <div className="text-[10px] font-black uppercase text-[#E3000F] mb-1">Ativação Simplificada</div>
+                                                    <p className="leading-snug">
+                                                        Lançar o acessório após o smartphone: Tipo <strong>PRÉ-PAGO 3G</strong> → Plano <strong>1 - TODA HORA 3G</strong> → Campanha <strong>OFERTA ESPECIAL - ACESSÓRIOS</strong>.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
                                     {hasCapasInView && (
                                         <div className="rounded-2xl border border-red-200 dark:border-[#E3000F]/30 bg-red-50/50 dark:bg-[#E3000F]/10 p-4 space-y-2.5 shadow-sm">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
