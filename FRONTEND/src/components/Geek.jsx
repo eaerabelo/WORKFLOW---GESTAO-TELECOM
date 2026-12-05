@@ -254,7 +254,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         setExpandedBundleIds(prev => ({ ...prev, [id]: !prev[id] }));
     };
 
-    // Estrutura Oficial de BUNDLES (Planilha Bundles 12.11.2026_8806.xlsx + Lâmina Multi Friday 2026)
+    // Estrutura Oficial de BUNDLES (Planilha Bundles_30.11.2026.xlsx + Promomemos Capas Customic/Laut & Motorola)
     const BUNDLES_POR_MARCA = {
         SAMSUNG: [
             {
@@ -720,7 +720,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 multiFridayAvulso: 'De R$ 1.299 por R$ 499 (21x R$ 24)',
                 campanha: 'OFERTA ESPECIAL - ACESSÓRIOS',
                 canais: 'LOJA PRÓPRIA',
-                vigencia: 'Até o final dos estoques',
+                vigencia: '10.09.2026 até o final dos estoques',
                 observacoes: 'MESMO CPF E MESMA DATA (1 BUNDLE/APARELHO) • KIT SWAROVSKI: OFERECER CAPA MOTOROLA RAZR 60 SWAROVSKI + MOTO BUDS LOOP CRYSTALS • ATIVAÇÃO SIMPLIFICADA: PRÉ-PAGO 3G > TODA HORA 3G > OFERTA ESPECIAL - ACESSÓRIOS',
                 resumoCompre: 'Compre MOTO RAZR 60 5G SWAROVSKI 256GB (Cód. 19271) — Kit Promocional Swarovski',
                 compreLista: [
@@ -1733,7 +1733,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     </div>
                 </div>
 
-                {/* SEÇÃO BUNDLES — OFERTAS CONJUNTAS (OCULTA TEMPORARIAMENTE POR SOLICITAÇÃO) */}
+                {/* SEÇÃO BUNDLES — OFERTAS CONJUNTAS */}
                 {SHOW_BUNDLES_AND_ACCESSORIES && (
                 <div
                     className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 md:p-6 shadow-sm space-y-5 antialiased w-full max-w-full min-w-0 overflow-hidden box-border"
