@@ -154,7 +154,7 @@ const INDICADORES_CONJUNTO_OPCOES = [
 const getBalaoExtrasAtivos = (camp) => {
   const reqs = new Set(getComboRequisitos(camp));
   return INDICADORES_CONJUNTO_OPCOES.filter(
-    (opt) => !reqs.has(opt.metric) && Number(camp?.[opt.key] || 0) > 0
+    (opt) => !(opt.metric === "aparelho" && reqs.has("aparelho")) && Number(camp?.[opt.key] || 0) > 0
   );
 };
 
@@ -217,7 +217,7 @@ export function Campanha({
     pontosGross: "2",
     metaPontos: "100",
     comboRequisitos: ["aparelho", "seguro", "acessorio"],
-    pontosComboBalao: "10",
+    pontosComboBalao: "3",
     regraPontos: "",
     descricao: "",
     premio: "",
@@ -272,7 +272,7 @@ export function Campanha({
       pontosGross: "2",
       metaPontos: "100",
       comboRequisitos: ["aparelho", "seguro", "acessorio"],
-      pontosComboBalao: "10",
+      pontosComboBalao: "3",
       regraPontos: "",
       descricao: "",
       premio: "",
@@ -342,7 +342,7 @@ export function Campanha({
       pontosGross: campanha.pontosGross ?? "2",
       metaPontos: campanha.metaPontos ?? "100",
       comboRequisitos: getComboRequisitos(campanha),
-      pontosComboBalao: campanha.pontosComboBalao ?? "10",
+      pontosComboBalao: campanha.pontosComboBalao ?? "3",
       regraPontos: campanha.regraPontos || "",
       descricao: campanha.descricao || "",
       premio: campanha.premio || "",
@@ -658,9 +658,11 @@ export function Campanha({
 
     const isBalaoCamp = camp.tipoCampanha === "BALAO";
     const comboReqs = getComboRequisitos(camp);
-    const pontosPorCombo = Number(camp.pontosComboBalao ?? 10);
+    const pontosPorCombo = Number(camp.pontosComboBalao ?? 3);
 
     // Calcula pontos dinâmicos baseados nos indicadores ativos ou na regra conjunta (Modo Balão)
+    // No Modo Balão (Estoure e Ganhe): qualquer venda pontuada já conta pontos e libera balões;
+    // o combo conjunto (ex: Aparelho + Seguro + Acessório) valida a venda do Aparelho (padrão 3 pts).
     const ranking = Object.values(sellersMap).map((seller) => {
       if (isBalaoCamp) {
         const sellerBundles = Object.values(bundlesBySeller[seller.nome] || {});
@@ -674,16 +676,18 @@ export function Campanha({
         extrasAtivos.forEach((opt) => {
           pontosExtras += Number(seller[opt.metric] || 0) * Number(camp[opt.key] || 0);
         });
+        const totalPontos = combosValidos * pontosPorCombo + pontosExtras;
+        const baloesGanhos = Math.max(0, Math.floor(totalPontos));
         const baloesEstourados = Number((camp.baloesEstourados || {})[seller.nome] || 0);
-        const baloesDisponiveis = Math.max(0, combosValidos - baloesEstourados);
+        const baloesDisponiveis = Math.max(0, baloesGanhos - baloesEstourados);
         return {
           ...seller,
           combosValidos,
           pontosExtras,
-          baloesGanhos: combosValidos,
+          baloesGanhos,
           baloesEstourados,
           baloesDisponiveis,
-          totalPontos: combosValidos * pontosPorCombo + pontosExtras,
+          totalPontos,
         };
       }
 
@@ -862,14 +866,14 @@ export function Campanha({
                           <div className="w-full bg-red-50/80 dark:bg-[#E3000F]/10 border border-red-200 dark:border-[#E3000F]/30 rounded-xl p-2.5 space-y-1">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                               <span className="text-[10px] font-black uppercase tracking-wider text-[#E3000F]">
-                                🎈 Regra Conjunta (Estoure e Ganhe)
+                                🎈 Validação de Aparelho (Combo)
                               </span>
                               <span className="text-[11px] font-black text-[#E3000F]">
-                                +{camp.pontosComboBalao ?? 10} pts / 1 Balão
+                                +{camp.pontosComboBalao ?? 3} pts por Aparelho Validado
                               </span>
                             </div>
                             <div className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
-                              Obrigatório vender junto: {getComboRequisitos(camp).map(getMetricLabel).join(" + ")}
+                              Valida com: {getComboRequisitos(camp).map(getMetricLabel).join(" + ")} • Cada ponto = 1 🎈 Balão
                             </div>
                             {getBalaoExtrasAtivos(camp).length > 0 && (
                               <div className="flex flex-wrap gap-1 pt-1 border-t border-red-200/60 dark:border-[#E3000F]/20">
@@ -1070,15 +1074,17 @@ export function Campanha({
                     if (activeCampanhaForStatus.tipoCampanha === "BALAO") {
                       const reqs = getComboRequisitos(activeCampanhaForStatus);
                       const extras = getBalaoExtrasAtivos(activeCampanhaForStatus);
+                      const extraMetrics = new Set(extras.map((e) => e.metric));
+                      const reqsOnly = reqs.filter((m) => !extraMetrics.has(m));
                       return (
                         <>
-                          {reqs.map((m) => (
+                          {reqsOnly.map((m) => (
                             <th key={m} className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center">
-                              {getMetricLabel(m)} (Combo)
+                              {getMetricLabel(m)}
                             </th>
                           ))}
                           <th className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center bg-rose-950/60 text-rose-200">
-                            Combos Válidos (+{activeCampanhaForStatus.pontosComboBalao ?? 10}pts)
+                            Aparelho Validado (+{activeCampanhaForStatus.pontosComboBalao ?? 3}pts)
                           </th>
                           {extras.map((opt) => (
                             <th key={opt.key} className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center">
@@ -1136,8 +1142,14 @@ export function Campanha({
                         )}
                       </td>
                       {activeCampanhaForStatus.tipoCampanha === "BALAO" ? (
+                        (() => {
+                          const reqs = getComboRequisitos(activeCampanhaForStatus);
+                          const extras = getBalaoExtrasAtivos(activeCampanhaForStatus);
+                          const extraMetrics = new Set(extras.map((e) => e.metric));
+                          const reqsOnly = reqs.filter((m) => !extraMetrics.has(m));
+                          return (
                         <>
-                          {getComboRequisitos(activeCampanhaForStatus).map((m) => (
+                          {reqsOnly.map((m) => (
                             <td key={m} className="px-3.5 py-3 text-center font-mono">
                               <span className="font-bold text-neutral-700 dark:text-neutral-300">{seller[m] || 0}</span>
                             </td>
@@ -1147,10 +1159,10 @@ export function Campanha({
                               {seller.combosValidos || 0}
                             </span>
                             <span className="text-[10px] text-neutral-400 block font-normal">
-                              {(seller.combosValidos || 0) > 0 ? "Válido(s)" : "Incompleto"}
+                              {(seller.combosValidos || 0) > 0 ? `(${(seller.combosValidos || 0) * Number(activeCampanhaForStatus.pontosComboBalao ?? 3)} pts)` : "Sem combo"}
                             </span>
                           </td>
-                          {getBalaoExtrasAtivos(activeCampanhaForStatus).map((opt) => {
+                          {extras.map((opt) => {
                             const qty = Number(seller[opt.metric] || 0);
                             const pts = qty * Number(activeCampanhaForStatus[opt.key] || 0);
                             return (
@@ -1193,6 +1205,8 @@ export function Campanha({
                             </div>
                           </td>
                         </>
+                          );
+                        })()
                       ) : (
                         activeEstilo.indicadores.map((ind) => {
                           const qty = seller[ind.metric] || 0;
@@ -1394,12 +1408,12 @@ export function Campanha({
                   {formData.tipoCampanha === "BALAO" ? (
                     <div className="space-y-3">
                       <div className="p-2.5 rounded-xl bg-red-50/80 dark:bg-[#E3000F]/10 border border-red-200 dark:border-[#E3000F]/30 text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
-                        🎈 <strong>Pontuação Conjunta (Tudo ou Nada):</strong> o vendedor só pontua e ganha <strong>1 Balão</strong> quando vender <strong>TODOS</strong> os itens marcados abaixo na mesma venda conjunta. Se faltar qualquer item, não entra pontuação.
+                        🎈 <strong>Estoure e Ganhe:</strong> <strong>qualquer venda pontuada abaixo já conta</strong> e libera balões (1 ponto = 1 🎈). A regra conjunta abaixo serve para <strong>validar a venda de Aparelho</strong> (ex.: Aparelho + Seguro + Acessório = +3 pts; aparelho avulso sem o combo não pontua).
                       </div>
 
                       <div>
                         <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400 mb-1.5">
-                          Combinações Prontas (1 clique)
+                          Combinações para Validar Aparelho (1 clique)
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {PRESETS_COMBO_BALAO.map((preset) => {
@@ -1426,7 +1440,7 @@ export function Campanha({
 
                       <div>
                         <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400 mb-1.5">
-                          Ou monte sua combinação obrigatória (mínimo 2 itens)
+                          Ou monte sua combinação obrigatória para validar (mínimo 2 itens)
                         </label>
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
                           {INDICADORES_CONJUNTO_OPCOES.map((opt) => {
@@ -1454,28 +1468,28 @@ export function Campanha({
 
                       <div className="max-w-xs">
                         <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400 mb-1">
-                          Pontos por Combo Completo (1 🎈 Balão)
+                          Pontos por Aparelho Validado no Combo (Padrão: 3 pts)
                         </label>
                         <div className="relative">
                           <input
                             type="number"
                             min="1"
-                            value={formData.pontosComboBalao ?? "10"}
+                            value={formData.pontosComboBalao ?? "3"}
                             onChange={(e) => setFormData({ ...formData, pontosComboBalao: e.target.value })}
-                            placeholder="10"
+                            placeholder="3"
                             className="w-full pl-3 pr-24 py-2 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-xs font-black text-neutral-900 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
                           />
-                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#E3000F] pointer-events-none">pts / balão</span>
+                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#E3000F] pointer-events-none">pts / combo</span>
                         </div>
                       </div>
 
                       <div className="pt-2 border-t border-neutral-200 dark:border-neutral-700 space-y-2">
                         <label className="block text-[10px] font-black uppercase text-neutral-500 dark:text-neutral-400">
-                          Pontuação Individual Extra em Outros Indicadores (Opcional — deixe 0 para não pontuar)
+                          Pontuação Individual por Venda (Qualquer venda pontuada já conta balões — deixe 0 para não pontuar)
                         </label>
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                           {INDICADORES_CONJUNTO_OPCOES.filter(
-                            (opt) => !(formData.comboRequisitos || []).includes(opt.metric)
+                            (opt) => !(opt.metric === "aparelho" && (formData.comboRequisitos || []).includes("aparelho"))
                           ).map((opt) => (
                             <div key={opt.key} className="min-w-0">
                               <label className="block text-[10px] font-bold uppercase text-neutral-500 dark:text-neutral-400 mb-0.5 truncate">

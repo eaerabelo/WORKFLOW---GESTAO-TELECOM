@@ -169,7 +169,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         compreLinhas: ''
     });
 
-    // --- COMPRESSÃO INTELIGENTE DE IMAGEM PARA FLYERS (ALTA DEFINIÇÃO E PESO LEVE) ---
+    // --- COMPRESSÃO INTELIGENTE DE IMAGEM PARA FLYERS (ALTA DEFINIÇÃO E RECONHECIMENTO DE PROPORÇÃO) ---
     const compressImageFile = (file) => {
         return new Promise((resolve) => {
             const reader = new FileReader();
@@ -177,8 +177,8 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 const img = new Image();
                 img.onload = () => {
                     const maxDim = 1400;
-                    let w = img.width;
-                    let h = img.height;
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
                     if (w > maxDim || h > maxDim) {
                         if (w > h) {
                             h = Math.round((h * maxDim) / w);
@@ -197,20 +197,20 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                         ctx.imageSmoothingQuality = 'high';
                         ctx.drawImage(img, 0, 0, w, h);
                         const compressedBase64 = canvas.toDataURL('image/jpeg', 0.90);
-                        resolve(compressedBase64);
+                        resolve({ url: compressedBase64, width: w, height: h });
                     } else {
-                        resolve(e.target.result);
+                        resolve({ url: e.target.result, width: w, height: h });
                     }
                 };
-                img.onerror = () => resolve(e.target.result);
+                img.onerror = () => resolve({ url: e.target.result, width: 0, height: 0 });
                 img.src = e.target.result;
             };
-            reader.onerror = () => resolve('');
+            reader.onerror = () => resolve({ url: '', width: 0, height: 0 });
             reader.readAsDataURL(file);
         });
     };
 
-    // --- ESTADOS DO CARROSSEL DE FLYERS (3:4) ---
+    // --- ESTADOS DO CARROSSEL DE FLYERS (PROPORÇÃO AUTOMÁTICA + VIGÊNCIA) ---
     const [flyers, setFlyers] = useState(() => {
         try {
             const saved = localStorage.getItem('CLARO_GEEK_FLYERS_34');
@@ -224,12 +224,19 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
 
     const [isFlyerModalOpen, setIsFlyerModalOpen] = useState(false);
     const [editingFlyerId, setEditingFlyerId] = useState(null);
+    const [showAllFlyersManager, setShowAllFlyersManager] = useState(false);
+    const [flyerAspectMap, setFlyerAspectMap] = useState({});
     const [flyerFormData, setFlyerFormData] = useState({
         titulo: '',
         subtitulo: '',
         tag: 'CAMPANHA OFICIAL',
         imagemUrl: '',
-        link: ''
+        link: '',
+        dataInicio: getTodaySP(),
+        dataFim: '',
+        semDataFinal: false,
+        imgWidth: 0,
+        imgHeight: 0
     });
     const [previewFlyer, setPreviewFlyer] = useState(null);
     const [selectedBundleBrand, setSelectedBundleBrand] = useState('SAMSUNG');
@@ -1153,6 +1160,57 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         });
     };
 
+    const getFlyerStatus = (flyer) => {
+        if (!flyer) return 'EXPIRADO';
+        const start = String(flyer.dataInicio || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(start) && todaySP < start) return 'AGENDADO';
+        if (flyer.semDataFinal) return 'ATIVO';
+        const end = String(flyer.dataFim || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(end) && todaySP > end) return 'EXPIRADO';
+        return 'ATIVO';
+    };
+
+    const formatISODateShortBR = (iso) => {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        const [, mm, dd] = iso.split('-');
+        return `${dd}/${mm}`;
+    };
+
+    const formatFlyerVigencia = (flyer) => {
+        const ini = formatISODateShortBR(flyer?.dataInicio);
+        const fim = !flyer?.semDataFinal ? formatISODateShortBR(flyer?.dataFim) : '';
+        if (ini && fim) return `${ini} a ${fim}`;
+        if (fim) return `Até ${fim}`;
+        if (ini) return `Desde ${ini}`;
+        return flyer?.data || '';
+    };
+
+    const getFlyerRatio = (flyer) => {
+        const cached = flyer?.id ? flyerAspectMap[flyer.id] : null;
+        const w = cached?.width || Number(flyer?.imgWidth || 0);
+        const h = cached?.height || Number(flyer?.imgHeight || 0);
+        if (w > 0 && h > 0) {
+            return Math.min(1.9, Math.max(0.52, w / h));
+        }
+        return 0.75; // fallback 3:4
+    };
+
+    const getAspectLabel = (w, h) => {
+        if (!w || !h) return 'Automático';
+        const ratio = w / h;
+        if (Math.abs(ratio - 1) <= 0.08) return 'Quadrado 1:1';
+        if (ratio < 0.62) return 'Story / Vertical 9:16';
+        if (ratio < 0.88) return 'Retrato 3:4 / 4:5';
+        if (ratio > 1.55) return 'Paisagem 16:9';
+        return ratio > 1 ? 'Horizontal' : 'Vertical';
+    };
+
+    const visibleFlyers = (flyers || []).filter((f) => {
+        if (canEdit && showAllFlyersManager) return true;
+        return getFlyerStatus(f) === 'ATIVO';
+    });
+    const hiddenFlyersCount = (flyers || []).filter((f) => getFlyerStatus(f) !== 'ATIVO').length;
+
     const handleOpenFlyerModal = () => {
         setEditingFlyerId(null);
         setFlyerFormData({
@@ -1160,7 +1218,12 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
             subtitulo: '',
             tag: 'CAMPANHA OFICIAL',
             imagemUrl: '',
-            link: ''
+            link: '',
+            dataInicio: getTodaySP(),
+            dataFim: '',
+            semDataFinal: false,
+            imgWidth: 0,
+            imgHeight: 0
         });
         setIsFlyerModalOpen(true);
     };
@@ -1172,7 +1235,12 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
             subtitulo: flyer.subtitulo || '',
             tag: flyer.tag || 'CAMPANHA OFICIAL',
             imagemUrl: flyer.imagemUrl || '',
-            link: flyer.link || ''
+            link: flyer.link || '',
+            dataInicio: flyer.dataInicio || '',
+            dataFim: flyer.dataFim || '',
+            semDataFinal: Boolean(flyer.semDataFinal),
+            imgWidth: Number(flyer.imgWidth || flyerAspectMap[flyer.id]?.width || 0),
+            imgHeight: Number(flyer.imgHeight || flyerAspectMap[flyer.id]?.height || 0)
         });
         setIsFlyerModalOpen(true);
     };
@@ -1197,10 +1265,18 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         if (!file) return;
 
         try {
-            const compressed = await compressImageFile(file);
-            if (compressed) {
-                setFlyerFormData(prev => ({ ...prev, imagemUrl: compressed }));
-                toast.success('Imagem otimizada em alta definição!');
+            const result = await compressImageFile(file);
+            if (result && result.url) {
+                setFlyerFormData(prev => ({
+                    ...prev,
+                    imagemUrl: result.url,
+                    imgWidth: result.width || 0,
+                    imgHeight: result.height || 0
+                }));
+                const dimTxt = result.width && result.height
+                    ? ` (${result.width}×${result.height} • ${getAspectLabel(result.width, result.height)})`
+                    : '';
+                toast.success(`Imagem otimizada e proporção reconhecida${dimTxt}!`);
             }
         } catch {
             toast.error('Erro ao processar imagem.');
@@ -1217,11 +1293,25 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
             toast.error('Informe a URL da imagem ou faça o upload de um arquivo.');
             return;
         }
+        const inicio = String(flyerFormData.dataInicio || '').trim();
+        const fim = flyerFormData.semDataFinal ? '' : String(flyerFormData.dataFim || '').trim();
+        if (inicio && fim && fim < inicio) {
+            toast.error('A data de término não pode ser anterior à data de início.');
+            return;
+        }
 
         let finalLink = flyerFormData.link.trim();
         if (finalLink && !finalLink.startsWith('http://') && !finalLink.startsWith('https://')) {
             finalLink = 'https://' + finalLink;
         }
+
+        const flyerDatesPayload = {
+            dataInicio: inicio,
+            dataFim: fim,
+            semDataFinal: Boolean(flyerFormData.semDataFinal),
+            imgWidth: Number(flyerFormData.imgWidth || 0),
+            imgHeight: Number(flyerFormData.imgHeight || 0)
+        };
 
         let updatedList = [];
         if (editingFlyerId) {
@@ -1232,6 +1322,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 tag: flyerFormData.tag.trim().toUpperCase(),
                 imagemUrl: flyerFormData.imagemUrl.trim(),
                 link: finalLink,
+                ...flyerDatesPayload,
                 updatedAt: Date.now()
             } : f);
             toast.success('Flyer atualizado com sucesso!');
@@ -1243,11 +1334,12 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 tag: flyerFormData.tag.trim().toUpperCase(),
                 imagemUrl: flyerFormData.imagemUrl.trim(),
                 link: finalLink,
+                ...flyerDatesPayload,
                 data: new Date().toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }),
                 updatedAt: Date.now()
             };
             updatedList = [novoFlyer, ...flyers];
-            toast.success('Novo flyer publicado no carrossel!');
+            toast.success(fim ? `Flyer publicado! Sairá automaticamente após ${formatISODateShortBR(fim)}.` : 'Novo flyer publicado no carrossel!');
         }
 
         saveFlyersList(updatedList);
@@ -1575,7 +1667,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                 className="px-4 py-2.5 bg-gradient-to-r from-[#E3000F] to-red-700 text-white text-xs sm:text-sm font-bold rounded-xl hover:from-red-600 hover:to-red-800 transition-all shadow-md shadow-red-500/20 flex items-center justify-center gap-2 hover:-translate-y-0.5"
                                 title="Cadastrar novo flyer de campanha na proporção 3:4"
                             >
-                                <Sparkles size={16} /> + Novo Flyer (3:4)
+                                <Sparkles size={16} /> + Novo Flyer
                             </button>
                             <button
                                 type="button"
@@ -1590,22 +1682,35 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
             </div>
 
             <div className="px-6 pb-8 space-y-8 max-w-7xl mx-auto w-full">
-                {/* SEÇÃO CARROSSEL DE FLYERS 3:4 */}
+                {/* SEÇÃO CARROSSEL DE FLYERS COM CONTORNO AUTOMÁTICO E VIGÊNCIA */}
                 <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-sm">
-                    <div className="flex items-center justify-between mb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                         <div className="flex items-center gap-2.5">
                             <div className="p-2 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
                                 <Megaphone size={18} />
                             </div>
                             <div>
-                                <h3 className="text-sm font-black text-neutral-800 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-2">
-                                    Campanhas & Divulgações da Empresa (Flyers 3:4)
+                                <h3 className="text-sm font-black text-neutral-800 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                                    Campanhas & Divulgações (Flyers)
                                     <span className="bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] px-2 py-0.5 rounded-full text-[10px] font-bold">
-                                        {flyers.length} {flyers.length === 1 ? 'flyer' : 'flyers'}
+                                        {visibleFlyers.length} {visibleFlyers.length === 1 ? 'ativo' : 'ativos'}
                                     </span>
+                                    {canEdit && hiddenFlyersCount > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowAllFlyersManager(v => !v)}
+                                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                                                showAllFlyersManager
+                                                    ? 'bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-neutral-900 dark:border-white'
+                                                    : 'bg-amber-50 dark:bg-amber-900/25 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50 hover:bg-amber-100'
+                                            }`}
+                                        >
+                                            {showAllFlyersManager ? 'Ocultar vencidos/agendados' : `+${hiddenFlyersCount} agendado/expirado`}
+                                        </button>
+                                    )}
                                 </h3>
                                 <p className="text-[11px] text-neutral-400 font-medium">
-                                    Visualização em formato vertical de cartaz/flyer telecom (proporção 3:4). Clique para ampliar.
+                                    Contorno ajustado automaticamente ao formato da imagem e vigência automática por data. Clique para ampliar.
                                 </p>
                             </div>
                         </div>
@@ -1631,45 +1736,78 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                         </div>
                     </div>
 
-                    {/* Trilho de Flyers com Proporção Exata 3:4 */}
+                    {/* Trilho de Flyers com Contorno Automático conforme a Proporção Real da Imagem */}
                     <div
                         ref={carouselRef}
-                        className="flex gap-4 overflow-x-auto pb-3 pt-1 scrollbar-hide snap-x snap-mandatory"
+                        className="flex items-stretch gap-4 overflow-x-auto pb-3 pt-1 scrollbar-hide snap-x snap-mandatory"
                         style={{ scrollSnapType: 'x mandatory' }}
                     >
-                        {flyers.map((flyer) => (
+                        {visibleFlyers.map((flyer) => {
+                            const status = getFlyerStatus(flyer);
+                            const ratio = getFlyerRatio(flyer);
+                            const vigenciaLabel = formatFlyerVigencia(flyer);
+                            return (
                             <div
                                 key={flyer.id}
-                                className="group relative shrink-0 w-[240px] sm:w-[270px] aspect-[3/4] rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-900 shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 snap-start flex flex-col justify-end cursor-pointer"
+                                style={{ aspectRatio: String(ratio) }}
+                                className={`group relative shrink-0 h-[330px] sm:h-[365px] max-w-[85vw] rounded-2xl overflow-hidden border-2 bg-neutral-950 shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 snap-start flex flex-col justify-end cursor-pointer ${
+                                    status === 'EXPIRADO'
+                                        ? 'border-amber-500/70 opacity-70'
+                                        : status === 'AGENDADO'
+                                            ? 'border-blue-500/70 opacity-85'
+                                            : 'border-neutral-200 dark:border-neutral-700 hover:border-[#E3000F]/80'
+                                }`}
                                 onClick={() => setPreviewFlyer(flyer)}
                             >
-                                {/* Imagem de Fundo com proporção 3:4 */}
+                                {/* Imagem encaixada perfeitamente no contorno detectado */}
                                 <img
                                     src={flyer.imagemUrl}
                                     alt={flyer.titulo}
-                                    className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                                    className="absolute inset-0 w-full h-full object-contain object-center bg-neutral-950 transition-transform duration-500 group-hover:scale-[1.02]"
+                                    onLoad={(e) => {
+                                        const nw = e.currentTarget.naturalWidth;
+                                        const nh = e.currentTarget.naturalHeight;
+                                        if (nw > 0 && nh > 0) {
+                                            setFlyerAspectMap(prev => {
+                                                const cur = prev[flyer.id];
+                                                if (cur && cur.width === nw && cur.height === nh) return prev;
+                                                return { ...prev, [flyer.id]: { width: nw, height: nh } };
+                                            });
+                                        }
+                                    }}
                                     onError={(e) => {
                                         e.target.src = 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?q=80&w=800&auto=format&fit=crop';
                                     }}
                                 />
 
-                                {/* Gradiente Escuro de Sobreposição para Leitura Perfeita */}
-                                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90 group-hover:opacity-95 transition-opacity" />
+                                {/* Gradiente Escuro Suave apenas no rodapé para Leitura sem poluir o flyer */}
+                                <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/95 via-black/55 to-transparent pointer-events-none" />
 
-                                {/* Badge Superior de Tag */}
-                                <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
-                                    <span className="px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider bg-[#E3000F] text-white shadow-md">
-                                        {flyer.tag || 'CAMPANHA'}
-                                    </span>
-                                    <span className="px-2 py-0.5 rounded-md text-[9px] font-bold text-white/90 bg-black/50 backdrop-blur-sm">
-                                        {flyer.data}
-                                    </span>
+                                {/* Badge Superior de Tag & Vigência */}
+                                <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-1.5 z-10 pointer-events-none">
+                                    <div className="flex flex-wrap items-center gap-1">
+                                        <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-[#E3000F] text-white shadow-md">
+                                            {flyer.tag || 'CAMPANHA'}
+                                        </span>
+                                        {status !== 'ATIVO' && (
+                                            <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider text-white shadow-md ${
+                                                status === 'AGENDADO' ? 'bg-blue-600' : 'bg-amber-600'
+                                            }`}>
+                                                {status}
+                                            </span>
+                                        )}
+                                    </div>
+                                    {vigenciaLabel && !canEdit && (
+                                        <span className="px-2 py-0.5 rounded-md text-[9px] font-bold text-white/95 bg-black/65 backdrop-blur-sm shrink-0">
+                                            {vigenciaLabel}
+                                        </span>
+                                    )}
                                 </div>
 
                                 {/* Ações do Flyer (Editar / Excluir para perfis autorizados) */}
                                 {canEdit && (
                                     <div
-                                        className="absolute top-3 right-3 flex items-center gap-1 z-20 transition-all bg-black/80 backdrop-blur-sm p-1 rounded-lg border border-white/20 shadow-md"
+                                        className="absolute top-2.5 right-2.5 flex items-center gap-1 z-20 transition-all bg-black/80 backdrop-blur-sm p-1 rounded-lg border border-white/20 shadow-md"
                                         onClick={(e) => e.stopPropagation()}
                                     >
                                         <button
@@ -1692,8 +1830,8 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                 )}
 
                                 {/* Informações Inferiores do Flyer */}
-                                <div className="relative z-10 p-4 flex flex-col gap-1 text-white">
-                                    <h4 className="font-black text-sm uppercase tracking-wide leading-snug line-clamp-2 drop-shadow">
+                                <div className="relative z-10 p-3.5 flex flex-col gap-1 text-white">
+                                    <h4 className="font-black text-xs sm:text-sm uppercase tracking-wide leading-snug line-clamp-2 drop-shadow">
                                         {flyer.titulo}
                                     </h4>
                                     {flyer.subtitulo && (
@@ -1702,43 +1840,51 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                         </p>
                                     )}
 
-                                    <div className="pt-2 flex items-center justify-between gap-2 mt-1">
+                                    <div className="pt-1.5 flex items-center justify-between gap-2 mt-0.5 flex-wrap">
                                         <span className="text-[10px] font-bold uppercase tracking-wider text-red-400 flex items-center gap-1">
-                                            <Maximize2 size={11} /> Clique p/ ver
+                                            <Maximize2 size={11} /> Ampliar
                                         </span>
-                                        {flyer.link && (
-                                            <a
-                                                href={flyer.link}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                onClick={(e) => e.stopPropagation()}
-                                                className="px-2 py-1 rounded bg-white/20 hover:bg-white text-white hover:text-neutral-900 text-[10px] font-bold flex items-center gap-1 transition-all"
-                                                title="Acessar link externo da campanha"
-                                            >
-                                                Link <ExternalLink size={10} />
-                                            </a>
-                                        )}
+                                        <div className="flex items-center gap-1.5">
+                                            {vigenciaLabel && canEdit && (
+                                                <span className="px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-bold text-neutral-200 border border-white/10">
+                                                    {vigenciaLabel}
+                                                </span>
+                                            )}
+                                            {flyer.link && (
+                                                <a
+                                                    href={flyer.link}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="px-2 py-0.5 rounded bg-white/20 hover:bg-white text-white hover:text-neutral-900 text-[10px] font-bold flex items-center gap-1 transition-all"
+                                                    title="Acessar link externo da campanha"
+                                                >
+                                                    Link <ExternalLink size={10} />
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
 
-                        {/* Botão Card para Adicionar Novo Flyer (Proporção 3:4) */}
+                        {/* Botão Card para Adicionar Novo Flyer */}
                         {canEdit && (
                             <button
                                 type="button"
                                 onClick={handleOpenFlyerModal}
-                                className="shrink-0 w-[240px] sm:w-[270px] aspect-[3/4] rounded-2xl border-2 border-dashed border-neutral-300 dark:border-neutral-700 hover:border-[#E3000F] dark:hover:border-[#E3000F] bg-neutral-50/50 dark:bg-neutral-800/20 hover:bg-red-50/20 dark:hover:bg-red-950/10 flex flex-col items-center justify-center gap-3 p-6 text-neutral-400 hover:text-[#E3000F] transition-all group snap-start"
+                                className="shrink-0 w-[230px] sm:w-[255px] h-[330px] sm:h-[365px] rounded-2xl border-2 border-dashed border-neutral-300 dark:border-neutral-700 hover:border-[#E3000F] dark:hover:border-[#E3000F] bg-neutral-50/50 dark:bg-neutral-800/20 hover:bg-red-50/20 dark:hover:bg-red-950/10 flex flex-col items-center justify-center gap-3 p-6 text-neutral-400 hover:text-[#E3000F] transition-all group snap-start"
                             >
                                 <div className="w-12 h-12 rounded-2xl bg-neutral-200/60 dark:bg-neutral-800 group-hover:bg-red-100 dark:group-hover:bg-[#E3000F]/20 flex items-center justify-center text-neutral-500 group-hover:text-[#E3000F] transition-all">
                                     <Plus size={24} />
                                 </div>
                                 <div className="text-center">
                                     <span className="block text-xs font-black uppercase tracking-wider text-neutral-700 dark:text-neutral-200 group-hover:text-[#E3000F]">
-                                        + Novo Flyer (3:4)
+                                        + Novo Flyer
                                     </span>
                                     <span className="block text-[10px] text-neutral-400 mt-1">
-                                        Adicionar cartaz ou comunicado oficial
+                                        Contorno automático + data de saída
                                     </span>
                                 </div>
                             </button>
@@ -2469,18 +2615,62 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                 />
                             </div>
 
-                            {/* UPLOAD OU URL DA IMAGEM 3:4 */}
+                            {/* VIGÊNCIA DO FLYER (ENTRADA E SAÍDA AUTOMÁTICA) */}
+                            <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300 uppercase tracking-wider">
+                                        Vigência do Flyer (Saída Automática)
+                                    </label>
+                                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-600 dark:text-neutral-300 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(flyerFormData.semDataFinal)}
+                                            onChange={e => setFlyerFormData({ ...flyerFormData, semDataFinal: e.target.checked, dataFim: e.target.checked ? '' : flyerFormData.dataFim })}
+                                            className="rounded border-neutral-300 text-[#E3000F] focus:ring-[#E3000F]"
+                                        />
+                                        Sem data de término
+                                    </label>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                            Data de Início
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={flyerFormData.dataInicio || ''}
+                                            onChange={e => setFlyerFormData({ ...flyerFormData, dataInicio: e.target.value })}
+                                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-xs font-semibold"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+                                            Data de Término (Sai automaticamente)
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={flyerFormData.semDataFinal ? '' : (flyerFormData.dataFim || '')}
+                                            min={flyerFormData.dataInicio || undefined}
+                                            disabled={Boolean(flyerFormData.semDataFinal)}
+                                            onChange={e => setFlyerFormData({ ...flyerFormData, dataFim: e.target.value })}
+                                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-xs font-semibold disabled:opacity-50"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* UPLOAD OU URL DA IMAGEM COM RECONHECIMENTO AUTOMÁTICO DE PROPORÇÃO */}
                             <div className="space-y-2">
-                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center justify-between">
-                                    <span>Imagem do Flyer (Proporção 3:4) <span className="text-[#E3000F]">*</span></span>
-                                    <span className="text-[10px] text-neutral-400 font-normal">Recomendado: 600x800 ou 900x1200</span>
+                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center justify-between flex-wrap gap-1">
+                                    <span>Imagem do Flyer <span className="text-[#E3000F]">*</span></span>
+                                    <span className="text-[10px] text-neutral-400 font-normal">Contorno se ajusta automaticamente ao tamanho da imagem</span>
                                 </label>
 
                                 <div className="flex gap-2">
                                     <input
                                         type="text"
                                         value={flyerFormData.imagemUrl}
-                                        onChange={e => setFlyerFormData({ ...flyerFormData, imagemUrl: e.target.value })}
+                                        onChange={e => setFlyerFormData({ ...flyerFormData, imagemUrl: e.target.value, imgWidth: 0, imgHeight: 0 })}
                                         className="flex-1 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3.5 py-2.5 rounded-xl focus:ring-1 focus:ring-[#E3000F] outline-none text-xs"
                                         placeholder="Cole a URL da imagem ou envie abaixo..."
                                         required
@@ -2496,19 +2686,40 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                     </label>
                                 </div>
 
-                                {/* Mini Preview no Modal com proporção 3:4 */}
+                                {/* Mini Preview com contorno automático no formato real da imagem */}
                                 {flyerFormData.imagemUrl && (
                                     <div className="pt-2 flex items-center gap-3">
-                                        <div className="w-16 aspect-[3/4] rounded-lg overflow-hidden border border-neutral-300 dark:border-neutral-700 shrink-0 bg-neutral-900">
+                                        <div
+                                            style={{
+                                                aspectRatio: flyerFormData.imgWidth > 0 && flyerFormData.imgHeight > 0
+                                                    ? String(Math.min(1.9, Math.max(0.52, flyerFormData.imgWidth / flyerFormData.imgHeight)))
+                                                    : '0.75'
+                                            }}
+                                            className="h-24 max-w-[140px] rounded-xl overflow-hidden border-2 border-[#E3000F]/70 shrink-0 bg-neutral-950 shadow-sm"
+                                        >
                                             <img
                                                 src={flyerFormData.imagemUrl}
                                                 alt="Prévia Flyer"
-                                                className="w-full h-full object-cover"
+                                                className="w-full h-full object-contain"
+                                                onLoad={(e) => {
+                                                    const nw = e.currentTarget.naturalWidth;
+                                                    const nh = e.currentTarget.naturalHeight;
+                                                    if (nw > 0 && nh > 0 && (flyerFormData.imgWidth !== nw || flyerFormData.imgHeight !== nh)) {
+                                                        setFlyerFormData(prev => ({ ...prev, imgWidth: nw, imgHeight: nh }));
+                                                    }
+                                                }}
                                             />
                                         </div>
-                                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
-                                            ✓ Imagem pronta no formato flyer 3:4!
-                                        </p>
+                                        <div className="min-w-0 space-y-0.5">
+                                            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
+                                                ✓ Contorno ajustado automaticamente!
+                                            </p>
+                                            {flyerFormData.imgWidth > 0 && flyerFormData.imgHeight > 0 && (
+                                                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
+                                                    Formato detectado: <strong className="text-neutral-700 dark:text-neutral-200">{flyerFormData.imgWidth}×{flyerFormData.imgHeight}</strong> ({getAspectLabel(flyerFormData.imgWidth, flyerFormData.imgHeight)})
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -2533,43 +2744,40 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                 </div>
             )}
 
-            {/* MODAL DE VISUALIZAÇÃO AMPLIADA DO FLYER - CAMPO 16:9 NÍTIDO SEM DESFOCAR */}
+            {/* MODAL DE VISUALIZAÇÃO AMPLIADA DO FLYER — CONTORNO ADAPTADO À PROPORÇÃO REAL */}
             {previewFlyer && (
                 <div
-                    className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-2 sm:p-6 flex items-center justify-center no-print"
+                    className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center no-print"
                     onClick={() => setPreviewFlyer(null)}
                 >
                     <div
-                        className="relative w-full max-w-5xl aspect-[16/9] max-h-[90vh] rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border border-white/20 bg-neutral-950 flex flex-col justify-between animate-fade-in select-none"
+                        className="relative max-w-[94vw] max-h-[92vh] rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl border-2 border-white/25 bg-neutral-950 flex flex-col justify-between animate-fade-in select-none"
+                        style={{
+                            aspectRatio: String(getFlyerRatio(previewFlyer)),
+                            height: getFlyerRatio(previewFlyer) <= 1 ? 'min(88vh, 820px)' : 'auto',
+                            width: getFlyerRatio(previewFlyer) > 1 ? 'min(92vw, 1024px)' : 'auto'
+                        }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* Imagem de Fundo com desfoque suave para preenchimento de cinema nas abas laterais */}
+                        {/* Imagem Principal NÍTIDA encaixada perfeitamente no contorno */}
                         <img
                             src={previewFlyer.imagemUrl}
-                            alt=""
-                            aria-hidden="true"
-                            className="absolute inset-0 w-full h-full object-cover filter blur-3xl opacity-25 scale-110 pointer-events-none"
+                            alt={previewFlyer.titulo}
+                            className="absolute inset-0 w-full h-full object-contain bg-neutral-950"
+                            style={{ imageRendering: '-webkit-optimize-contrast' }}
                         />
 
-                        {/* Imagem Principal Central NÍTIDA em Alta Resolução SEM DESFOCAR */}
-                        <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-6 z-10 pointer-events-none">
-                            <img
-                                src={previewFlyer.imagemUrl}
-                                alt={previewFlyer.titulo}
-                                className="max-h-full max-w-full object-contain rounded-xl shadow-2xl pointer-events-auto"
-                                style={{ imageRendering: '-webkit-optimize-contrast' }}
-                            />
-                        </div>
-
-                        {/* Barra Superior com Tags e Botões de Ação */}
-                        <div className="relative z-20 p-4 sm:p-6 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/40 to-transparent">
-                            <div className="flex items-center gap-2">
+                        {/* Barra Superior com Tags, Vigência e Botões de Ação */}
+                        <div className="relative z-20 p-3.5 sm:p-5 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 via-black/40 to-transparent">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <span className="px-3 py-1 rounded-md text-[10px] sm:text-xs font-black uppercase tracking-wider bg-[#E3000F] text-white shadow-lg">
                                     {previewFlyer.tag || 'CAMPANHA'}
                                 </span>
-                                <span className="px-2.5 py-1 rounded-md text-[10px] sm:text-xs font-bold text-white/90 bg-black/60 backdrop-blur-sm border border-white/10">
-                                    {previewFlyer.data}
-                                </span>
+                                {formatFlyerVigencia(previewFlyer) && (
+                                    <span className="px-2.5 py-1 rounded-md text-[10px] sm:text-xs font-bold text-white/90 bg-black/60 backdrop-blur-sm border border-white/10">
+                                        {formatFlyerVigencia(previewFlyer)}
+                                    </span>
+                                )}
                             </div>
 
                             <div className="flex items-center gap-2">
