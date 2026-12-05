@@ -154,6 +154,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         return { customBundles: [], deletedIds: [], editedMap: {} };
     });
     const [isBundleModalOpen, setIsBundleModalOpen] = useState(false);
+    const [selectedAcessorioMarca, setSelectedAcessorioMarca] = useState('TODAS');
     const [editingBundleId, setEditingBundleId] = useState(null);
     const [bundleFormData, setBundleFormData] = useState({
         marca: 'SAMSUNG',
@@ -938,41 +939,50 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         ]
     };
 
-    // Destaques Avulsos da Lâmina MULTI FRIDAY (12/11 a 30/11) e Produtos Amazon (19/11 a 30/11)
-    const MULTI_FRIDAY_POR_MARCA = {
-        SAMSUNG: [
-            { item: 'GALAXY FIT3', de: 'R$ 429', por: 'R$ 349', parcelas: '21x R$ 17 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL BUDS CORE', de: 'R$ 349', por: 'R$ 289', parcelas: '21x R$ 14 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL BUDS FE', de: 'R$ 499', por: 'R$ 399', parcelas: '21x R$ 19 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL BUDS 3 FE', de: 'R$ 999', por: 'R$ 799', parcelas: '21x R$ 39 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'FONE TWS GAL BUDS4', de: 'R$ 1.499', por: 'R$ 1.299', parcelas: '21x R$ 62 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL BUDS3', de: 'R$ 1.699', por: 'R$ 1.399', parcelas: '21x R$ 67 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'FONE TWS GAL BUDS4 PRO', de: 'R$ 1.799', por: 'R$ 1.499', parcelas: '21x R$ 72 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL BUDS3 PRO', de: 'R$ 2.199', por: 'R$ 1.899', parcelas: '21x R$ 91 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL TAB A11 PLUS 128GB (WIFI)', de: 'R$ 2.149', por: 'R$ 1.399', parcelas: '21x R$ 67 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 8 40MM LTE', de: 'R$ 1.799', por: 'R$ 1.599', parcelas: '21x R$ 77 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 8 44MM LTE', de: 'R$ 1.999', por: 'R$ 1.699', parcelas: '21x R$ 81 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 7 40MM LTE', de: 'R$ 2.799', por: 'R$ 1.899', parcelas: '21x R$ 91 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 8 CLASSIC 46MM LTE', de: 'R$ 3.699', por: 'R$ 1.999', parcelas: '21x R$ 96 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH ULTRA 2025 47MM LTE', de: 'R$ 2.999', por: 'R$ 1.999', parcelas: '21x R$ 96 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 7 44MM LTE', de: 'R$ 2.999', por: 'R$ 2.099', parcelas: '21x R$ 100 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 9 40MM LTE', de: 'R$ 2.499', por: 'R$ 2.299', parcelas: '21x R$ 110 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH 9 44MM LTE', de: 'R$ 2.699', por: 'R$ 2.499', parcelas: '21x R$ 119 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'GAL WATCH ULTRA2 47MM LTE', de: 'R$ 3.999', por: 'R$ 2.999', parcelas: '21x R$ 143 s/ juros', vigencia: '12/11 até 30/11' }
-        ],
-        MOTOROLA: [
-            { item: 'MOTO WATCH FIT', de: 'R$ 999', por: 'R$ 399', parcelas: '21x R$ 19 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'MOTO BUDS LOOP', de: 'R$ 999', por: 'R$ 499', parcelas: '21x R$ 24 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'MOTO BUDS LOOP SWAROVSKI', de: 'R$ 1.299', por: 'R$ 499', parcelas: '21x R$ 24 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'MOTO WATCH BY POLAR', de: 'R$ 1.499', por: 'R$ 699', parcelas: '21x R$ 34 s/ juros', vigencia: '12/11 até 30/11' }
-        ],
-        APPLE: [
-            { item: 'CARTEIRA SUPORTE MAGSAFE CUSTOMIC', de: 'R$ 149', por: 'R$ 99', parcelas: '12x R$ 9 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'BATERIA EXTERNA SLIM MAGSAFE GEONAV USBC 5000MAH', de: 'R$ 199', por: 'R$ 149', parcelas: '12x R$ 13 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'ALÇA CABO USBC USBC 60W CUSTOMIC', de: 'R$ 149', por: 'R$ 99', parcelas: '12x R$ 9 s/ juros', vigencia: '12/11 até 30/11' },
-            { item: 'ALÇA CUSTOMIC CROSSBODY CORRENTE / 6MM', de: 'R$ 149', por: 'R$ 99', parcelas: '12x R$ 9 s/ juros', vigencia: '12/11 até 30/11' }
-        ]
-    };
+    // Promomemo Acessórios — Dezembro V2 (Alteração de Preço Pré-Pago / Avulso)
+    const PROMOMEMO_ACESSORIOS_DEZEMBRO = [
+        // SAMSUNG — 12.11.2026 a 06.12.2026
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'GALAXY FIT3 SAMSUNG', codigos: '62529;62856', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 349,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL BUDS CORE', codigos: '62831;62832', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 289,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL BUDS FE', codigos: '62488;62697', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 399,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL BUDS 3 FE', codigos: '62833;62834', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 799,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'FONE TWS SSG GAL BUDS4', codigos: '62929;62930', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.299,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL BUDS3', codigos: '62811;62812', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.399,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'FONE TWS SSG GAL BUDS4 PRO', codigos: '62931;62932', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.499,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL BUDS3 PRO', codigos: '62813;62814', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.899,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 8 40MM LTE', codigos: '19267;19274', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.599,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 8 44MM LTE', codigos: '19266;19273', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.699,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 7 40MM LTE', codigos: '18957;18958', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.899,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 8 CLASSIC 46MM LTE', codigos: '19268', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.999,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH ULTRA 2025 47MM LTE', codigos: '19270;19269', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.999,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH ULTRA 47MM LTE', codigos: '18959;18960;18961', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 1.999,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 7 44MM LTE', codigos: '18955;18956', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 2.099,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 9 40MM LTE', codigos: '19609;19608', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 2.299,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH 9 44MM LTE', codigos: '19620;19598', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 2.499,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL WATCH ULTRA2 47MM LTE', codigos: '19599;19618', alteracao: false, vigencia: '12.11.2026 a 06.12.2026', por: 'R$ 2.999,00' },
+        // SAMSUNG — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'SAMSUNG', item: 'SSG GAL TAB S10 LITE 128GB (WIFI)', codigos: '90020', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 2.699,00' },
+        // CUSTOMIC — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'CUSTOMIC', item: 'ALÇA CABO USBC USBC 60W', codigos: '62784;62785', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 99,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'CUSTOMIC', item: 'ALÇA CUSTOMIC CROSSBODY CORRENTE', codigos: '62993', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 99,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'CUSTOMIC', item: 'ALÇA CROSSBODY 6MM CUSTOMIC', codigos: '62781;62782;62783', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 99,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'CUSTOMIC', item: 'CARTEIRA SUPORTE MAGSAFE CUSTOMIC', codigos: '62775;62776;62777;62778;62779;62780', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 99,00' },
+        // GEONAV — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'GEONAV', item: 'LAMPADA INTELIGENTE WIFI RGB DICROICA HI GEONAV', codigos: '62101', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 49,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'GEONAV', item: 'LAMPADA INTELIGENTE WIFI RGB E27 HI GEONAV', codigos: '62107', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 49,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'GEONAV', item: 'SUPORTE VEICULAR MAGNETICO UNIVERSAL GEONAV', codigos: '62035', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 49,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'GEONAV', item: 'CONTROLE GAMER SEM FIO GEONAV', codigos: '62503', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 129,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'GEONAV', item: 'BATERIA EXTERNA SLIM MAGSAFE GEONAV USBC 5000MAH', codigos: '62880', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 169,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'GEONAV', item: 'LUMINARIA MESA INTELIGENTE WIFI GEONAV', codigos: '62399', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 269,00' },
+        // ELSYS — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'ELSYS', item: 'FECHADURA DIGITAL ELSYS SOBREP TECNO', codigos: '62836', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 599,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'ELSYS', item: 'FECHADURA DIGITAL EMBUTI ELSYS 4000B', codigos: '62835', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 699,00' },
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'ELSYS', item: 'FECHADURA DIGITAL EMBUTIR SAMBA', codigos: '62837', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 1.099,00' },
+        // EPSON — 01.12.2026 a 06.01.2027 (Alteração Dezembro)
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'EPSON', item: 'PROJETOR LASER SMART EF21 EPSON', codigos: '90019', alteracao: true, vigencia: '01.12.2026 a 06.01.2027', por: 'R$ 2.999,00' },
+        // WAP — 01.12.2026 a 15.12.2026 (Alteração Dezembro)
+        { regional: 'NACIONAL', canal: 'LOJA PRÓPRIA | LOJA ONLINE', fabricante: 'WAP', item: 'ROBO ASPIRADOR W90 WAP', codigos: '62809', alteracao: true, vigencia: '01.12.2026 a 15.12.2026', por: 'R$ 499,00' }
+    ];
 
     // Sincronizar com documento de flyers e bundles na nuvem (Oracle / GEEK_DOCS)
     useEffect(() => {
@@ -1071,19 +1081,16 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
         return acc;
     }, {});
 
-    const ACTIVE_MULTI_FRIDAY_POR_MARCA = ['SAMSUNG', 'MOTOROLA', 'APPLE'].reduce((acc, marca) => {
-        acc[marca] = (MULTI_FRIDAY_POR_MARCA[marca] || []).filter(mf => isOfferStillValid(mf, todaySP));
-        return acc;
-    }, {});
-
-    const totalActiveMultiFriday = Object.values(ACTIVE_MULTI_FRIDAY_POR_MARCA).reduce((sum, arr) => sum + arr.length, 0);
+    const ACTIVE_ACESSORIOS_DEZEMBRO = PROMOMEMO_ACESSORIOS_DEZEMBRO.filter(item => isOfferStillValid(item, todaySP));
+    const totalActiveAcessorios = ACTIVE_ACESSORIOS_DEZEMBRO.length;
+    const ACESSORIOS_FABRICANTES = Array.from(new Set(ACTIVE_ACESSORIOS_DEZEMBRO.map(i => i.fabricante)));
     const isMultiFridayAvulsoActive = todaySP <= '2026-11-30';
 
     useEffect(() => {
-        if (bundleSubFilter === 'MULTI_FRIDAY' && totalActiveMultiFriday === 0) {
+        if (bundleSubFilter === 'ACESSORIOS_AVULSOS' && totalActiveAcessorios === 0) {
             setBundleSubFilter('TODOS');
         }
-    }, [bundleSubFilter, totalActiveMultiFriday]);
+    }, [bundleSubFilter, totalActiveAcessorios]);
 
     useEffect(() => {
         const currentBrandCount = (ACTIVE_BUNDLES_POR_MARCA[selectedBundleBrand] || []).length;
@@ -1832,7 +1839,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                                 { id: 'TODOS', label: 'Todos os Bundles' },
                                 { id: 'RELOGIOS & FONES', label: 'RELOGIOS & FONES' },
                                 { id: 'CAPAS CUSTOMIC & LAUT', label: 'Capas MagSafe' },
-                                ...(totalActiveMultiFriday > 0 ? [{ id: 'MULTI_FRIDAY', label: 'Lâmina Multi Friday (Avulso)' }] : [])
+                                ...(totalActiveAcessorios > 0 ? [{ id: 'ACESSORIOS_AVULSOS', label: `Acessórios Avulsos (${totalActiveAcessorios})` }] : [])
                             ].map((tab) => (
                                 <button
                                     key={tab.id}
@@ -1851,6 +1858,7 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                     </div>
 
                     {/* CARDS RESUMO DAS 3 MARCAS (GERADOS DINAMICAMENTE APENAS COM OFERTAS VIGENTES) */}
+                    {bundleSubFilter !== 'ACESSORIOS_AVULSOS' && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 w-full max-w-full min-w-0">
                         {['SAMSUNG', 'MOTOROLA', 'APPLE'].map((marca) => {
                             const listaModelos = ACTIVE_BUNDLES_POR_MARCA[marca] || [];
@@ -1892,49 +1900,110 @@ export function Geek({ geekDocs = [], setGeekDocs, isGerente, globalUser, update
                             );
                         })}
                     </div>
+                    )}
 
-                    {/* LISTAGEM DETALHADA DOS BUNDLES DA MARCA SELECIONADA */}
-                    {bundleSubFilter === 'MULTI_FRIDAY' && totalActiveMultiFriday > 0 ? (
-                        <div className="space-y-3.5 pt-1 min-w-0 max-w-full">
-                            <div className="flex items-center justify-between flex-wrap gap-2 min-w-0">
-                                <h4 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 break-words">
-                                    <Tag size={16} className="text-[#E3000F] shrink-0" />
-                                    <span>Ofertas Avulsas Multi Friday — {selectedBundleBrand}</span>
-                                </h4>
-                                <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-                                    Parcelamento em até 21x sem juros
-                                </span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 w-full max-w-full min-w-0">
-                                {(ACTIVE_MULTI_FRIDAY_POR_MARCA[selectedBundleBrand] || [])
-                                    .filter(item => !bundleSearch.trim() || item.item.toLowerCase().includes(bundleSearch.trim().toLowerCase()))
-                                    .map((mf, i) => (
-                                        <div key={i} className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 flex flex-col justify-between gap-2.5 min-w-0 max-w-full overflow-hidden">
-                                            <div className="min-w-0">
-                                                <span className="text-xs font-semibold text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 px-2.5 py-0.5 rounded-md inline-block">
-                                                    Multi Friday • {mf.vigencia}
-                                                </span>
-                                                <h5 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 mt-2 break-words">
-                                                    {mf.item}
-                                                </h5>
-                                            </div>
-                                            <div className="flex items-end justify-between flex-wrap gap-2 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800">
-                                                <div>
-                                                    <span className="block text-xs text-neutral-400 line-through font-medium">
-                                                        De: {mf.de}
+                    {/* LISTAGEM DETALHADA DOS BUNDLES OU ACESSÓRIOS AVULSOS (PROMOMEMO DEZEMBRO V2) */}
+                    {bundleSubFilter === 'ACESSORIOS_AVULSOS' && totalActiveAcessorios > 0 ? (
+                        (() => {
+                            const query = bundleSearch.trim().toLowerCase();
+                            const filtrados = ACTIVE_ACESSORIOS_DEZEMBRO.filter(item => {
+                                if (selectedAcessorioMarca !== 'TODAS' && item.fabricante !== selectedAcessorioMarca) return false;
+                                if (!query) return true;
+                                return (
+                                    item.item.toLowerCase().includes(query) ||
+                                    item.fabricante.toLowerCase().includes(query) ||
+                                    item.codigos.toLowerCase().includes(query) ||
+                                    item.por.toLowerCase().includes(query)
+                                );
+                            });
+
+                            return (
+                                <div className="space-y-4 pt-1 min-w-0 max-w-full">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                                        <h4 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 break-words">
+                                            <Tag size={16} className="text-[#E3000F] shrink-0" />
+                                            <span>Promomemo Acessórios — Dezembro V2 (Alteração de Preço Pré-Pago)</span>
+                                        </h4>
+                                        <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+                                            Regional Nacional • Loja Própria | Loja Online
+                                        </span>
+                                    </div>
+
+                                    {/* Filtro rápido por Fabricante */}
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        {['TODAS', ...ACESSORIOS_FABRICANTES].map((fab) => {
+                                            const count = fab === 'TODAS'
+                                                ? ACTIVE_ACESSORIOS_DEZEMBRO.length
+                                                : ACTIVE_ACESSORIOS_DEZEMBRO.filter(i => i.fabricante === fab).length;
+                                            const isSel = selectedAcessorioMarca === fab;
+                                            return (
+                                                <button
+                                                    key={fab}
+                                                    type="button"
+                                                    onClick={() => setSelectedAcessorioMarca(fab)}
+                                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border flex items-center gap-1.5 ${
+                                                        isSel
+                                                            ? 'bg-[#E3000F] text-white border-[#E3000F] shadow-sm'
+                                                            : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-700'
+                                                    }`}
+                                                >
+                                                    <span>{fab}</span>
+                                                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                                        isSel ? 'bg-black/25 text-white' : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
+                                                    }`}>
+                                                        {count}
                                                     </span>
-                                                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                                                        Por: {mf.por}
-                                                    </span>
-                                                </div>
-                                                <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 bg-neutral-200/60 dark:bg-neutral-800 px-2.5 py-1 rounded-lg">
-                                                    {mf.parcelas}
-                                                </span>
-                                            </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {filtrados.length === 0 ? (
+                                        <div className="p-8 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                                            Nenhum acessório encontrado para o filtro atual.
                                         </div>
-                                    ))}
-                            </div>
-                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 w-full max-w-full min-w-0">
+                                            {filtrados.map((ac, i) => (
+                                                <div key={`${ac.codigos}-${i}`} className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 flex flex-col justify-between gap-3 min-w-0 max-w-full overflow-hidden">
+                                                    <div className="min-w-0 space-y-1.5">
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                            <span className="text-[11px] font-bold uppercase tracking-wide text-neutral-700 dark:text-neutral-200 bg-neutral-200/80 dark:bg-neutral-800 px-2 py-0.5 rounded-md">
+                                                                {ac.fabricante}
+                                                            </span>
+                                                            {ac.alteracao && (
+                                                                <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 rounded-md">
+                                                                    Alteração Dez
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <h5 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 leading-snug break-words">
+                                                            {ac.item}
+                                                        </h5>
+                                                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono break-all">
+                                                            SAP: <span className="font-semibold text-neutral-700 dark:text-neutral-300">{ac.codigos}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-end justify-between flex-wrap gap-2 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800">
+                                                        <div>
+                                                            <span className="block text-[10px] uppercase tracking-wide text-neutral-400 font-semibold">
+                                                                Pré-Pago / Avulso
+                                                            </span>
+                                                            <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
+                                                                {ac.por}
+                                                            </span>
+                                                        </div>
+                                                        <span className="text-[11px] font-semibold text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 px-2.5 py-1 rounded-lg">
+                                                            {ac.vigencia}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()
                     ) : (
                         (() => {
                             const query = bundleSearch.trim().toLowerCase();
