@@ -1068,8 +1068,8 @@ export function Campanha({
               <table className="w-full text-left border-collapse text-xs whitespace-nowrap min-w-[600px]">
               <thead className="bg-neutral-900 text-white dark:bg-black">
                 <tr>
-                  <th className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center w-12">#</th>
-                  <th className="px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800">Colaborador / Vendedor</th>
+                  <th className="sticky left-0 z-20 bg-neutral-900 dark:bg-black px-2 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 text-center w-14 min-w-[56px] max-w-[56px]">#</th>
+                  <th className="sticky left-14 z-20 bg-neutral-900 dark:bg-black px-3.5 py-3 font-bold uppercase tracking-wider border-r border-neutral-800 shadow-[2px_0_6px_rgba(0,0,0,0.25)]">Colaborador / Vendedor</th>
                   {(() => {
                     if (activeCampanhaForStatus.tipoCampanha === "BALAO") {
                       const reqs = getComboRequisitos(activeCampanhaForStatus);
@@ -1122,24 +1122,30 @@ export function Campanha({
                   return (
                     <tr
                       key={seller.nome}
-                      className={`hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors border-b border-neutral-100 dark:border-neutral-800/80 ${
+                      className={`group hover:bg-neutral-50 dark:hover:bg-neutral-800/60 transition-colors border-b border-neutral-100 dark:border-neutral-800/80 ${
                         isTop1 ? "bg-amber-500/5 font-bold" : ""
                       }`}
                     >
-                      <td className="px-3.5 py-3 text-center font-black">
+                      <td className={`sticky left-0 z-10 px-2 py-3 text-center font-black w-14 min-w-[56px] max-w-[56px] border-r border-neutral-100 dark:border-neutral-800/80 transition-colors ${
+                        isTop1 ? "bg-amber-50 dark:bg-neutral-900" : "bg-white dark:bg-neutral-900"
+                      } group-hover:bg-neutral-50 dark:group-hover:bg-neutral-800`}>
                         {isTop1 ? "🥇 1º" : isTop2 ? "🥈 2º" : isTop3 ? "🥉 3º" : `${idx + 1}º`}
                       </td>
-                      <td className="px-3.5 py-3 font-extrabold text-neutral-800 dark:text-neutral-100 flex items-center gap-2">
-                        <span>{getFirstName(seller.nome)}</span>
-                        {seller.temAceite ? (
-                          <span className="text-[10px] text-[#E3000F] font-bold" title="Aceite Confirmado">
-                            <CheckCircle2 size={13} className="inline shrink-0" />
-                          </span>
-                        ) : (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 font-bold uppercase">
-                            Pendente
-                          </span>
-                        )}
+                      <td className={`sticky left-14 z-10 px-3.5 py-3 font-extrabold text-neutral-800 dark:text-neutral-100 border-r border-neutral-100 dark:border-neutral-800/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_6px_rgba(0,0,0,0.35)] transition-colors ${
+                        isTop1 ? "bg-amber-50 dark:bg-neutral-900" : "bg-white dark:bg-neutral-900"
+                      } group-hover:bg-neutral-50 dark:group-hover:bg-neutral-800`}>
+                        <div className="flex items-center gap-2">
+                          <span>{getFirstName(seller.nome)}</span>
+                          {seller.temAceite ? (
+                            <span className="text-[10px] text-[#E3000F] font-bold" title="Aceite Confirmado">
+                              <CheckCircle2 size={13} className="inline shrink-0" />
+                            </span>
+                          ) : (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 font-bold uppercase">
+                              Pendente
+                            </span>
+                          )}
+                        </div>
                       </td>
                       {activeCampanhaForStatus.tipoCampanha === "BALAO" ? (
                         (() => {
