@@ -612,7 +612,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                     </div>
                                     <div className="space-y-3.5 sm:space-y-4 mt-auto">
                                         <ProgressBar label="Seguro (Proteção Móvel)" realizado={getSellerMetrics(selectedSeller).volSeguro} meta={individualMetas.seguro} {...trendProps} />
-                                        <ProgressBar label="Anexação M-Play" realizado={getSellerMetrics(selectedSeller).volMPlay} meta={individualMetas.mplay} {...trendProps} />
+                                        <ProgressBar label="M-Play" realizado={getSellerMetrics(selectedSeller).volMPlay} meta={individualMetas.mplay} {...trendProps} />
                                         <ProgressBar label="Trocafy" realizado={getSellerMetrics(selectedSeller).volTrocafy} meta={individualMetas.trocafy} {...trendProps} />
                                         <ProgressBar label="Equipamento MESH" realizado={getSellerMetrics(selectedSeller).volMesh} meta={individualMetas.mesh} {...trendProps} />
                                     </div>
