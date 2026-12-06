@@ -503,15 +503,71 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                         <h3 className="font-bold text-white text-sm sm:text-lg uppercase tracking-wide">UR-Residencial</h3>
                                     </div>
                                     <div className="mb-5 sm:mb-8"><ProgressBar label="UR TOTAL (Fibra + TV)" realizado={getSellerMetrics(selectedSeller).volUrTotal} meta={individualMetas.urTotal} isDark={true} {...trendProps} /></div>
-                                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 mt-auto pt-4 sm:pt-6 border-t border-neutral-700 dark:border-neutral-800">
-                                        <div className="flex flex-col justify-center bg-neutral-800/80 dark:bg-neutral-800 p-3 sm:p-4 rounded-2xl border border-neutral-700/50 hover:bg-neutral-800 transition-colors">
-                                            <span className="text-[10px] sm:text-xs font-bold text-neutral-400 uppercase tracking-wider mb-1.5 sm:mb-2 flex items-center gap-1"><Zap size={13} className="text-[#E3000F]" />Fibras</span>
-                                            <div className="flex items-baseline gap-1"><span className="text-2xl sm:text-4xl font-black text-white leading-none">{getSellerMetrics(selectedSeller).volFibra}</span><span className="text-xs sm:text-sm font-bold text-neutral-500 dark:text-neutral-400 mb-0.5">/ {Number.isInteger(individualMetas.fibra) ? individualMetas.fibra : individualMetas.fibra.toFixed(1)}</span></div>
-                                        </div>
-                                        <div className="flex flex-col justify-center bg-neutral-800/80 dark:bg-neutral-800 p-3 sm:p-4 rounded-2xl border border-neutral-700/50 hover:bg-neutral-800 transition-colors">
-                                            <span className="text-[10px] sm:text-xs font-bold text-neutral-400 uppercase tracking-wider mb-1.5 sm:mb-2 flex items-center gap-1"><MonitorPlay size={13} className="text-[#E3000F]" /> TV BOX</span>
-                                            <div className="flex items-baseline gap-1"><span className="text-2xl sm:text-4xl font-black text-white leading-none">{getSellerMetrics(selectedSeller).volTv}</span><span className="text-xs sm:text-sm font-bold text-neutral-500 dark:text-neutral-400 mb-0.5">/ {Number.isInteger(individualMetas.tv) ? individualMetas.tv : individualMetas.tv.toFixed(1)}</span></div>
-                                        </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-auto pt-4 sm:pt-6 border-t border-neutral-700 dark:border-neutral-800">
+                                        {[
+                                            {
+                                                key: 'fibra',
+                                                label: 'Fibras',
+                                                icon: <Zap size={13} className="text-[#E3000F]" />,
+                                                real: Number(getSellerMetrics(selectedSeller).volFibra) || 0,
+                                                meta: Number(individualMetas.fibra) || 0
+                                            },
+                                            {
+                                                key: 'tv',
+                                                label: 'TV BOX',
+                                                icon: <MonitorPlay size={13} className="text-[#E3000F]" />,
+                                                real: Number(getSellerMetrics(selectedSeller).volTv) || 0,
+                                                meta: Number(individualMetas.tv) || 0
+                                            }
+                                        ].map((item) => {
+                                            const pct = item.meta > 0 ? Math.round((item.real / item.meta) * 100) : 0;
+                                            const barPct = Math.min(pct, 100);
+                                            const hasTrend = isCurrentMonth && trendElapsedDays > 0 && trendTotalDays > 0 && item.meta > 0;
+                                            const ritmo = hasTrend ? (item.real / trendElapsedDays) : 0;
+                                            const projecao = hasTrend ? Math.round(ritmo * trendTotalDays) : item.real;
+                                            const tendenciaPct = hasTrend ? Math.round((projecao / item.meta) * 100) : pct;
+                                            const badgeClass = tendenciaPct >= 100
+                                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                                                : tendenciaPct >= 80
+                                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                                    : 'bg-rose-500/20 text-rose-300 border-rose-500/30';
+
+                                            return (
+                                                <div key={item.key} className="flex flex-col justify-between bg-neutral-800/80 dark:bg-neutral-800 p-3 sm:p-4 rounded-2xl border border-neutral-700/50 hover:bg-neutral-800 transition-colors">
+                                                    <div>
+                                                        <div className="flex items-center justify-between gap-1.5 mb-1.5 sm:mb-2">
+                                                            <span className="text-[10px] sm:text-xs font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1">
+                                                                {item.icon} {item.label}
+                                                            </span>
+                                                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${pct >= 100 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}`}>
+                                                                {pct}%
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-baseline gap-1 mb-2">
+                                                            <span className="text-2xl sm:text-3xl font-black text-white leading-none">{item.real}</span>
+                                                            <span className="text-xs sm:text-sm font-bold text-neutral-400 mb-0.5">
+                                                                / {Number.isInteger(item.meta) ? item.meta : item.meta.toFixed(1)}
+                                                            </span>
+                                                        </div>
+                                                        <div className="w-full bg-neutral-700/70 rounded-full h-1.5 overflow-hidden">
+                                                            <div className={`${pct >= 100 ? 'bg-green-500' : 'bg-[#E3000F]'} h-full rounded-full transition-all duration-1000`} style={{ width: `${barPct}%` }} />
+                                                        </div>
+                                                    </div>
+
+                                                    {hasTrend && (
+                                                        <div className="mt-2.5 pt-2 border-t border-neutral-700/60 flex flex-col gap-1.5">
+                                                            <div className="flex items-center justify-between gap-1 text-[10px] text-neutral-300">
+                                                                <span>Projeção: <strong className="text-white font-black">{projecao}</strong></span>
+                                                                <span className="text-neutral-400">({ritmo.toFixed(1)}/dia)</span>
+                                                            </div>
+                                                            <span className={`text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border text-center ${badgeClass}`}>
+                                                                Tendência: {tendenciaPct}%
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
 

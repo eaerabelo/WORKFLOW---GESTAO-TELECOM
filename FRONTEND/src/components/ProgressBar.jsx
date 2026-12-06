@@ -21,7 +21,10 @@ export const ProgressBar = ({ label, realizado, meta, isDark = false, isCurrency
     const bgBar = isDark ? 'bg-neutral-800 dark:bg-neutral-700' : 'bg-neutral-100 dark:bg-neutral-800';
     const fillBar = displayPct >= 100 ? 'bg-green-500' : 'bg-[#E3000F]';
     const textMain = isDark ? 'text-white' : 'text-neutral-800 dark:text-neutral-100';
-    const textSub = isDark ? 'text-neutral-400' : 'text-neutral-500 dark:text-neutral-400';
+    const textSub = isDark ? 'text-neutral-300' : 'text-neutral-600 dark:text-neutral-400';
+    const textProjLabel = isDark ? 'text-neutral-300' : 'text-neutral-600 dark:text-neutral-400';
+    const textProjValue = isDark ? 'text-white' : 'text-neutral-900 dark:text-neutral-100';
+    const textProjMeta = isDark ? 'text-neutral-400' : 'text-neutral-500 dark:text-neutral-400';
     
     const formattedRealizado = isCurrency ? applyCurrencyMask(realVal) : realVal;
     const formattedMeta = isCurrency ? applyCurrencyMask(metaVal) : (Number.isInteger(metaVal) ? metaVal : metaVal.toFixed(1));
@@ -49,10 +52,10 @@ export const ProgressBar = ({ label, realizado, meta, isDark = false, isCurrency
             </div>
             {hasTrendCalc && (
                 <div className="flex flex-wrap items-center justify-between mt-1.5 gap-1.5 sm:gap-2">
-                    <div className="flex items-center gap-1.5 text-[9px] sm:text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 min-w-0 truncate">
+                    <div className={`flex items-center gap-1.5 text-[9px] sm:text-[10px] font-semibold min-w-0 truncate ${textProjLabel}`}>
                         <span>Projeção:</span>
-                        <strong className="text-neutral-800 dark:text-neutral-100 font-black">{formattedProjecao}</strong>
-                        <span className="text-[8.5px] sm:text-[9.5px] text-neutral-400 dark:text-neutral-500 font-normal">
+                        <strong className={`font-black ${textProjValue}`}>{formattedProjecao}</strong>
+                        <span className={`text-[8.5px] sm:text-[9.5px] font-normal ${textProjMeta}`}>
                             (Dia {elapsedDays}/{totalDays} • {formattedRitmo}/dia)
                         </span>
                     </div>
