@@ -631,7 +631,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
 
                                     const statusItems = [
                                         {
-                                            label: 'ATIVAÇÕES PURAS',
+                                            label: 'ATIVAÇÕES',
                                             qtd: qtdAtivacao,
                                             pct: pctAtivacao,
                                             barColor: 'bg-[#E3000F]',
@@ -662,7 +662,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                                     </div>
                                                     <div className="min-w-0">
                                                         <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-xs sm:text-sm uppercase tracking-wide truncate">STATUS DE OPERAÇÕES</h3>
-                                                        <p className="text-[9.5px] sm:text-[10px] font-medium text-neutral-400 dark:text-neutral-500 truncate">Ativação Pura, Migrações e Portabilidade</p>
+                                                        <p className="text-[9.5px] sm:text-[10px] font-medium text-neutral-400 dark:text-neutral-500 truncate">Ativações, Migrações e Portabilidade</p>
                                                     </div>
                                                 </div>
                                                 <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider px-2 sm:px-2.5 py-1 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700 shrink-0">
