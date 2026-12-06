@@ -1064,7 +1064,7 @@ export function Campanha({
             <div className="sm:hidden text-[10.5px] font-bold text-neutral-400 dark:text-neutral-500 flex items-center gap-1.5 px-1">
               <span>👉 Deslize horizontalmente para ver todos os indicadores e pontos</span>
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-800 custom-scrollbar touch-pan-x w-full max-w-full min-w-0">
+            <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-800 custom-scrollbar touch-auto w-full max-w-full min-w-0">
               <table className="w-full text-left border-collapse text-xs whitespace-nowrap min-w-[600px]">
               <thead className="bg-neutral-900 text-white dark:bg-black">
                 <tr>
