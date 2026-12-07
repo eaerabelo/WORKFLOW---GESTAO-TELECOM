@@ -612,6 +612,18 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
             let comissaoAparelho = 0;
             let comissaoSeguro = 0;
 
+            const breakdownMap = {
+                pos: { id: 'pos', label: 'Pós-Pago', sublabel: 'Planos Pós Titular / Conta', qtd: 0, bruto: 0, receita: 0, cor: 'bg-rose-500', badge: 'Base + Bônus' },
+                controle: { id: 'controle', label: 'Controle & Flex', sublabel: 'Planos Controle e Flex', qtd: 0, bruto: 0, receita: 0, cor: 'bg-amber-500', badge: 'Base + Bônus' },
+                aparelho: { id: 'aparelho', label: 'Aparelho', sublabel: 'Valor Líquido 5% sobre Pré-Pago', qtd: 0, bruto: 0, receita: 0, cor: 'bg-blue-500', badge: '5% Líq.' },
+                acessorio: { id: 'acessorio', label: 'Acessórios & Película', sublabel: 'Valor Líquido 15% sobre Pré-Pago', qtd: 0, bruto: 0, receita: 0, cor: 'bg-indigo-500', badge: '15% Líq.' },
+                seguro: { id: 'seguro', label: 'Seguro', sublabel: 'Proteção Móvel / Aparelho', qtd: 0, bruto: 0, receita: 0, cor: 'bg-emerald-500', badge: '40% Líq.' },
+                fibra: { id: 'fibra', label: 'Fibra / Banda Larga', sublabel: 'Residencial Fibra & Virtua', qtd: 0, bruto: 0, receita: 0, cor: 'bg-cyan-500', badge: 'Residencial' },
+                tv: { id: 'tv', label: 'TV / TV Box', sublabel: 'TV Cabo, TV Box & Soundbox', qtd: 0, bruto: 0, receita: 0, cor: 'bg-purple-500', badge: 'Residencial' },
+                pme: { id: 'pme', label: 'PME / PJ', sublabel: 'Planos Empresariais', qtd: 0, bruto: 0, receita: 0, cor: 'bg-teal-500', badge: '100% Base' },
+                outros: { id: 'outros', label: 'Dep. / BL Móvel / Outros', sublabel: 'Dependente, BL Móvel, Fixo e demais', qtd: 0, bruto: 0, receita: 0, cor: 'bg-neutral-500', badge: 'Demais' }
+            };
+
             sellerSales.forEach((sale) => {
                 const resApi = (resultados || []).find(r => r.id === sale.id);
                 const receitaBase = resApi ? resApi.receitaBase : calcularReceitaProdutoLocal(sale, pctAtingimentoMplay);
@@ -625,6 +637,7 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
 
                 if (tipoOp === 'DOWNGRADE') return;
                 const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE');
+                const valorBrutoVenda = Number(sale.valorBruto !== undefined ? sale.valorBruto : sale.receita) || 0;
 
                 if (port === 'SIM' && !isUpgradeOrSidegrade) volPortabilidade += q;
                 if (combo.includes('MULTI')) volMulti += q;
@@ -641,7 +654,7 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
 
                 if (pBase.includes('ACESSORIO') || pBase.includes('ACESSÓRIO') || pBase.includes('PELICULA') || pBase.includes('PELÍCULA')) {
                     volAcessorio += q;
-                    receitaAcessorio += Number(sale.valorBruto !== undefined ? sale.valorBruto : sale.receita) || 0;
+                    receitaAcessorio += valorBrutoVenda;
                 }
 
                 if (pBase.includes('FIBRA PME') || pBase.includes('UR PME') || pBase.includes('BL PME') || pBase.includes('VIRTUA PME')) {
@@ -689,9 +702,26 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
                     totalUr += q;
                 }
 
-                totalReceita += Number(sale.valorBruto !== undefined ? sale.valorBruto : sale.receita) || 0;
+                // Classificação exclusiva para Visão Detalhada de Receita por Indicador
+                let bucketKey = 'outros';
+                if (pBase.includes('APARELHO')) bucketKey = 'aparelho';
+                else if (pBase.includes('ACESSORIO') || pBase.includes('ACESSÓRIO') || pBase.includes('PELICULA') || pBase.includes('PELÍCULA')) bucketKey = 'acessorio';
+                else if (pBase === 'SEGURO' || pBase.startsWith('SEGURO ')) bucketKey = 'seguro';
+                else if (pBase.includes('PME')) bucketKey = 'pme';
+                else if (pBase.includes('FIBRA') || pBase.includes('VIRTUA') || pBase.includes('BANDA LARGA FIXA') || pBase.includes('BANDA LARGA RESIDENCIAL')) bucketKey = 'fibra';
+                else if (pBase.includes('TV') || pBase.includes('SOUNDBOX')) bucketKey = 'tv';
+                else if (pBase.includes('CONTROLE') || pBase.includes('FLEX')) bucketKey = 'controle';
+                else if ((pBase.includes('POS') || pBase.includes('PÓS')) && !pBase.includes('DEP')) bucketKey = 'pos';
+
+                breakdownMap[bucketKey].qtd += q;
+                breakdownMap[bucketKey].bruto += valorBrutoVenda;
+                breakdownMap[bucketKey].receita += receitaBase;
+
+                totalReceita += valorBrutoVenda;
                 totalComissao += receitaBase;
             });
+
+            const receitaDetalhada = Object.values(breakdownMap);
 
             const metaPos = (Number(activeMetas.posTotal) || 0) / divisor;
             const metaUr = (Number(activeMetas.urTotal) || (Number(activeMetas.fibra || 0) + Number(activeMetas.tv || 0))) / divisor;
@@ -802,6 +832,8 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
                     volAparelho, comissaoAparelho, volSeguro, comissaoSeguro,
                     pctAtingimentoAparelho, pctAtingimentoAcessorio, pctAtingimentoTmAcessorio, pctAtingimentoBlPme,
                     volAcessorio, receitaAcessorio,
+                    metaAparelho, metaAcessorio,
+                    receitaDetalhada,
                     isStoreLevelRole, selectedUserRole,
                     targetSeller
                 });
@@ -1314,6 +1346,222 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
                                 <div className="mt-5 pt-3.5 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between text-sm text-neutral-600 dark:text-neutral-300">
                                     <span className="font-semibold">Volume Total:</span>
                                     <span className="font-extrabold text-neutral-900 dark:text-neutral-100">{metrics.totalVendas} vendas computadas</span>
+                                </div>
+                            </div>
+
+                            {/* NOVA SEÇÃO 1: TRILHA DE FAIXAS — QUANTO FALTA PARA CHEGAR NA FAIXA 1, 2, 3 E 4 */}
+                            <div className="md:col-span-3 bg-white dark:bg-neutral-900 rounded-2xl p-5 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-extrabold text-neutral-800 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-2">
+                                            <Target size={18} className="text-[#E3000F]" />
+                                            <span>Meta por Faixa — Quanto Falta para Subir de Nível ({activeRegra.titulo})</span>
+                                        </h3>
+                                        <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium mt-0.5">
+                                            Base da meta {metrics.isStoreLevelRole ? 'da LOJA' : 'individual'}: <strong className="text-neutral-800 dark:text-neutral-100">{applyCurrencyMask(metrics.metaReceita || 0)}</strong> • Receita apurada atual: <strong className="text-emerald-600 dark:text-emerald-400">{applyCurrencyMask(metrics.totalComissao || 0)}</strong> ({metrics.pctAtingimento.toFixed(1)}%)
+                                        </p>
+                                    </div>
+                                    <span className="text-xs font-extrabold text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/15 border border-red-200/70 dark:border-[#E3000F]/30 px-3 py-1 rounded-full self-start sm:self-auto shrink-0">
+                                        {activeRegra.faixas.length} Faixas de Comissionamento
+                                    </span>
+                                </div>
+
+                                <div className={`grid grid-cols-1 sm:grid-cols-2 ${activeRegra.faixas.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3.5`}>
+                                    {activeRegra.faixas.map((faixa, idx) => {
+                                        const faixaNum = idx + 1;
+                                        const metaAlvoValor = (Number(metrics.metaReceita) || 0) * (faixa.min / 100);
+                                        const realizadoValor = Number(metrics.totalComissao) || 0;
+                                        const faltaValor = Math.max(0, metaAlvoValor - realizadoValor);
+                                        const progressoFaixa = metaAlvoValor > 0 ? Math.min(100, (realizadoValor / metaAlvoValor) * 100) : 0;
+                                        const atingida = metaAlvoValor > 0 && realizadoValor >= metaAlvoValor;
+                                        const nextFaixa = activeRegra.faixas[idx + 1];
+                                        const isFaixaAtual = atingida && (!nextFaixa || metrics.pctAtingimento < nextFaixa.min);
+                                        const previaNaFaixa = Math.min(metaAlvoValor * faixa.pct, activeRegra.teto || 6000);
+
+                                        return (
+                                            <div
+                                                key={faixa.label}
+                                                className={`rounded-xl p-4 border-2 transition-all flex flex-col justify-between gap-3 ${
+                                                    isFaixaAtual
+                                                        ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/25 shadow-sm'
+                                                        : atingida
+                                                            ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/20 dark:bg-emerald-950/10'
+                                                            : 'border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-950/40'
+                                                }`}
+                                            >
+                                                <div className="space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className={`text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md ${
+                                                            isFaixaAtual
+                                                                ? 'bg-emerald-600 text-white'
+                                                                : atingida
+                                                                    ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                                                                    : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200'
+                                                        }`}>
+                                                            Faixa {faixaNum}
+                                                        </span>
+                                                        <span className="text-sm font-black text-[#E3000F] tabular-nums">
+                                                            {faixa.texto}
+                                                        </span>
+                                                    </div>
+
+                                                    <div>
+                                                        <span className="block text-[11px] font-bold text-neutral-500 dark:text-neutral-400">
+                                                            Meta mínima ({faixa.min}%)
+                                                        </span>
+                                                        <div className="text-lg font-black text-neutral-900 dark:text-white tabular-nums">
+                                                            {applyCurrencyMask(metaAlvoValor)}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="w-full bg-neutral-200/80 dark:bg-neutral-800 rounded-full h-2 overflow-hidden">
+                                                        <div
+                                                            className={`h-full rounded-full transition-all duration-700 ${
+                                                                atingida ? 'bg-emerald-500' : 'bg-[#E3000F]'
+                                                            }`}
+                                                            style={{ width: `${progressoFaixa}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800 space-y-1">
+                                                    {atingida ? (
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                                                <CheckCircle2 size={14} /> {isFaixaAtual ? 'Faixa Atual' : 'Alcançada'}
+                                                            </span>
+                                                            <span className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 tabular-nums">
+                                                                100%
+                                                            </span>
+                                                        </div>
+                                                    ) : (
+                                                        <div>
+                                                            <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                                                                Falta para Faixa {faixaNum}
+                                                            </span>
+                                                            <div className="text-sm font-black text-[#E3000F] tabular-nums">
+                                                                +{applyCurrencyMask(faltaValor)}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium flex items-center justify-between">
+                                                        <span>Prévia ao bater:</span>
+                                                        <strong className="text-neutral-800 dark:text-neutral-200 tabular-nums">{applyCurrencyMask(previaNaFaixa)}</strong>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {!metrics.elegivel && (
+                                    <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 font-semibold flex flex-wrap items-center gap-x-4 gap-y-1">
+                                        <span className="font-black uppercase text-amber-700 dark:text-amber-300">Gatilhos pendentes (mín. 80%):</span>
+                                        {metrics.pctAtingimento < 80 && (
+                                            <span>Receita: falta <strong>{applyCurrencyMask(Math.max(0, (metrics.metaReceita * 0.8) - metrics.totalComissao))}</strong></span>
+                                        )}
+                                        {metrics.pctAtingimentoPos < 80 && (
+                                            <span>Gross Móvel: falta <strong>{Math.max(0, Math.ceil(metrics.metaPos * 0.8) - metrics.totalPos)} un</strong></span>
+                                        )}
+                                        {!activeRegra.isGeekEligibility && metrics.pctAtingimentoUr < 80 && (
+                                            <span>Residencial: falta <strong>{Math.max(0, Math.ceil(metrics.metaUr * 0.8) - metrics.totalUr)} un</strong></span>
+                                        )}
+                                        {activeRegra.isGeekEligibility && metrics.pctAtingimentoAcessorio < 80 && (
+                                            <span>Acessórios: falta <strong>{Math.max(0, Math.ceil((metrics.metaAcessorio || 0) * 0.8) - metrics.volAcessorio)} un</strong></span>
+                                        )}
+                                        {activeRegra.isGeekEligibility && metrics.pctAtingimentoAparelho < 80 && (
+                                            <span>Aparelhos: falta <strong>{Math.max(0, Math.ceil((metrics.metaAparelho || 0) * 0.8) - metrics.volAparelho)} un</strong></span>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* NOVA SEÇÃO 2: VISÃO DETALHADA DA RECEITA POR INDICADOR */}
+                            <div className="md:col-span-3 bg-white dark:bg-neutral-900 rounded-2xl p-5 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-extrabold text-neutral-800 dark:text-neutral-100 uppercase tracking-wider flex items-center gap-2">
+                                            <DollarSign size={18} className="text-[#E3000F]" />
+                                            <span>Visão Detalhada da Receita por Indicador</span>
+                                        </h3>
+                                        <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium mt-0.5">
+                                            Acompanhe exatamente quanto cada indicador (Pós, Controle, Aparelho, Acessório e demais) está gerando na sua base de RV.
+                                        </p>
+                                    </div>
+                                    <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800/50 px-3 py-1 rounded-full self-start sm:self-auto shrink-0 tabular-nums">
+                                        Base RV Total: {applyCurrencyMask(metrics.totalComissao || 0)}
+                                    </span>
+                                </div>
+
+                                <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead>
+                                            <tr className="bg-neutral-900 dark:bg-black text-white uppercase tracking-wider text-[11px]">
+                                                <th className="px-4 py-3 font-bold">Indicador</th>
+                                                <th className="px-3 py-3 font-bold text-center">Qtd.</th>
+                                                <th className="px-4 py-3 font-bold text-right">Valor Bruto / Pré-Pago</th>
+                                                <th className="px-4 py-3 font-bold text-right">Receita Apurada (Base RV)</th>
+                                                <th className="px-4 py-3 font-bold text-right min-w-[140px]">Participação</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                                            {(metrics.receitaDetalhada || []).map((row) => {
+                                                const share = metrics.totalComissao > 0 ? (row.receita / metrics.totalComissao) * 100 : 0;
+                                                return (
+                                                    <tr key={row.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors">
+                                                        <td className="px-4 py-3">
+                                                            <div className="flex items-center gap-2.5">
+                                                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${row.cor}`} />
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                                        <span className="font-extrabold text-neutral-900 dark:text-neutral-100">{row.label}</span>
+                                                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
+                                                                            {row.badge}
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="text-[11px] text-neutral-500 dark:text-neutral-400 block">{row.sublabel}</span>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-3 py-3 text-center font-bold tabular-nums text-neutral-800 dark:text-neutral-200">
+                                                            {row.qtd}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-neutral-600 dark:text-neutral-300">
+                                                            {applyCurrencyMask(row.bruto)}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                                                            {applyCurrencyMask(row.receita)}
+                                                        </td>
+                                                        <td className="px-4 py-3">
+                                                            <div className="flex items-center justify-end gap-2">
+                                                                <div className="w-20 bg-neutral-100 dark:bg-neutral-800 rounded-full h-2 overflow-hidden shrink-0">
+                                                                    <div className={`h-full rounded-full ${row.cor}`} style={{ width: `${Math.min(100, share)}%` }} />
+                                                                </div>
+                                                                <span className="font-extrabold text-neutral-700 dark:text-neutral-200 tabular-nums w-11 text-right">
+                                                                    {share.toFixed(1)}%
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr className="bg-neutral-100/90 dark:bg-neutral-800/80 font-black text-neutral-900 dark:text-white border-t-2 border-neutral-200 dark:border-neutral-700">
+                                                <td className="px-4 py-3 uppercase tracking-wider">Total Geral</td>
+                                                <td className="px-3 py-3 text-center tabular-nums">
+                                                    {(metrics.receitaDetalhada || []).reduce((s, r) => s + r.qtd, 0)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums">
+                                                    {applyCurrencyMask(metrics.totalReceita || 0)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                                    {applyCurrencyMask(metrics.totalComissao || 0)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums">100,0%</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
                                 </div>
                             </div>
 
