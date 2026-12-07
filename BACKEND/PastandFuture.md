@@ -804,3 +804,4 @@ Este documento serve como a nossa **Única Fonte de Verdade (Single Source of Tr
 - 2026-12-05: [CAMPANHA - MODO BALAO] Cada pontuacao de qualquer venda pontuada agora ja conta e libera baloes no Estoure e Ganhe (1 ponto = 1 balao), liberando pontuacao individual tambem para Seguro e Acessorio; o combo conjunto (ex: Aparelho + Seguro + Acessorio) valida a venda de Aparelho (padrao 3 pts).
 - 2026-12-05: [CAMPANHA] Fixadas colunas de posicao (#) e Colaborador / Vendedor (sticky left com fundo solido e sombra) durante rolagem lateral da tabela de apuracao.
 - 2026-12-07: [VENDA] Atualizados rotulos na Venda Individual e Venda Conjunta: "Valor Bruto" -> "Valor Pre-Pago" e "Comissao / Vendedor" -> "VALOR LIQUIDO 5%" (Aparelho) e "VALOR LIQUIDO 15%" (Acessorios/Pelicula).
+- 2026-12-07: [SCRIPTS] Adicionado script "Solicitacao Contestacao" com campos de GED, vencimento da fatura, mensalidade, valor a contestar e prazo de 5 dias uteis.

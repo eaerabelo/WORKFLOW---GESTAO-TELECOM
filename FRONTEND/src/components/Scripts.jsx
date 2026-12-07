@@ -97,6 +97,10 @@ export const Scripts = ({ globalUser, usersDB = {} }) => {
         {
             title: 'Cancelamento por Óbito',
             text: `Boa tarde! Caros\n\nPor favor efetuar o cancelamento do contrato abaixo:\n\nContrato: \nCliente: \nCPF: \n\nResponsável pela notificação do óbito:\nNome: \nGRAU PARENTESCO: \nCPF: \n\n${signature}`
+        },
+        {
+            title: 'Solicitação Contestação',
+            text: `<<<<<<<< SOLICITAÇÃO CONTESTAÇÃO >>>>>\n\nCLIENTE EM LOJA AFIRMA QUE VALORES DE SEU CONTRATO DIVERGEM DOS VALORES DE FATURA , SOLICITO VALOR DE CONTESTAÇÃO SOBRE ESSA DIVERGENCIA, CONTRATO QUE ESTA DIGITALIZADO CONFERE [GED:], COM OS VALORES QUE CLIENTE TEM PASSADO ,MAS DIVERGEM NA FATURA\n\nCONTESTAÇÃO FATURA : {VENCIMENTO FATURA}\n SOBRE A MENSALIDADE: {VALOR FATURA}\n VALOR A CONTESTAR : {VALOR A SER RETIRADO}\n\nSEGUE ANALISE,TEMPO DIRECIONADO AO CLIENTE 5 DIAS UTEIS\n\n${signature}`
         }
     ];
 
