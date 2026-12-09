@@ -18,7 +18,7 @@ export const PRODUTOS_POR_CATEGORIA = {
     'MÓVEL': [
         'POS 50GB', 'POS 100GB', 'POS 150GB', 'POS 200GB', 'POS 300GB', 'POS 500GB',
         'CONTROLE 40GB', 'CONTROLE 45GB', 'CONTROLE 45GB GAMER',
-        'DEPENDENTE', 'FLEX', 'POS PME',
+        'DEPENDENTE', 'FLEX', 'POS PME', 'BANDA LARGA MÓVEL',
         'POS 60GB', 'POS 50GB GAMING'
     ],
     'RESIDENCIAL': [
@@ -33,6 +33,9 @@ export const PRODUTOS_POR_CATEGORIA = {
 
 const detectCategoria = (prod) => {
     const p = String(prod || '').toUpperCase();
+    if (p.includes('MÓVEL') || p.includes('MOVEL') || p === 'BANDA LARGA' || p === 'BL') {
+        return 'MÓVEL';
+    }
     if (p.includes('FIBRA') || p.includes('TV') || p.includes('SOUNDBOX') || p.includes('PONTO ADICIONAL') || p.includes('FIXO') || p.includes('MESH')) {
         return 'RESIDENCIAL';
     }
@@ -136,6 +139,9 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
     const isMovelProduct = (p) => {
         const prod = String(p || '').toUpperCase();
+        if ((prod.includes('BANDA LARGA') || prod === 'BL') && !prod.includes('RESIDENCIAL') && !prod.includes('FIXA')) {
+            return true;
+        }
         return ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE'].some(term => prod.includes(term));
     };
 
@@ -179,6 +185,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     ];
 
     const calculatePrice = (produto, combo, subOption) => {
+        // Banda Larga Móvel tem receita digitada manualmente pelo vendedor
+        if (produto === 'BANDA LARGA MÓVEL' || produto === 'BANDA LARGA') return null;
         if (PRICING_MOVEL[produto]) return PRICING_MOVEL[produto][combo] || PRICING_MOVEL[produto]['SINGLE'];
         if (produto === 'FIBRA' && subOption) {
             const fibraOverrides = {
@@ -652,7 +660,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             const isItemResidential = isResidencialProduct(item.produtoBase || item.produto);
             const finalBaixaImediata = isTvProduct(item.produtoBase || item.produto) && Boolean(item.baixaImediata);
             const pBase = String(item.produtoBase || item.produto || '').toUpperCase();
-            const isTitularCandidate = !mainTitularFound && (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('CONTROLE')) && !pBase.includes('DEPENDENTE') && !pBase.includes('DEP');
+            const isTitularCandidate = !mainTitularFound && (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('CONTROLE') || pBase.includes('BANDA LARGA')) && !pBase.includes('DEPENDENTE') && !pBase.includes('DEP');
 
             let itemAdicionais = [];
             if (isTitularCandidate) {

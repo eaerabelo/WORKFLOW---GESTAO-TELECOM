@@ -163,9 +163,9 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                     else depPg += q;
                     if (isPort) { portabilidade += q; portabilidadePos += q; }
                 }
-                else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) bl += q;
+                else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) bl += q;
                 else if (pBase.includes('FIBRA PME') || pBase.includes('UR PME')) urPme += q;
-                else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) fibra += q;
+                else if (pBase.includes('FIBRA') || pBase.includes('NET VIRTUA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA')) fibra += q;
                 else if (pBase.includes('TV-BOX')) tvBox += q;
                 else if (pBase.includes('TV+') || pBase.includes('TV')) tv += q;
                 else if (pBase.includes('FIXO') || pBase.includes('NET FONE')) fixo += q;
@@ -176,16 +176,16 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 else if (pBase.includes('PELÍCULA') || pBase.includes('PELICULA')) { pelicula += q; }
 
                 // RASTREAMENTO ESPECÍFICO DE RECEITAS DE MÓVEL
-                if ((pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('PME') || pBase === 'PME') && !pBase.includes('APARELHO') && !pBase.includes('FIBRA')) {
+                if ((pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('PME') || pBase === 'PME' || ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA'))) && !pBase.includes('APARELHO') && !pBase.includes('FIBRA')) {
                     receitaPos += rec;
                 } else if (pBase.includes('CONTROLE') || pBase.includes('FLEX')) {
                     receitaControle += rec;
                 }
 
                 // RASTREAMENTO ESPECÍFICO DE RECEITAS RESIDENCIAIS
-                if (pBase.includes('FIBRA PME') || pBase.includes('UR PME') || ((pBase.includes('FIBRA') || pBase.includes('BANDA LARGA')) && (pBase.includes('PME') || op.includes('PME')))) {
+                if ((pBase.includes('FIBRA PME') || pBase.includes('UR PME') || ((pBase.includes('FIBRA') || pBase.includes('BANDA LARGA')) && (pBase.includes('PME') || op.includes('PME')))) && !pBase.includes('MÓVEL') && !pBase.includes('MOVEL')) {
                     receitaFibraPme += rec;
-                } else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) {
+                } else if (pBase.includes('FIBRA') || pBase.includes('NET VIRTUA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA')) {
                     receitaFibra += rec;
                 }
 
@@ -224,7 +224,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 if (sale.mplay === 'SIM') {
                     mplay += 1;
                     if (pBase.includes('CONTROLE') || pBase.includes('FLEX')) mplayControle += 1;
-                    else if (pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP')) mplayPos += 1;
+                    else if (pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('BANDA LARGA')) mplayPos += 1;
                 }
             });
 
@@ -270,19 +270,38 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         }
 
         // 2º Passo: Cálculo e Redistribuição Dinâmica da Meta do Dia com Acúmulo de Gaps nos Dias Restantes
-        const generatedRows = [];
-        let realizedBeforeDay = 0;
-        let basePlannedBeforeToday = 0;
-        let todayMetaGross = 0;
-
-        // Saldo real restante p/ os dias futuros (absorve todos os gaps passados + saldo ainda em aberto de hoje)
-        const totalRealizedThroughToday = isFutureMonthCalc ? 0 : accumulatedGross;
-        let futureRemainingPool = Math.max(0, metaGross - totalRealizedThroughToday);
-        let futureWorkingDaysLeft = isCurrentMonthCalc
+        const diasUteisRestantesHoje = isCurrentMonthCalc
+            ? workingDaysPattern.slice(Math.max(0, currentD - 1)).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPattern.filter(Boolean).length
+                : 0;
+        const diasUteisRestantesFuturos = isCurrentMonthCalc
             ? workingDaysPattern.slice(currentD).filter(Boolean).length
             : isFutureMonthCalc
                 ? workingDaysPattern.filter(Boolean).length
                 : 0;
+
+        const diasUteisFibraRestantesHoje = isCurrentMonthCalc
+            ? workingDaysPatternFibra.slice(Math.max(0, currentD - 1)).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPatternFibra.filter(Boolean).length
+                : 0;
+        const diasUteisFibraRestantesFuturos = isCurrentMonthCalc
+            ? workingDaysPatternFibra.slice(currentD).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPatternFibra.filter(Boolean).length
+                : 0;
+
+        const metaBaseInicial = metaGross > 0 && diasUteisMovel > 0 ? Math.ceil(metaGross / diasUteisMovel) : 0;
+        const faltaGrossAtual = Math.max(0, metaGross - sumTotals.grossDia);
+        const nextDaysMetaGross = metaGross > 0
+            ? (diasUteisRestantesFuturos > 0 ? Math.ceil(faltaGrossAtual / diasUteisRestantesFuturos) : faltaGrossAtual)
+            : 0;
+
+        const generatedRows = [];
+        let realizedBeforeDay = 0;
+        let basePlannedBeforeToday = 0;
+        let todayMetaGross = 0;
 
         for (let idx = 0; idx < rawDailyRows.length; idx++) {
             const r = rawDailyRows[idx];
@@ -314,11 +333,9 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 todayMetaGross = metaDia;
                 gapDia = metaGross > 0 ? (r.grossDia - metaDia) : null;
             } else {
-                // Dias futuros restantes: meta atualizada em tempo real com a redistribuição do gap acumulado
-                if (metaGross > 0 && r.isWorkingDay && futureWorkingDaysLeft > 0) {
-                    metaDia = Math.ceil(futureRemainingPool / futureWorkingDaysLeft);
-                    futureRemainingPool = Math.max(0, futureRemainingPool - metaDia);
-                    futureWorkingDaysLeft -= 1;
+                // Dias futuros restantes: exibe a meta diária atualizada em tempo real com a redistribuição uniforme do gap acumulado
+                if (metaGross > 0 && r.isWorkingDay && diasUteisRestantesFuturos > 0) {
+                    metaDia = nextDaysMetaGross;
                 }
                 gapDia = null;
             }
@@ -336,37 +353,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         }
 
         sumTotals.total = accumulatedGross;
-        // Na linha REALIZADO MÊS, metaDia exibe a meta total da loja p/ referência direta
-        sumTotals.metaDia = metaGross;
+        // metaDia é indicador de meta diária (não volume realizado), exibido nas linhas de Meta abaixo
+        sumTotals.metaDia = null;
 
-        const diasUteisRestantesHoje = isCurrentMonthCalc
-            ? workingDaysPattern.slice(Math.max(0, currentD - 1)).filter(Boolean).length
-            : isFutureMonthCalc
-                ? workingDaysPattern.filter(Boolean).length
-                : 0;
-        const diasUteisRestantesFuturos = isCurrentMonthCalc
-            ? workingDaysPattern.slice(currentD).filter(Boolean).length
-            : isFutureMonthCalc
-                ? workingDaysPattern.filter(Boolean).length
-                : 0;
-
-        const diasUteisFibraRestantesHoje = isCurrentMonthCalc
-            ? workingDaysPatternFibra.slice(Math.max(0, currentD - 1)).filter(Boolean).length
-            : isFutureMonthCalc
-                ? workingDaysPatternFibra.filter(Boolean).length
-                : 0;
-        const diasUteisFibraRestantesFuturos = isCurrentMonthCalc
-            ? workingDaysPatternFibra.slice(currentD).filter(Boolean).length
-            : isFutureMonthCalc
-                ? workingDaysPatternFibra.filter(Boolean).length
-                : 0;
-
-        const metaBaseInicial = metaGross > 0 && diasUteisMovel > 0 ? Math.ceil(metaGross / diasUteisMovel) : 0;
         const gapAcumuladoAteOntemGross = Math.max(0, basePlannedBeforeToday - totalsBeforeToday.grossDia);
-        const faltaGrossAtual = Math.max(0, metaGross - sumTotals.grossDia);
-        const nextDaysMetaGross = metaGross > 0
-            ? (diasUteisRestantesFuturos > 0 ? Math.ceil(faltaGrossAtual / diasUteisRestantesFuturos) : faltaGrossAtual)
-            : 0;
 
         return {
             rows: generatedRows,
@@ -793,7 +783,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
         const totalsRow = { 'DATA': 'REALIZADO MÊS' };
         COLUMNS.forEach(col => {
-            if (col.key === 'gapDia') totalsRow[col.label] = '-';
+            if (col.key === 'gapDia' || col.key === 'metaDia') totalsRow[col.label] = '-';
             else if (col.key === 'diasRestantes') totalsRow[col.label] = `${pacingInfo.diasUteisRestantesFuturos}d`;
             else totalsRow[col.label] = totals[col.key] ?? 0;
         });
@@ -810,6 +800,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         if (!pacingInfo.isPastMonth) {
             const metaHojeRow = { 'DATA': 'META HOJE (C/ GAP)' };
             COLUMNS.forEach(col => {
+                if (col.key === 'diasRestantes') {
+                    metaHojeRow[col.label] = `${pacingInfo.diasUteisRestantesHoje}d`;
+                    return;
+                }
                 const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
                 if (!rInfo.hasMeta || rInfo.metaHojeComGap === null) metaHojeRow[col.label] = '-';
                 else metaHojeRow[col.label] = col.isCurrency ? Number(rInfo.metaHojeComGap.toFixed(2)) : rInfo.metaHojeComGap;
@@ -818,6 +812,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
             const metaRestRow = { 'DATA': `META DIAS REST. (${pacingInfo.diasUteisRestantesFuturos}D)` };
             COLUMNS.forEach(col => {
+                if (col.key === 'diasRestantes') {
+                    metaRestRow[col.label] = `${pacingInfo.diasUteisRestantesFuturos}d`;
+                    return;
+                }
                 const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
                 if (!rInfo.hasMeta || rInfo.metaDiasRestantes === null) metaRestRow[col.label] = '-';
                 else metaRestRow[col.label] = col.isCurrency ? Number(rInfo.metaDiasRestantes.toFixed(2)) : rInfo.metaDiasRestantes;
@@ -827,7 +825,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
         const projRow = { 'DATA': 'PROJEÇÃO MÊS' };
         COLUMNS.forEach(col => {
-            if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+            if (col.key === 'gapDia' || col.key === 'diasRestantes' || col.key === 'metaDia') {
                 projRow[col.label] = '-';
                 return;
             }
@@ -840,7 +838,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
         const tendRow = { 'DATA': 'TENDÊNCIA (%)' };
         COLUMNS.forEach(col => {
-            if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+            if (col.key === 'gapDia' || col.key === 'diasRestantes' || col.key === 'metaDia') {
                 tendRow[col.label] = '-';
                 return;
             }
@@ -2359,7 +2357,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
                                     <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-neutral-700 dark:text-neutral-300">PROJEÇÃO MÊS</td>
                                     {COLUMNS.map(col => {
-                                        if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                                        if (col.key === 'gapDia' || col.key === 'diasRestantes' || col.key === 'metaDia') {
                                             return (
                                                 <td key={`proj-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900">
                                                     <span className="text-neutral-400 dark:text-neutral-600">-</span>
@@ -2381,7 +2379,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
                                     <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-emerald-600 dark:text-emerald-400">TENDÊNCIA (%)</td>
                                     {COLUMNS.map(col => {
-                                        if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                                        if (col.key === 'gapDia' || col.key === 'diasRestantes' || col.key === 'metaDia') {
                                             return (
                                                 <td key={`tend-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900">
                                                     <span className="text-neutral-400 dark:text-neutral-600">-</span>

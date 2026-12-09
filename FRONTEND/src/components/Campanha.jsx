@@ -581,8 +581,16 @@ export function Campanha({
         bundle[metricKey] += amount;
       };
 
-      // Fibra PF vs Fibra PME
-      if (pBase.includes("FIBRA") || pBase.includes("BANDA LARGA") || pBase === "BL") {
+      // Fibra PF vs Fibra PME (exclui Banda Larga Móvel)
+      const isBandaLargaFixa =
+        (pBase.includes("BANDA LARGA") || pBase === "BL") &&
+        (pBase.includes("RESIDENCIAL") || pBase.includes("FIXA"));
+      const isBandaLargaMovel =
+        (pBase.includes("BANDA LARGA") || pBase === "BL") &&
+        !pBase.includes("RESIDENCIAL") &&
+        !pBase.includes("FIXA");
+
+      if (pBase.includes("FIBRA") || pBase.includes("VIRTUA") || isBandaLargaFixa) {
         if (pBase.includes("PME") || op.includes("PME") || sub.includes("PME")) {
           addMetric("fibraPme", q);
         } else {
@@ -650,8 +658,8 @@ export function Campanha({
         addMetric("controle", q);
       }
 
-      // Gross / Portabilidade / Dep
-      if (pBase.includes("DEP") || pBase.includes("PORTABILIDADE") || pBase.includes("MIGRA")) {
+      // Gross / Portabilidade / Dep / Banda Larga Móvel
+      if (pBase.includes("DEP") || pBase.includes("PORTABILIDADE") || pBase.includes("MIGRA") || isBandaLargaMovel) {
         addMetric("gross", q);
       }
     });
