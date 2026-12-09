@@ -1,43 +1,38 @@
+export const SYSTEM_VERSION = 'v2.7.0';
+
 export const getLatestUpdate = async (req, res) => {
     try {
         const SYSTEM_UPDATES = {
-            version: 'v2.6.0',
-            title: 'BEM-VINDO AO WORKFLOW!',
-            subtitle: 'Conheça a visão geral do sistema e confira as últimas atualizações liberadas para a sua loja.',
+            version: SYSTEM_VERSION,
+            title: 'NOVIDADES DO WORKFLOW • v2.7.0',
+            subtitle: 'Confira as novas funcionalidades e melhorias acabadas de chegar na plataforma da sua loja.',
             features: [
                 {
-                    icon: 'Lock',
+                    icon: 'Home',
                     color: 'text-[#E3000F]',
-                    title: 'Segurança Reforçada na Tela de Entrada & 2FA',
-                    desc: 'A tela de login, cadastro e recuperação de senha foi 100% estabilizada! Agora o código OTP de 4 dígitos via e-mail corporativo funciona com alta disponibilidade, validação de titularidade do colaborador e criptografia avançada Bcrypt.',
+                    title: 'Nova Seção Principal: INÍCIO (Acesso Rápido, Meta Diária & Aniversariantes)',
+                    desc: 'Nova tela principal de abertura fixada no topo da aba lateral! Conta com identificação do colaborador e login, Barra de Ritmo da Meta Diária (Receita, Gross Móvel e Residencial), Aniversariantes do Mês na unidade e caixinhas de acesso rápido via JWT com favoritos fixáveis (★).',
                     roles: ['ALL']
                 },
                 {
-                    icon: 'LineChart',
-                    color: 'text-blue-500',
-                    title: 'Dashboard Loja Executivo & Gap de Meta',
-                    desc: 'Nova visão executiva estilo Power BI na aba [Resultado]! Acompanhe o Termômetro do Mês, Run Rate, análise exclusiva de Gap de Meta deixada do dia anterior, comparativo dia a dia no que a loja melhorou e gráfico diário de evolução.',
-                    roles: ['ALL']
-                },
-                {
-                    icon: 'Rocket',
-                    color: 'text-purple-500',
-                    title: 'Portabilidade Segregada: Port-In Pós vs Controle',
-                    desc: 'O painel de Resultado agora detalha a diferença exata de Portabilidade entre Port-In Pós e Port-In Controle, além das métricas dedicadas de M-Play Pós e M-Play Controle.',
-                    roles: ['ALL']
-                },
-                {
-                    icon: 'Target',
+                    icon: 'Globe',
                     color: 'text-emerald-500',
-                    title: 'Anexação & Rentabilidade: Receita Bruta e Normal',
-                    desc: 'Métricas de anexação aprofundadas por aparelho vendido (1:1 Película, 3:1 Acessórios, 1:1 Seguro, 1:1 Trocafy e Claro UP/Upgrades), com acompanhamento de Receita Bruta e Normal de aparelhos e acessórios.',
+                    title: 'Fibra PME Atualizada na Seção [Venda]',
+                    desc: 'Novas especificações e preenchimento automático de receita para Fibra PME (Venda Individual e Conjunta): 400 MEGA (R$ 79,90 Multi | R$ 99,90 Single), 600 MEGA (R$ 79,90 Multi | R$ 99,90 Single), 800 MEGA (R$ 109,90 Multi | R$ 149,90 Single) e 1 GIGA (R$ 199,90 Multi | R$ 299,90 Single).',
                     roles: ['ALL']
                 },
                 {
-                    icon: 'Users',
+                    icon: 'Calculator',
+                    color: 'text-blue-500',
+                    title: 'Fator RV: Meta por Faixa (1 a 4) & Receita por Indicador',
+                    desc: 'Acompanhe em tempo real o valor restante em R$ para atingir as Faixas 1, 2, 3 e 4 de remuneração variável, além da visão detalhada da receita por indicador.',
+                    roles: ['ALL']
+                },
+                {
+                    icon: 'Sparkles',
                     color: 'text-amber-500',
-                    title: 'Novos Módulos: Perfil Individual & Central de Ajuda',
-                    desc: 'Menu superior com pré-visualização de usuário e telas dedicadas: [Perfil] com busca automática de CEP, uniformes e Selo de Destaque automático; e [Ajuda] com 22 manuais passo a passo e scripts de argumentação de vendas.',
+                    title: 'Melhorias em Campanhas, Geek & Scripts',
+                    desc: 'Colunas fixas na rolagem lateral e Modo Balão em [Campanhas], controle automático de vigência em Bundles/Acessórios/Flyers no [Geek] e novo script de Solicitação de Contestação.',
                     roles: ['ALL']
                 }
             ]

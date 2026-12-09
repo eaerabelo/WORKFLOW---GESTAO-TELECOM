@@ -587,7 +587,7 @@ export const efetivarCadastro = async (req, res) => {
                     const upperUserKey = String(username || '').toUpperCase();
                     cfgDoc.userPreferences[upperUserKey] = {
                         ...(cfgDoc.userPreferences[upperUserKey] || {}),
-                        lastSeenUpdateVersion: 'v2.6.0'
+                        lastSeenUpdateVersion: 'v2.7.0'
                     };
                     const updatedDocStr = JSON.stringify(cfgDoc);
                     await conn.execute(

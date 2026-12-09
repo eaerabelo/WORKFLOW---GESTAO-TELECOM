@@ -416,3 +416,26 @@ export const clearDevInfraErrorsAPI = async () => {
     });
     return handleResponse(res);
 };
+
+// ============================================================================
+// INÍCIO (PAINEL DE ABERTURA VIA JWT)
+// ============================================================================
+export const fetchInicioOverviewAPI = async () => {
+    const storeId = getActiveStoreId();
+    const res = await authFetch(`${API_URL}/api/inicio?storeId=${encodeURIComponent(storeId)}&_t=${Date.now()}`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};
+
+export const toggleInicioFavoritoAPI = async (tab) => {
+    const storeId = getActiveStoreId();
+    const res = await authFetch(`${API_URL}/api/inicio/favoritos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ tab, storeId })
+    });
+    return handleResponse(res);
+};
+

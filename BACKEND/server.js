@@ -21,6 +21,7 @@ import updatesRoutes from './src/routes/updatesRoutes.js';
 import sistemasRoutes from './src/routes/sistemasRoutes.js';
 import colaboradoresRoutes from './src/routes/colaboradoresRoutes.js';
 import devRoutes from './src/routes/devRoutes.js';
+import inicioRoutes from './src/routes/inicioRoutes.js';
 import profileRoutes from './src/controllers/profile.js';
 import helpRoutes from './src/controllers/help.js';
 import helmet from 'helmet';
@@ -224,7 +225,8 @@ app.get('/api/status', async (req, res) => {
     }
 
     res.json({ 
-        status: 'online', 
+        status: 'online',
+        version: 'v2.7.0',
         message: '🚀 Servidor Backend do WorkFlow está rodando perfeitamente e conectado na Oracle!',
         timestamp: new Date().toISOString(),
         oracleDB: cachedHealth.oracleStatus,
@@ -274,6 +276,7 @@ app.post('/api/consultar-ia', requireAuth, consultarIA);
 // Rota de Autenticação (Pública)
 app.use('/api/auth', authRoutes);
 // Rotas Protegidas por JWT
+app.use('/api/inicio', requireAuth, inicioRoutes);
 app.use('/api/vendas', requireAuth, salesRoutes);
 app.use('/api/simcards', requireAuth, simcardRoutes);
 app.use('/api/reprovados', requireAuth, reprovadosRoutes);

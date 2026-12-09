@@ -706,7 +706,7 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                 setSelectedStore(finalStoreId);
             }
             if (userUpper) {
-                localStorage.setItem(`wf_seen_welcome_${String(userUpper).toUpperCase()}`, 'v2.6.0');
+                localStorage.setItem(`wf_seen_welcome_${String(userUpper).toUpperCase()}`, 'v2.7.0');
             }
 
             toast.success(
@@ -1157,7 +1157,7 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
 
                     {/* RODAPÉ DO CARD COM VERSÃO E TERMOS */}
                     <div className="mt-5 pt-3 border-t border-neutral-200 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-                        <span className="font-mono font-bold tracking-tight">WorkFlow v2.5.0</span>
+                        <span className="font-mono font-bold tracking-tight">WorkFlow v2.7.0</span>
                         <button
                             type="button"
                             onClick={() => setShowTermsModal(true)}

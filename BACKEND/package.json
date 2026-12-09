@@ -1,6 +1,6 @@
 {
     "name": "workflow-gestao-backend",
-    "version": "1.0.0",
+    "version": "2.7.0",
     "description": "Servidor e API do Painel de Gestão de Vendas",
     "main": "server.js",
     "type": "module",

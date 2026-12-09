@@ -52,11 +52,12 @@ import { Scripts } from './components/Scripts.jsx';
 import { FatorRvv } from './components/FatorRvv.jsx';
 import { Campanha, checkHasNewCampanha } from './components/Campanha.jsx';
 import { Tutorial } from './components/Tutorial.jsx';
-import { Atualizacoes } from './components/Atualizacoes.jsx';
+import { Atualizacoes, CURRENT_WELCOME_VERSION } from './components/Atualizacoes.jsx';
 import { AreaLojas } from './components/AreaLojas.jsx';
 import { Retencao } from './components/Retencao.jsx';
 import { Profile } from './components/profile.jsx';
 import { Help } from './components/help.jsx';
+import { Inicio } from './components/Inicio.jsx';
 import { WFLogoLoader } from './components/WFLogoLoader.jsx';
 import { SimCardIcon } from './components/SimCardIcon.jsx';
 import { DevStoreModal } from './components/DevStoreModal.jsx';
@@ -95,8 +96,8 @@ const SESSION_TIMEOUT_MS = 45 * 60 * 1000;
 export default function App() {
   // Define se o menu lateral estará aberto (Por padrão abre para PC e fecha para mobile)
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
-  // Aba ativa selecionada no painel principal
-  const [activeTab, setActiveTab] = useState('VENDA');
+  // Aba ativa selecionada no painel principal (Início como abertura principal do sistema)
+  const [activeTab, setActiveTab] = useState('INÍCIO');
 
   // --- ESTADOS DE MONITORAMENTO DO SERVIDOR ---
   const [isOffline, setIsOffline] = useState(false);
@@ -403,10 +404,32 @@ export default function App() {
     }
   };
 
-  // Estado do Modal de Wi-Fi
+  // Estado do Modal de Wi-Fi e reabertura manual de Atualizações
   const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [isUrReminderModalOpen, setIsUrReminderModalOpen] = useState(false);
+  const [manualUpdatesCounter, setManualUpdatesCounter] = useState(0);
+
+  // Notificação automática de nova versão do sistema (Sininho + Push Nativo)
+  useEffect(() => {
+    const userKey = String(globalUser?.username || '').trim().toUpperCase();
+    if (!userKey) return;
+    const notifStorageKey = `wf_notified_version_${userKey}`;
+    const lastNotifiedVer = localStorage.getItem(notifStorageKey);
+    if (lastNotifiedVer !== CURRENT_WELCOME_VERSION) {
+      const updateNotif = {
+        id: `sys-update-${CURRENT_WELCOME_VERSION}`,
+        title: `Sistema Atualizado • ${CURRENT_WELCOME_VERSION}`,
+        desc: 'Nova seção principal INÍCIO (Acesso Rápido, Meta Diária e Aniversariantes) e novas velocidades Fibra PME na Venda. Toque para ver detalhes!',
+        time: Date.now(),
+        read: false,
+        type: 'system_update',
+        targetTab: 'INÍCIO'
+      };
+      setNotifications(prev => [updateNotif, ...(Array.isArray(prev) ? prev : []).filter(n => n.id !== updateNotif.id)].slice(0, 25));
+      localStorage.setItem(notifStorageKey, CURRENT_WELCOME_VERSION);
+    }
+  }, [globalUser?.username]);
 
   // Persiste as notificações localmente e espelha automaticamente para a Notificação Nativa do PC / Celular
   useEffect(() => {
@@ -1406,7 +1429,7 @@ export default function App() {
           setSelectedSeller(null);
           localStorage.removeItem('sessionUser');
           localStorage.removeItem('jwt_token');
-          setActiveTab('VENDA');
+          setActiveTab('INÍCIO');
           toast.error(currentDbUser.onVacation ? 'Sua sessão foi encerrada por motivo de Férias.' : 'Sua conta foi suspensa temporariamente.', { duration: 6000 });
           return;
         }
@@ -1462,10 +1485,10 @@ export default function App() {
   // Redireciona caso tente acessar abas desativadas ou restritas
   useEffect(() => {
     if (activeTab === 'SISTEMAS') {
-      setActiveTab('VENDA');
+      setActiveTab('INÍCIO');
     }
     if (isVendedor && activeTab === 'RESULTADO') {
-      setActiveTab('VENDA');
+      setActiveTab('INÍCIO');
     }
   }, [isVendedor, activeTab]);
 
@@ -1528,11 +1551,11 @@ export default function App() {
       }
       setAuthModal({ isOpen: false, pendingAction: null, pendingId: null, requiredRole: null });
       setAuthCredentials({ user: '', password: '' });
-      if (activeTab === 'GESTÃO' && !['GERENTE', 'SENIOR', 'ADMINISTRAÇÃO', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO'].includes(userMatched.role)) setActiveTab('VENDA');
-      if (activeTab === 'ESCALA DE TRABALHO' && !['GERENTE', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userMatched.role)) setActiveTab('VENDA');
-      if (activeTab === 'PARCIAL & FECHAMENTO' && !['GERENTE', 'SENIOR', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO'].includes(userMatched.role)) setActiveTab('VENDA');
-      if (activeTab === 'ÁREA - LOJAS' && !['GERENTE', 'SENIOR', 'GEEK'].includes(userMatched.role)) setActiveTab('VENDA');
-      if (activeTab === 'RESULTADO' && (!userMatched.role || String(userMatched.role).trim().toUpperCase().includes('VENDEDOR'))) setActiveTab('VENDA');
+      if (activeTab === 'GESTÃO' && !['GERENTE', 'SENIOR', 'ADMINISTRAÇÃO', 'GEEK', 'JOVEM APRENDIZ', 'ASSISTENTE RELACIONAMENTO'].includes(userMatched.role)) setActiveTab('INÍCIO');
+      if (activeTab === 'ESCALA DE TRABALHO' && !['GERENTE', 'GEEK', 'COORDENADOR', 'ESPECIALISTA'].includes(userMatched.role)) setActiveTab('INÍCIO');
+      if (activeTab === 'PARCIAL & FECHAMENTO' && !['GERENTE', 'SENIOR', 'GEEK', 'ASSISTENTE RELACIONAMENTO', 'ADMINISTRAÇÃO'].includes(userMatched.role)) setActiveTab('INÍCIO');
+      if (activeTab === 'ÁREA - LOJAS' && !['GERENTE', 'SENIOR', 'GEEK'].includes(userMatched.role)) setActiveTab('INÍCIO');
+      if (activeTab === 'RESULTADO' && (!userMatched.role || String(userMatched.role).trim().toUpperCase().includes('VENDEDOR'))) setActiveTab('INÍCIO');
     } else {
       setAuthError('Usuário ou senha incorretos. Acesso negado.');
     }
@@ -1545,7 +1568,7 @@ export default function App() {
     setSelectedSeller(null);
     localStorage.removeItem('sessionUser');
     localStorage.removeItem('jwt_token');
-    if (activeTab === 'GESTÃO' || activeTab === 'ESCALA DE TRABALHO' || activeTab === 'ACESSOS' || activeTab === 'PARCIAL & FECHAMENTO' || activeTab === 'ÁREA - LOJAS' || activeTab === 'RESULTADO') setActiveTab('VENDA');
+    setActiveTab('INÍCIO');
   };
 
 
@@ -1628,7 +1651,14 @@ export default function App() {
       {/* Sidebar - Menu de Navegação Esquerdo */}
       <aside className={`${isSidebarOpen ? 'translate-x-0 w-72 sm:w-64' : '-translate-x-full w-72 sm:w-64 md:w-0 md:translate-x-0'} no-print overflow-hidden shrink-0 transition-all duration-500 ease-in-out bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 flex flex-col z-30 fixed md:relative top-0 left-0 h-full shadow-[4px_0_24px_rgba(0,0,0,0.08)] dark:shadow-none`}>
         <div className="h-14 sm:h-16 flex items-center justify-between px-4 sm:px-6 border-b border-neutral-100 dark:border-neutral-800 min-w-[17.5rem] sm:min-w-[16rem] shrink-0">
-          <div className="flex items-center text-[#E3000F] font-bold text-lg sm:text-xl tracking-tight whitespace-nowrap">
+          <div
+            onClick={() => {
+              setActiveTab('INÍCIO');
+              if (window.innerWidth < 768) setIsSidebarOpen(false);
+            }}
+            className="flex items-center text-[#E3000F] font-bold text-lg sm:text-xl tracking-tight whitespace-nowrap cursor-pointer select-none"
+            title="Ir para Início"
+          >
             <img src={wfLogo} alt="WorkFlow Logo" className="w-12 sm:w-16 h-auto m-0 object-contain -mr-1" />
             <span>WORKFLOW</span>
           </div>
@@ -1642,6 +1672,30 @@ export default function App() {
           </button>
         </div>
         <nav className="flex-1 overflow-y-auto py-3 sm:py-4 min-w-[17.5rem] sm:min-w-[16rem] scrollbar-hide">
+          {/* Seção Principal de Abertura fixada no topo da aba lateral */}
+          <div className="px-3 mb-3 pb-3 border-b border-neutral-100 dark:border-neutral-800/80">
+            <button
+              onClick={() => {
+                if (activeTab === 'INÍCIO') {
+                  setIsSidebarOpen(false);
+                } else {
+                  setActiveTab('INÍCIO');
+                }
+                if (window.innerWidth < 768) setIsSidebarOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[14px] sm:text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === 'INÍCIO' ? 'bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] shadow-sm' : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100/80 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-neutral-100'}`}
+              title={activeTab === 'INÍCIO' ? 'Clique para recolher o menu lateral' : 'Ir para Início'}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className={`shrink-0 ${activeTab === 'INÍCIO' ? 'text-[#E3000F]' : 'text-neutral-400 dark:text-neutral-500'}`}>
+                  <Home size={18} />
+                </span>
+                <span className="whitespace-nowrap truncate leading-snug">INÍCIO</span>
+              </div>
+              {activeTab === 'INÍCIO' && <ChevronRight size={16} className="shrink-0" />}
+            </button>
+          </div>
+
           <div className="px-4 mb-2.5 text-xs font-bold text-neutral-400 dark:text-neutral-500 tracking-wider whitespace-nowrap">MÓDULOS (A-Z)</div>
           <ul className="space-y-1 px-3">
             {sidebarSections.map((section) => {
@@ -1832,12 +1886,16 @@ export default function App() {
                           <div
                             key={notif.id}
                             onClick={() => {
+                              if (notif.type === 'system_update') {
+                                setManualUpdatesCounter(c => c + 1);
+                                setIsNotificationsOpen(false);
+                              }
                               if (notif.targetTab) {
                                 setActiveTab(notif.targetTab);
                                 setIsNotificationsOpen(false);
                               }
                             }}
-                            className={`p-4 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors ${notif.targetTab ? 'cursor-pointer' : ''} ${!notif.read ? 'bg-red-50/30 dark:bg-[#E3000F]/5' : ''}`}
+                            className={`p-4 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors ${(notif.targetTab || notif.type === 'system_update') ? 'cursor-pointer' : ''} ${!notif.read ? 'bg-red-50/30 dark:bg-[#E3000F]/5' : ''}`}
                           >
                             <div className="flex gap-3">
                               <div className={`mt-0.5 w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${notif.type === 'parcial' ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' : 
@@ -1940,7 +1998,17 @@ export default function App() {
         <div className="flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden print:overflow-visible print:h-auto print:block print:p-0 print:bg-white p-1.5 sm:p-4 lg:p-8 bg-neutral-50 dark:bg-neutral-950 print-area-wrapper transition-colors duration-500">
 
           {/* Roteador/Renderizador do Conteúdo Principal conforme as Abas ativas */}
-          {activeTab === 'GESTÃO' ? (
+          {activeTab === 'INÍCIO' ? (
+            <Inicio
+              globalUser={globalUser}
+              usersDB={usersDB}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onOpenProfile={() => setStandaloneView('PROFILE')}
+              onOpenTutorial={() => setIsTutorialOpen(true)}
+              hasNewCampanha={hasNewCampanha}
+              hasNewGeek={hasNewGeek}
+            />
+          ) : activeTab === 'GESTÃO' ? (
             <Gestao hasAccess={hasMetaAccess} canEdit={canEditMeta} setAuthModal={setAuthModal} goalsDB={goalsDB} setGoalsDB={setGoalsDB} currentYYYYMM={currentYYYYMM} usersDB={usersDB} salesData={salesData} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
           ) : activeTab === 'VENDA' ? (
             <Venda salesData={salesData} setSalesData={handleSetSalesData} isVendedor={isVendedor} globalUser={globalUser} usersDB={usersDB} globalMonth={globalMonth} />
@@ -1956,7 +2024,15 @@ export default function App() {
             isGerente ? (
               <Acessos setScheduleData={setScheduleData} setMonthlyOverrides={setMonthlyOverrides} setReprovadosData={handleSetReprovadosData} globalUser={globalUser} usersDB={usersDB} isGerente={isGerente} />
             ) : (
-              <Venda salesData={salesData} setSalesData={handleSetSalesData} isVendedor={isVendedor} globalUser={globalUser} usersDB={usersDB} globalMonth={globalMonth} />
+              <Inicio
+                globalUser={globalUser}
+                usersDB={usersDB}
+                onNavigateTab={(tab) => setActiveTab(tab)}
+                onOpenProfile={() => setStandaloneView('PROFILE')}
+                onOpenTutorial={() => setIsTutorialOpen(true)}
+                hasNewCampanha={hasNewCampanha}
+                hasNewGeek={hasNewGeek}
+              />
             )
           ) : activeTab === 'UR-RESIDENCIAL' ? (
             <UrResidencial salesData={salesData} setSalesData={handleSetSalesData} globalUser={globalUser} isGerente={isGerente} usersDB={usersDB} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
@@ -2002,8 +2078,8 @@ export default function App() {
 
         <footer className="w-full bg-white dark:bg-neutral-900 border-t border-neutral-200 dark:border-neutral-800 py-3 shrink-0 no-print flex items-center justify-center transition-colors duration-500">
           <p className="text-[10px] sm:text-xs text-neutral-400 font-semibold tracking-widest uppercase text-center px-4 whitespace-nowrap">
-            <span className="hidden sm:inline">&copy; 2026 Todos os direitos reservados <span className="text-[#E3000F] mx-1">-</span> v2.5.0 <span className="text-[#E3000F] mx-1">-</span> Plataforma Integrada de Gestão Telecom</span>
-            <span className="sm:hidden">&copy; 2026 - v2.5.0 - Gestão Telecom</span>
+            <span className="hidden sm:inline">&copy; 2026 Todos os direitos reservados <span className="text-[#E3000F] mx-1">-</span> <button type="button" onClick={() => setManualUpdatesCounter(c => c + 1)} className="hover:text-[#E3000F] transition-colors font-bold cursor-pointer" title="Ver novidades desta versão">{CURRENT_WELCOME_VERSION}</button> <span className="text-[#E3000F] mx-1">-</span> Plataforma Integrada de Gestão Telecom</span>
+            <span className="sm:hidden">&copy; 2026 - <button type="button" onClick={() => setManualUpdatesCounter(c => c + 1)} className="hover:text-[#E3000F] transition-colors font-bold cursor-pointer">{CURRENT_WELCOME_VERSION}</button> - Gestão Telecom</span>
           </p>
         </footer>
       </main>
@@ -2109,7 +2185,7 @@ export default function App() {
       )}
 
       {/* MODAL DE ATUALIZAÇÕES (NOVIDADES) EXTRAÍDO */}
-      <Atualizacoes globalUser={globalUser} updateUserProfile={updateUserProfile} usersDB={usersDB} isBackendReady={isBackendReady} />
+      <Atualizacoes globalUser={globalUser} updateUserProfile={updateUserProfile} usersDB={usersDB} isBackendReady={isBackendReady} manualOpenCounter={manualUpdatesCounter} />
 
       {/* MODAL DE INSTALAÇÃO DO APP NO iOS / iPHONE / SAFARI */}
       {isIosInstallModalOpen && (

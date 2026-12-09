@@ -527,7 +527,7 @@ export function Acessos({
                 <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-3">
                   Matriz de Permissões Telecom
                   <span className="text-xs px-2.5 py-1 rounded-md bg-neutral-800 text-neutral-300 border border-neutral-700 font-mono font-bold">
-                    v2.5.0
+                    v2.7.0
                   </span>
                 </h1>
                 <p className="text-xs sm:text-sm text-neutral-300 max-w-2xl leading-relaxed">

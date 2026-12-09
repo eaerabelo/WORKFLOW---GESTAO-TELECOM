@@ -15,54 +15,62 @@ const ICON_MAP = {
 };
 
 // Versão da recepção de Boas-Vindas e Atualizações (exibida para novos usuários e novas versões)
-const CURRENT_WELCOME_VERSION = 'v2.6.0';
+export const CURRENT_WELCOME_VERSION = 'v2.7.0';
 
 const DEFAULT_WELCOME_UPDATES = {
     version: CURRENT_WELCOME_VERSION,
-    title: 'BEM-VINDO AO WORKFLOW!',
-    subtitle: 'Conheça a visão geral do sistema e confira as novas atualizações liberadas para a sua loja.',
+    title: 'NOVIDADES DO WORKFLOW • v2.7.0',
+    subtitle: 'Confira as novas funcionalidades e melhorias liberadas para a sua loja.',
     features: [
         {
-            icon: 'CalendarDays',
-            color: 'text-[#E3000F]',
-            title: 'Nova Matriz Tecnológica de Escala (6x1 e 5x2 — 42h)',
-            desc: 'Escala mensal por siglas oficiais (T, M, I, N, F), sugestor automático em loop, carga horária de 42h na 5x2, exportação Excel e impressão A4 Paisagem.',
-            roles: ['ALL']
-        },
-        {
-            icon: 'Layers',
-            color: 'text-indigo-500',
-            title: 'Hub Geek — Bundles Oficiais & Códigos SAP',
-            desc: 'Consulta rápida de ofertas conjuntas Samsung, Motorola e Apple (Relógios & Fones, Capas MagSafe e Multi Friday) com cópia de código SAP em 1 clique.',
-            roles: ['ALL']
-        },
-        {
             icon: 'Home',
-            color: 'text-amber-500',
-            title: 'Alerta Automático de 5 Dias na UR Residencial',
-            desc: 'Monitoramento inteligente de contratos agendados não conectados em até 5 dias, com notificação direta em segundo plano no PC e Celular (Android & iOS).',
+            color: 'text-[#E3000F]',
+            title: 'Nova Seção Principal: INÍCIO (Acesso Rápido, Meta Diária & Aniversariantes)',
+            desc: 'Nova tela principal de abertura fixada no topo da aba lateral! Conta com identificação do colaborador e login, Barra de Ritmo da Meta Diária (Receita, Gross Móvel e Residencial), Aniversariantes do Mês na unidade e caixinhas de acesso rápido via JWT com favoritos fixáveis (★).',
             roles: ['ALL']
         },
         {
-            icon: 'BookOpen',
+            icon: 'Globe',
             color: 'text-emerald-500',
-            title: 'Central de Treinamento Visual & Regras',
-            desc: 'Novos guias ilustrados passo a passo com Regras e Termos oficiais em cada módulo do sistema.',
+            title: 'Fibra PME Atualizada na Seção [Venda]',
+            desc: 'Novas especificações e preenchimento automático de receita para Fibra PME (Individual e Conjunta): 400 MEGA (R$ 79,90 Multi | R$ 99,90 Single), 600 MEGA (R$ 79,90 Multi | R$ 99,90 Single), 800 MEGA (R$ 109,90 Multi | R$ 149,90 Single) e 1 GIGA (R$ 199,90 Multi | R$ 299,90 Single).',
+            roles: ['ALL']
+        },
+        {
+            icon: 'Calculator',
+            color: 'text-blue-500',
+            title: 'Fator RV: Meta por Faixa (1 a 4) & Receita por Indicador',
+            desc: 'Acompanhe em tempo real o valor restante em R$ para atingir as Faixas 1, 2, 3 e 4 de remuneração variável, além da visão detalhada da receita por indicador.',
+            roles: ['ALL']
+        },
+        {
+            icon: 'Sparkles',
+            color: 'text-amber-500',
+            title: 'Melhorias em Campanhas, Geek & Scripts',
+            desc: 'Colunas fixas na rolagem lateral e Modo Balão em [Campanhas], controle automático de vigência em Bundles/Acessórios/Flyers no [Geek] e novo script de Solicitação de Contestação.',
             roles: ['ALL']
         }
     ]
 };
 
-export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBackendReady = true }) {
+export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBackendReady = true, manualOpenCounter = 0 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [timeLeft, setTimeLeft] = useState(5);
     const [hasBeenClosedInSession, setHasBeenClosedInSession] = useState(false);
     const [systemUpdates, setSystemUpdates] = useState(DEFAULT_WELCOME_UPDATES);
-    const [activeView, setActiveView] = useState('BOAS_VINDAS'); // 'BOAS_VINDAS' | 'NOVIDADES'
+    const [activeView, setActiveView] = useState('NOVIDADES'); // 'BOAS_VINDAS' | 'NOVIDADES'
     const [isZoomOpen, setIsZoomOpen] = useState(false);
     const checkedUserRef = React.useRef(null);
 
     const loggedUsernameKey = String(globalUser?.username || '').trim().toUpperCase();
+
+    useEffect(() => {
+        if (manualOpenCounter > 0) {
+            setActiveView('NOVIDADES');
+            setTimeLeft(0);
+            setIsOpen(true);
+        }
+    }, [manualOpenCounter]);
 
     useEffect(() => {
         if (!loggedUsernameKey || !isBackendReady || hasBeenClosedInSession) return;
@@ -84,9 +92,9 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBa
                         ...remote,
                         version: targetVersion,
                         features:
-                            targetVersion === CURRENT_WELCOME_VERSION
-                                ? DEFAULT_WELCOME_UPDATES.features
-                                : remote.features || DEFAULT_WELCOME_UPDATES.features
+                            Array.isArray(remote.features) && remote.features.length > 0 && remote.version >= CURRENT_WELCOME_VERSION
+                                ? remote.features
+                                : DEFAULT_WELCOME_UPDATES.features
                     };
                 }
             } catch (error) {
@@ -111,6 +119,9 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBa
             }
 
             if (lastSeenDb !== effectiveUpdates.version && lastSeenLocal !== effectiveUpdates.version) {
+                // Se já era usuário ativo de versão anterior, abre direto na aba de Novidades da nova versão
+                setActiveView(lastSeenDb || lastSeenLocal ? 'NOVIDADES' : 'BOAS_VINDAS');
+                setTimeLeft(5);
                 setIsOpen(true);
             } else {
                 setIsOpen(false);

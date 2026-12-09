@@ -1,0 +1,122 @@
+/* ==========================================================================
+   ESTILOS DA SEÇÃO PRINCIPAL DE ABERTURA — INÍCIO
+   Paleta corporativa WorkFlow (#E3000F + Neutros calibrados Claro / Noturno)
+   ========================================================================== */
+
+.inicio-wrapper {
+    @apply w-full max-w-7xl mx-auto flex flex-col gap-4 sm:gap-5 pb-6;
+    animation: fadeIn 0.35s ease-out forwards;
+}
+
+.inicio-hero-card {
+    @apply relative overflow-hidden rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/85 dark:border-neutral-800 transition-colors duration-300;
+    background-image: radial-gradient(circle at 100% 0%, rgba(227, 0, 15, 0.055) 0%, transparent 48%);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.025);
+}
+
+.dark .inicio-hero-card {
+    background-image: radial-gradient(circle at 100% 0%, rgba(227, 0, 15, 0.11) 0%, transparent 52%);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+.inicio-avatar-frame {
+    @apply w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] dark:text-red-400 border border-red-100 dark:border-[#E3000F]/25 flex items-center justify-center shrink-0 overflow-hidden select-none;
+}
+
+.inicio-stat-strip {
+    @apply grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-neutral-100 dark:divide-neutral-800 border-t border-neutral-100 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-950/35;
+}
+
+.inicio-stat-cell {
+    @apply px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 transition-colors;
+}
+
+.inicio-stat-cell-interactive {
+    @apply cursor-pointer hover:bg-white dark:hover:bg-neutral-800/60;
+}
+
+/* --- PAINÉIS COMPLEMENTARES: BARRA DE RITMO DIÁRIO & ANIVERSARIANTES --- */
+.inicio-panel-card {
+    @apply rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/85 dark:border-neutral-800 p-4 sm:p-5 transition-colors duration-300;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+}
+
+.inicio-pacing-track {
+    @apply w-full h-2 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden;
+}
+
+.inicio-pacing-fill {
+    @apply h-full rounded-full transition-all duration-500 ease-out;
+}
+
+.inicio-birthday-row {
+    @apply flex items-center gap-2.5 overflow-x-auto pb-1 -mx-0.5 px-0.5;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.inicio-birthday-row::-webkit-scrollbar {
+    display: none;
+}
+
+.inicio-birthday-chip {
+    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-xl border transition-colors shrink-0 min-w-[210px] sm:min-w-[225px];
+}
+
+/* --- FILTROS E BUSCA --- */
+.inicio-filter-bar {
+    @apply flex flex-col sm:flex-row sm:items-center justify-between gap-3;
+}
+
+.inicio-pills-row {
+    @apply flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-0.5 px-0.5;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.inicio-pills-row::-webkit-scrollbar {
+    display: none;
+}
+
+.inicio-filter-pill {
+    @apply px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-200 border select-none cursor-pointer;
+}
+
+.inicio-filter-pill-active {
+    @apply bg-[#E3000F] text-white border-[#E3000F] shadow-sm;
+}
+
+.inicio-filter-pill-idle {
+    @apply bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-200/85 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 hover:text-neutral-900 dark:hover:text-white;
+}
+
+/* --- CAIXINHAS DE ACESSO RÁPIDO --- */
+.inicio-cards-grid {
+    @apply grid grid-cols-1 min-[390px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4;
+}
+
+.inicio-quick-card {
+    @apply relative flex flex-col justify-between p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/85 dark:border-neutral-800 text-left transition-all duration-200 cursor-pointer select-none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+}
+
+.inicio-quick-card:hover {
+    @apply -translate-y-0.5 border-neutral-300 dark:border-neutral-700;
+    box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.08);
+}
+
+.dark .inicio-quick-card:hover {
+    box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.45);
+}
+
+.inicio-quick-card:active {
+    @apply translate-y-0 scale-[0.992];
+}
+
+.inicio-card-icon {
+    @apply w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-red-50/90 dark:bg-[#E3000F]/15 text-[#E3000F] dark:text-red-400 flex items-center justify-center shrink-0 transition-colors duration-200;
+}
+
+.inicio-quick-card:hover .inicio-card-icon {
+    @apply bg-[#E3000F] text-white;
+}
