@@ -171,6 +171,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     };
 
 
+    const FIBRA_PME_OPTIONS = [
+        { label: '400 MEGA', prices: { SINGLE: 99.90, MULTI: 79.90, 'MULTI 3P': 79.90 } },
+        { label: '600 MEGA', prices: { SINGLE: 99.90, MULTI: 79.90, 'MULTI 3P': 79.90 } },
+        { label: '800 MEGA', prices: { SINGLE: 149.90, MULTI: 109.90, 'MULTI 3P': 109.90 } },
+        { label: '1 GIGA', prices: { SINGLE: 299.90, MULTI: 199.90, 'MULTI 3P': 199.90 } }
+    ];
+
     const calculatePrice = (produto, combo, subOption) => {
         if (PRICING_MOVEL[produto]) return PRICING_MOVEL[produto][combo] || PRICING_MOVEL[produto]['SINGLE'];
         if (produto === 'FIBRA' && subOption) {
@@ -185,6 +192,10 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             };
             if (fibraOverrides[subOption]) return fibraOverrides[subOption][combo] || fibraOverrides[subOption]['SINGLE'];
             return FIBRA_OPTIONS.find(o => o.label === subOption)?.prices?.[combo] || FIBRA_OPTIONS.find(o => o.label === subOption)?.prices?.['SINGLE'] || FIBRA_OPTIONS.find(o => o.label === subOption)?.prices?.UNICO;
+        }
+        if (produto === 'FIBRA PME' && subOption) {
+            const foundPme = FIBRA_PME_OPTIONS.find(o => o.label === subOption);
+            if (foundPme) return foundPme.prices[combo] ?? foundPme.prices.SINGLE;
         }
         if ((produto === 'TV' || produto === 'TV-BOX' || produto === 'TVBOX' || produto === 'TV CABO' || produto === 'SOUNDBOX') && subOption) {
             const tvOverrides = {
@@ -227,6 +238,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             });
             return extended.sort((a, b) => (parseInt(a.label) * (a.label.includes('GIGA') || a.label.includes('GB') ? 1000 : 1)) - (parseInt(b.label) * (b.label.includes('GIGA') || b.label.includes('GB') ? 1000 : 1)));
         }
+        if (formData.produto === 'FIBRA PME') return FIBRA_PME_OPTIONS;
         if (formData.produto === 'TV' || formData.produto === 'TV-BOX') {
             return [
                 { label: 'TV BOX' },
@@ -363,7 +375,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                         next.dataInstalacao = '';
                         next.agendamento = '';
                     }
-                    if (value === 'FIBRA') next.subOption = '350 MEGA'; else if (value === 'TV' || value === 'TV-BOX') next.subOption = 'TV BOX'; else if (value === 'FIXO') next.subOption = 'FIXO MUNDO'; else if (value === 'MESH') next.subOption = 'MESH 2UN'; else if (value === 'SEGURO') next.subOption = 'SEGURO R$ 60,00'; else if (value === 'DEPENDENTE') next.subOption = 'GRATUITO'; else next.subOption = '';
+                    if (value === 'FIBRA') next.subOption = '350 MEGA'; else if (value === 'FIBRA PME') next.subOption = '400 MEGA'; else if (value === 'TV' || value === 'TV-BOX') next.subOption = 'TV BOX'; else if (value === 'FIXO') next.subOption = 'FIXO MUNDO'; else if (value === 'MESH') next.subOption = 'MESH 2UN'; else if (value === 'SEGURO') next.subOption = 'SEGURO R$ 60,00'; else if (value === 'DEPENDENTE') next.subOption = 'GRATUITO'; else next.subOption = '';
                     const isNewMovel = isMovelProduct(value);
                     if (!isNewMovel) { next.tipoOperacao = ''; next.operadoraOrigem = ''; }
                 }
