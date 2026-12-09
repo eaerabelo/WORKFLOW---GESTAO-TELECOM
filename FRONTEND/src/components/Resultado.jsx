@@ -37,68 +37,82 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         return name ? `${m}/${y} • ${name}` : `${m}/${y}`;
     };
 
-    // Cálculos de extração por Dia
-    const { rows, totals } = useMemo(() => {
+    // Cálculos de extração por Dia + Redistribuição Dinâmica de Meta Diária com Acúmulo de Gaps nos Dias Restantes
+    const { rows, totals, pacingInfo } = useMemo(() => {
         const [yearStr, monthStr] = (monthFilter || '').split('-');
         const year = parseInt(yearStr, 10);
         const month = parseInt(monthStr, 10);
         const daysInMonth = new Date(year, month, 0).getDate();
         // Pós Total já representa o Gross da loja, não devemos somar com Controle senão a meta dobra.
         const metaGross = Number(activeMetas.posTotal) || 0;
-        const diasUteisMovel = Number(activeMetas.diasUteisMovel) || daysInMonth;
-
-        let remainingMeta = metaGross;
-        let remainingDays = diasUteisMovel;
+        const diasUteisMovel = Math.min(daysInMonth, Math.max(1, Number(activeMetas.diasUteisMovel) || daysInMonth));
+        const diasUteisFibra = Math.min(daysInMonth, Math.max(1, Number(activeMetas.diasUteisFibra) || daysInMonth));
 
         // Padrão inteligente de dias de funcionamento (Pula domingos primeiro se DU for menor que o mês)
-        let workingDaysPattern = new Array(daysInMonth).fill(true);
-        if (diasUteisMovel < daysInMonth) {
-            let daysToSkip = daysInMonth - diasUteisMovel;
-            for (let d = 1; d <= daysInMonth && daysToSkip > 0; d++) {
-                const dateObj = new Date(year, month - 1, d);
-                if (dateObj.getDay() === 0) { // Domingo
-                    workingDaysPattern[d - 1] = false;
-                    daysToSkip--;
+        const buildWorkingDaysPattern = (duTarget) => {
+            const pattern = new Array(daysInMonth).fill(true);
+            if (duTarget < daysInMonth) {
+                let daysToSkip = daysInMonth - duTarget;
+                for (let d = 1; d <= daysInMonth && daysToSkip > 0; d++) {
+                    const dateObj = new Date(year, month - 1, d);
+                    if (dateObj.getDay() === 0) { // Domingo
+                        pattern[d - 1] = false;
+                        daysToSkip--;
+                    }
+                }
+                for (let d = daysInMonth; d >= 1 && daysToSkip > 0; d--) {
+                    if (pattern[d - 1]) {
+                        pattern[d - 1] = false;
+                        daysToSkip--;
+                    }
                 }
             }
-            for (let d = daysInMonth; d >= 1 && daysToSkip > 0; d--) {
-                if (workingDaysPattern[d - 1]) {
-                    workingDaysPattern[d - 1] = false;
-                    daysToSkip--;
-                }
+            return pattern;
+        };
+
+        const workingDaysPattern = buildWorkingDaysPattern(diasUteisMovel);
+        const workingDaysPatternFibra = buildWorkingDaysPattern(diasUteisFibra);
+
+        // Cronograma base original (sem gap) para referência de quanto subiu/desceu com o acúmulo de gaps
+        const baseMetaSchedule = new Array(daysInMonth).fill(0);
+        let baseRemMeta = metaGross;
+        let baseRemDays = workingDaysPattern.filter(Boolean).length;
+        for (let d = 1; d <= daysInMonth; d++) {
+            if (workingDaysPattern[d - 1] && baseRemDays > 0 && metaGross > 0) {
+                const mBase = Math.ceil(baseRemMeta / baseRemDays);
+                baseMetaSchedule[d - 1] = mBase;
+                baseRemMeta = Math.max(0, baseRemMeta - mBase);
+                baseRemDays -= 1;
             }
         }
 
-        const generatedRows = [];
-        let accumulatedGross = 0;
-
-        const sumTotals = {
+        const createEmptyBucket = () => ({
             grossDia: 0, metaDia: 0, total: 0, posTt: 0, controle: 0, controleTotal: 0, posPagoTotal: 0, depPg: 0, depBl: 0, depGratis: 0, migracaoPos: 0, migracaoControle: 0, grossPme: 0,
             portabilidade: 0, portabilidadePos: 0, portabilidadeControle: 0, bl: 0, flex: 0, receita: 0, fibra: 0, tv: 0, tvBox: 0, fixo: 0, mplay: 0, mplayPos: 0, mplayControle: 0, mesh: 0, urPme: 0,
             totalRes: 0, aparelho: 0, receitaAparelho: 0, receitaAparelhoBruto: 0, seguro: 0, acessorio: 0, trocafy: 0, pelicula: 0, claroUp: 0, upgrade: 0, upgradeUp: 0, receitaAcessorio: 0, receitaAcessorioBruto: 0,
             receitaPos: 0, receitaControle: 0, receitaFibra: 0, receitaFibraPme: 0, receitaFixo: 0, receitaTvBox: 0, receitaMesh: 0, receitaSeguro: 0
-        };
+        });
 
-        const today = new Date();
-        const currentY = today.getFullYear();
-        const currentM = today.getMonth() + 1;
-        const currentD = today.getDate();
+        const sumTotals = createEmptyBucket();
+        const totalsBeforeToday = createEmptyBucket();
 
+        const todayIsoSP = getTodaySP();
+        const [currentY, currentM, currentD] = todayIsoSP.split('-').map((n) => parseInt(n, 10));
+        const isPastMonthCalc = year < currentY || (year === currentY && month < currentM);
+        const isFutureMonthCalc = year > currentY || (year === currentY && month > currentM);
+        const isCurrentMonthCalc = year === currentY && month === currentM;
+
+        const rawDailyRows = [];
+        let accumulatedGross = 0;
+
+        // 1º Passo: Extração diária do realizado
         for (let d = 1; d <= daysInMonth; d++) {
             const dayStr = String(d).padStart(2, '0');
             const dateIso = `${yearStr}-${monthStr}-${dayStr}`;
             const dateBr = `${dayStr}/${monthStr}/${yearStr}`;
 
-            let metaDia = 0;
-            if (workingDaysPattern[d - 1] && remainingDays > 0) {
-                metaDia = Math.ceil(remainingMeta / remainingDays);
-                remainingMeta -= metaDia;
-                remainingDays -= 1;
-            }
-
             const dailySales = (salesData || []).filter(s => {
                 if (typeof s.data !== 'string') return false;
-                // Aceita ambos os formatos (YYYY-MM-DD ou DD/MM/YYYY)
                 if (s.data.includes('-')) return s.data === dateIso;
                 return s.data === dateBr;
             });
@@ -209,7 +223,6 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
                 if (sale.mplay === 'SIM') {
                     mplay += 1;
-                    // Separação do M-Play por tipo de plano móvel
                     if (pBase.includes('CONTROLE') || pBase.includes('FLEX')) mplayControle += 1;
                     else if (pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP')) mplayPos += 1;
                 }
@@ -218,42 +231,172 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
             // GROSS DIA consolida Pós, Controle (Ativ+Mig), BL, Flex, PME, Dependentes
             const grossDia = posTt + controle + depPg + depBl + depGratis + migracaoPos + migracaoControle + grossPme + bl + flex;
 
-            let isFuture = false;
-            if (year > currentY || (year === currentY && month > currentM) || (year === currentY && month === currentM && d > currentD)) {
-                isFuture = true;
-            }
+            const isPastDay = isPastMonthCalc || (isCurrentMonthCalc && d < currentD);
+            const isToday = isCurrentMonthCalc && d === currentD;
+            const isFuture = isFutureMonthCalc || (isCurrentMonthCalc && d > currentD);
+
             if (!isFuture) accumulatedGross += grossDia;
 
             const totalRes = fibra + tv + tvBox + fixo + urPme;
-
             const posPagoTotal = posTt + migracaoPos + depPg + depBl + depGratis;
             const controleTotal = controle + migracaoControle;
 
-            generatedRows.push({
-                data: dayStr, grossDia, metaDia, total: isFuture ? null : accumulatedGross, posTt, controle, controleTotal, posPagoTotal, depPg, depBl, depGratis, migracaoPos,
+            const dayMetrics = {
+                dayNumber: d, data: dayStr, isPastDay, isToday, isFuture, isWorkingDay: workingDaysPattern[d - 1],
+                grossDia, total: isFuture ? null : accumulatedGross, posTt, controle, controleTotal, posPagoTotal, depPg, depBl, depGratis, migracaoPos,
                 migracaoControle, grossPme, portabilidade, portabilidadePos, portabilidadeControle, bl, flex, receita, fibra, tv, tvBox, fixo, mplay, mplayPos, mplayControle, mesh,
                 urPme, totalRes, aparelho, receitaAparelho, receitaAparelhoBruto, seguro, acessorio, trocafy, pelicula, claroUp, upgrade, upgradeUp, receitaAcessorio, receitaAcessorioBruto,
                 receitaPos, receitaControle, receitaFibra, receitaFibraPme, receitaFixo, receitaTvBox, receitaMesh, receitaSeguro
-            });
+            };
 
-            sumTotals.grossDia += grossDia; sumTotals.metaDia += metaDia; sumTotals.posTt += posTt; sumTotals.controle += controle; sumTotals.controleTotal += controleTotal; sumTotals.posPagoTotal += posPagoTotal;
-            sumTotals.depPg += depPg; sumTotals.depBl += depBl; sumTotals.depGratis += depGratis;
-            sumTotals.migracaoPos += migracaoPos; sumTotals.migracaoControle += migracaoControle; sumTotals.grossPme += grossPme;
-            sumTotals.portabilidade += portabilidade; sumTotals.portabilidadePos += portabilidadePos; sumTotals.portabilidadeControle += portabilidadeControle;
-            sumTotals.bl += bl; sumTotals.flex += flex; sumTotals.receita += receita;
-            sumTotals.fibra += fibra; sumTotals.tv += tv; sumTotals.tvBox += tvBox; sumTotals.fixo += fixo; sumTotals.mplay += mplay; sumTotals.mplayPos += mplayPos; sumTotals.mplayControle += mplayControle; sumTotals.mesh += mesh;
-            sumTotals.urPme += urPme; sumTotals.totalRes += totalRes; sumTotals.receitaAparelho += receitaAparelho; sumTotals.receitaAparelhoBruto += receitaAparelhoBruto; sumTotals.aparelho += aparelho;
-            sumTotals.seguro += seguro; sumTotals.acessorio += acessorio; sumTotals.pelicula += pelicula; sumTotals.trocafy += trocafy; sumTotals.claroUp += claroUp; sumTotals.upgrade += upgrade; sumTotals.upgradeUp += upgradeUp; sumTotals.receitaAcessorio += receitaAcessorio; sumTotals.receitaAcessorioBruto += receitaAcessorioBruto;
-            sumTotals.receitaPos += receitaPos; sumTotals.receitaControle += receitaControle; sumTotals.receitaFibra += receitaFibra; sumTotals.receitaFibraPme += receitaFibraPme; sumTotals.receitaFixo += receitaFixo; sumTotals.receitaTvBox += receitaTvBox; sumTotals.receitaMesh += receitaMesh; sumTotals.receitaSeguro += receitaSeguro;
+            rawDailyRows.push(dayMetrics);
+
+            const addToBucket = (bucket) => {
+                bucket.grossDia += grossDia; bucket.posTt += posTt; bucket.controle += controle; bucket.controleTotal += controleTotal; bucket.posPagoTotal += posPagoTotal;
+                bucket.depPg += depPg; bucket.depBl += depBl; bucket.depGratis += depGratis;
+                bucket.migracaoPos += migracaoPos; bucket.migracaoControle += migracaoControle; bucket.grossPme += grossPme;
+                bucket.portabilidade += portabilidade; bucket.portabilidadePos += portabilidadePos; bucket.portabilidadeControle += portabilidadeControle;
+                bucket.bl += bl; bucket.flex += flex; bucket.receita += receita;
+                bucket.fibra += fibra; bucket.tv += tv; bucket.tvBox += tvBox; bucket.fixo += fixo; bucket.mplay += mplay; bucket.mplayPos += mplayPos; bucket.mplayControle += mplayControle; bucket.mesh += mesh;
+                bucket.urPme += urPme; bucket.totalRes += totalRes; bucket.receitaAparelho += receitaAparelho; bucket.receitaAparelhoBruto += receitaAparelhoBruto; bucket.aparelho += aparelho;
+                bucket.seguro += seguro; bucket.acessorio += acessorio; bucket.pelicula += pelicula; bucket.trocafy += trocafy; bucket.claroUp += claroUp; bucket.upgrade += upgrade; bucket.upgradeUp += upgradeUp; bucket.receitaAcessorio += receitaAcessorio; bucket.receitaAcessorioBruto += receitaAcessorioBruto;
+                bucket.receitaPos += receitaPos; bucket.receitaControle += receitaControle; bucket.receitaFibra += receitaFibra; bucket.receitaFibraPme += receitaFibraPme; bucket.receitaFixo += receitaFixo; bucket.receitaTvBox += receitaTvBox; bucket.receitaMesh += receitaMesh; bucket.receitaSeguro += receitaSeguro;
+            };
+
+            addToBucket(sumTotals);
+            if (isPastDay) {
+                addToBucket(totalsBeforeToday);
+            }
+        }
+
+        // 2º Passo: Cálculo e Redistribuição Dinâmica da Meta do Dia com Acúmulo de Gaps nos Dias Restantes
+        const generatedRows = [];
+        let realizedBeforeDay = 0;
+        let basePlannedBeforeToday = 0;
+        let todayMetaGross = 0;
+
+        // Saldo real restante p/ os dias futuros (absorve todos os gaps passados + saldo ainda em aberto de hoje)
+        const totalRealizedThroughToday = isFutureMonthCalc ? 0 : accumulatedGross;
+        let futureRemainingPool = Math.max(0, metaGross - totalRealizedThroughToday);
+        let futureWorkingDaysLeft = isCurrentMonthCalc
+            ? workingDaysPattern.slice(currentD).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPattern.filter(Boolean).length
+                : 0;
+
+        for (let idx = 0; idx < rawDailyRows.length; idx++) {
+            const r = rawDailyRows[idx];
+            const d = r.dayNumber;
+            const metaBaseDia = baseMetaSchedule[d - 1] || 0;
+            const workingDaysFromD = workingDaysPattern.slice(d - 1).filter(Boolean).length;
+            const workingDaysAfterD = workingDaysPattern.slice(d).filter(Boolean).length;
+
+            let metaDia = 0;
+            let gapDia = null;
+
+            if (r.isPastDay) {
+                basePlannedBeforeToday += metaBaseDia;
+                const remGoalAtStart = Math.max(0, metaGross - realizedBeforeDay);
+                if (metaGross > 0 && r.isWorkingDay && workingDaysFromD > 0) {
+                    metaDia = Math.ceil(remGoalAtStart / workingDaysFromD);
+                } else if (metaGross > 0 && workingDaysFromD === 0 && remGoalAtStart > 0 && d === daysInMonth) {
+                    metaDia = remGoalAtStart;
+                }
+                gapDia = metaGross > 0 ? (r.grossDia - metaDia) : null;
+                realizedBeforeDay += r.grossDia;
+            } else if (r.isToday) {
+                const remGoalStartToday = Math.max(0, metaGross - realizedBeforeDay);
+                if (metaGross > 0 && r.isWorkingDay && workingDaysFromD > 0) {
+                    metaDia = Math.ceil(remGoalStartToday / workingDaysFromD);
+                } else if (metaGross > 0 && workingDaysFromD === 0 && remGoalStartToday > 0) {
+                    metaDia = remGoalStartToday;
+                }
+                todayMetaGross = metaDia;
+                gapDia = metaGross > 0 ? (r.grossDia - metaDia) : null;
+            } else {
+                // Dias futuros restantes: meta atualizada em tempo real com a redistribuição do gap acumulado
+                if (metaGross > 0 && r.isWorkingDay && futureWorkingDaysLeft > 0) {
+                    metaDia = Math.ceil(futureRemainingPool / futureWorkingDaysLeft);
+                    futureRemainingPool = Math.max(0, futureRemainingPool - metaDia);
+                    futureWorkingDaysLeft -= 1;
+                }
+                gapDia = null;
+            }
+
+            const gapIncrement = metaDia > metaBaseDia ? (metaDia - metaBaseDia) : 0;
+
+            generatedRows.push({
+                ...r,
+                metaBaseDia,
+                metaDia,
+                gapIncrement,
+                gapDia,
+                diasRestantes: workingDaysAfterD
+            });
         }
 
         sumTotals.total = accumulatedGross;
+        // Na linha REALIZADO MÊS, metaDia exibe a meta total da loja p/ referência direta
+        sumTotals.metaDia = metaGross;
 
-        return { rows: generatedRows, totals: sumTotals };
+        const diasUteisRestantesHoje = isCurrentMonthCalc
+            ? workingDaysPattern.slice(Math.max(0, currentD - 1)).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPattern.filter(Boolean).length
+                : 0;
+        const diasUteisRestantesFuturos = isCurrentMonthCalc
+            ? workingDaysPattern.slice(currentD).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPattern.filter(Boolean).length
+                : 0;
+
+        const diasUteisFibraRestantesHoje = isCurrentMonthCalc
+            ? workingDaysPatternFibra.slice(Math.max(0, currentD - 1)).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPatternFibra.filter(Boolean).length
+                : 0;
+        const diasUteisFibraRestantesFuturos = isCurrentMonthCalc
+            ? workingDaysPatternFibra.slice(currentD).filter(Boolean).length
+            : isFutureMonthCalc
+                ? workingDaysPatternFibra.filter(Boolean).length
+                : 0;
+
+        const metaBaseInicial = metaGross > 0 && diasUteisMovel > 0 ? Math.ceil(metaGross / diasUteisMovel) : 0;
+        const gapAcumuladoAteOntemGross = Math.max(0, basePlannedBeforeToday - totalsBeforeToday.grossDia);
+        const faltaGrossAtual = Math.max(0, metaGross - sumTotals.grossDia);
+        const nextDaysMetaGross = metaGross > 0
+            ? (diasUteisRestantesFuturos > 0 ? Math.ceil(faltaGrossAtual / diasUteisRestantesFuturos) : faltaGrossAtual)
+            : 0;
+
+        return {
+            rows: generatedRows,
+            totals: sumTotals,
+            pacingInfo: {
+                isPastMonth: isPastMonthCalc,
+                isFutureMonth: isFutureMonthCalc,
+                isCurrentMonth: isCurrentMonthCalc,
+                metaBaseInicial,
+                todayMetaGross,
+                nextDaysMetaGross,
+                faltaGrossAtual,
+                gapAcumuladoAteOntemGross,
+                diasUteisMovel,
+                diasUteisFibra,
+                diasUteisRestantesHoje,
+                diasUteisRestantesFuturos,
+                diasUteisFibraRestantesHoje,
+                diasUteisFibraRestantesFuturos,
+                totalsBeforeToday
+            }
+        };
     }, [salesData, monthFilter, activeMetas, numSellers]);
 
     const COLUMNS = [
-        { key: 'grossDia', label: 'GROSS DIA', highlight: true }, { key: 'metaDia', label: 'META DIA', highlight: true }, { key: 'total', label: 'GROSS ACUM.', highlight: true },
+        { key: 'grossDia', label: 'GROSS DIA', highlight: true },
+        { key: 'metaDia', label: 'META DIA (C/ GAP)', highlight: true },
+        { key: 'gapDia', label: 'GAP DIA', highlight: true },
+        { key: 'diasRestantes', label: 'DIAS REST.' },
+        { key: 'total', label: 'GROSS ACUM.', highlight: true },
         { key: 'posTt', label: 'POS TT' }, { key: 'controleTotal', label: 'CONTROLE' }, { key: 'posPagoTotal', label: 'PÓS PAGO' }, { key: 'depPg', label: 'DEP PG' }, { key: 'depBl', label: 'DEP BL' }, { key: 'depGratis', label: 'DEP GRÁTIS' },
         { key: 'migracaoPos', label: 'MIGRAÇÃO-PÓS' }, { key: 'migracaoControle', label: 'MIGRAÇÃO-CONTROLE' }, { key: 'grossPme', label: 'GROSS PME' },
         { key: 'portabilidadePos', label: 'PORT-IN PÓS' }, { key: 'portabilidadeControle', label: 'PORT-IN CTRL' }, { key: 'portabilidade', label: 'PORTAB. TOTAL', highlight: true }, { key: 'bl', label: 'BL' }, { key: 'flex', label: 'FLEX' },
@@ -285,7 +428,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         fibra: Number(activeMetas.fibra) || 0,
         tv: Number(activeMetas.tv) || 0,
         fixo: Number(activeMetas.fixo) || 0,
-        totalRes: Number(activeMetas.urTotal) || 0,
+        totalRes: Number(activeMetas.urTotal) || ((Number(activeMetas.fibra) || 0) + (Number(activeMetas.tv) || 0)),
         aparelho: Number(activeMetas.aparelho) || 0,
         seguro: Number(activeMetas.seguro) || 0,
         acessorio: Number(activeMetas.acessorio) || 0,
@@ -295,6 +438,54 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         upgrade: Number(activeMetas.upgrade) || 0,
         mplay: Number(activeMetas.mplay) || 0,
         mesh: Number(activeMetas.mesh) || 0,
+    };
+
+    const RESIDENCIAL_COL_KEYS = ['fibra', 'tv', 'tvBox', 'fixo', 'urPme', 'mesh', 'totalRes'];
+
+    // Calcula para qualquer coluna da Tabela Analítica o Gap Acumulado, a Meta de Hoje c/ Gap e a Meta Redistribuída nos Dias Restantes
+    const calcColumnRedistributedMeta = (colKey, isCurrency = false) => {
+        if (colKey === 'gapDia' || colKey === 'diasRestantes') return { hasMeta: false };
+        const mTotal = Number(metaLoja[colKey]) || 0;
+        if (mTotal <= 0) return { hasMeta: false };
+
+        const isRes = RESIDENCIAL_COL_KEYS.includes(colKey);
+        const duHoje = isRes ? pacingInfo.diasUteisFibraRestantesHoje : pacingInfo.diasUteisRestantesHoje;
+        const duFuturos = isRes ? pacingInfo.diasUteisFibraRestantesFuturos : pacingInfo.diasUteisRestantesFuturos;
+
+        const realAntesHoje = Number(pacingInfo.totalsBeforeToday?.[colKey]) || 0;
+        const realAtual = colKey === 'metaDia' ? (Number(totals.grossDia) || 0) : (Number(totals[colKey]) || 0);
+
+        const faltaInicioHoje = Math.max(0, mTotal - realAntesHoje);
+        const faltaAtual = Math.max(0, mTotal - realAtual);
+
+        let metaHojeComGap = null;
+        let metaDiasRestantes = null;
+
+        if (!pacingInfo.isPastMonth) {
+            if (colKey === 'grossDia' || colKey === 'metaDia' || colKey === 'total') {
+                metaHojeComGap = pacingInfo.todayMetaGross;
+                metaDiasRestantes = pacingInfo.nextDaysMetaGross;
+            } else {
+                metaHojeComGap = duHoje > 0
+                    ? (isCurrency ? faltaInicioHoje / duHoje : Math.ceil(faltaInicioHoje / duHoje))
+                    : faltaInicioHoje;
+                metaDiasRestantes = duFuturos > 0
+                    ? (isCurrency ? faltaAtual / duFuturos : Math.ceil(faltaAtual / duFuturos))
+                    : faltaAtual;
+            }
+        }
+
+        return {
+            hasMeta: true,
+            mTotal,
+            realAtual,
+            faltaAtual,
+            isBatida: faltaAtual <= 0,
+            metaHojeComGap,
+            metaDiasRestantes,
+            duHoje,
+            duFuturos
+        };
     };
 
     // Cálculos de Run Rate, Projeção e Tendência da Loja estilo Power BI
@@ -313,7 +504,8 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         const projecao = isCurrentMonth ? (ritmoDiario * daysInMonth) : r;
         const tendencia = m > 0 ? Math.round((projecao / m) * 100) : 0;
         const falta = Math.max(0, m - r);
-        const ritmoNecessario = remainingDays > 0 ? (falta / remainingDays) : 0;
+        const effRemDays = remainingDays > 0 ? remainingDays : (isCurrentMonth && falta > 0 ? 1 : 0);
+        const ritmoNecessario = effRemDays > 0 ? (falta / effRemDays) : 0;
         return { real: r, meta: m, ating, ritmoDiario, projecao, tendencia, falta, ritmoNecessario };
     };
 
@@ -412,7 +604,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
             {
                 key: 'grossDia', label: 'Gross Total Móvel', group: 'Móvel', unit: 'un', icon: Smartphone,
                 prevReal: prevDayRow.grossDia || 0, todayReal: currentDayRow.grossDia || 0, metaMonthly: metaLoja.grossDia || 0,
-                prevMetaCustom: prevDayRow.metaDia, todayMetaCustom: currentDayRow.metaDia
+                prevMetaCustom: prevDayRow.metaDia, todayMetaCustom: currentDayRow.metaBaseDia, overrideMetaAjustada: currentDayRow.metaDia
             },
             {
                 key: 'posPagoTotal', label: 'Pós-Pago Total', group: 'Móvel', unit: 'un', icon: Radio,
@@ -536,8 +728,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
             // Gap Ontem = Meta Ontem - Realizado Ontem
             const gapOntem = prevMeta > 0 ? (prevMeta - item.prevReal) : 0;
-            // Meta Hoje com Gap = Meta Base de Hoje + Gap Deixado Ontem
-            const metaHojeAjustada = todayMeta > 0 ? Math.max(0, todayMeta + Math.max(0, gapOntem)) : 0;
+            // Meta Hoje com Gap = Meta Redistribuída Oficial (ou Meta Base de Hoje + Gap Deixado Ontem)
+            const metaHojeAjustada = item.overrideMetaAjustada !== undefined
+                ? (item.overrideMetaAjustada || 0)
+                : (todayMeta > 0 ? Math.max(0, todayMeta + Math.max(0, gapOntem)) : 0);
             const pctRecuperacaoHoje = metaHojeAjustada > 0
                 ? Math.round((item.todayReal / metaHojeAjustada) * 100)
                 : (todayMeta === 0 && item.todayReal > 0 ? 100 : 0);
@@ -584,17 +778,59 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         }
 
         const dataToExport = rows.map(row => {
-            const rowData = { 'DATA': row.data };
-            COLUMNS.forEach(col => { rowData[col.label] = row[col.key]; });
+            const rowData = { 'DATA': row.isToday ? `${row.data} (HOJE)` : row.data };
+            COLUMNS.forEach(col => {
+                if (col.key === 'gapDia') {
+                    rowData[col.label] = row.gapDia === null || row.gapDia === undefined ? '-' : row.gapDia;
+                } else if (col.key === 'diasRestantes') {
+                    rowData[col.label] = `${row.diasRestantes}d`;
+                } else {
+                    rowData[col.label] = row[col.key] ?? 0;
+                }
+            });
             return rowData;
         });
 
         const totalsRow = { 'DATA': 'REALIZADO MÊS' };
-        COLUMNS.forEach(col => { totalsRow[col.label] = totals[col.key]; });
+        COLUMNS.forEach(col => {
+            if (col.key === 'gapDia') totalsRow[col.label] = '-';
+            else if (col.key === 'diasRestantes') totalsRow[col.label] = `${pacingInfo.diasUteisRestantesFuturos}d`;
+            else totalsRow[col.label] = totals[col.key] ?? 0;
+        });
         dataToExport.push(totalsRow);
+
+        const gapRow = { 'DATA': 'FALTA P/ META (GAP ACUM.)' };
+        COLUMNS.forEach(col => {
+            const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
+            if (!rInfo.hasMeta) gapRow[col.label] = '-';
+            else gapRow[col.label] = rInfo.isBatida ? 'BATIDA' : (col.isCurrency ? Number(rInfo.faltaAtual.toFixed(2)) : rInfo.faltaAtual);
+        });
+        dataToExport.push(gapRow);
+
+        if (!pacingInfo.isPastMonth) {
+            const metaHojeRow = { 'DATA': 'META HOJE (C/ GAP)' };
+            COLUMNS.forEach(col => {
+                const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
+                if (!rInfo.hasMeta || rInfo.metaHojeComGap === null) metaHojeRow[col.label] = '-';
+                else metaHojeRow[col.label] = col.isCurrency ? Number(rInfo.metaHojeComGap.toFixed(2)) : rInfo.metaHojeComGap;
+            });
+            dataToExport.push(metaHojeRow);
+
+            const metaRestRow = { 'DATA': `META DIAS REST. (${pacingInfo.diasUteisRestantesFuturos}D)` };
+            COLUMNS.forEach(col => {
+                const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
+                if (!rInfo.hasMeta || rInfo.metaDiasRestantes === null) metaRestRow[col.label] = '-';
+                else metaRestRow[col.label] = col.isCurrency ? Number(rInfo.metaDiasRestantes.toFixed(2)) : rInfo.metaDiasRestantes;
+            });
+            dataToExport.push(metaRestRow);
+        }
 
         const projRow = { 'DATA': 'PROJEÇÃO MÊS' };
         COLUMNS.forEach(col => {
+            if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                projRow[col.label] = '-';
+                return;
+            }
             const mData = calcStoreMetric(totals[col.key], metaLoja[col.key]);
             projRow[col.label] = col.isCurrency
                 ? Number(mData.projecao.toFixed(2))
@@ -604,6 +840,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
         const tendRow = { 'DATA': 'TENDÊNCIA (%)' };
         COLUMNS.forEach(col => {
+            if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                tendRow[col.label] = '-';
+                return;
+            }
             const hasMeta = metaLoja[col.key] !== undefined && metaLoja[col.key] > 0;
             if (hasMeta) {
                 const mData = calcStoreMetric(totals[col.key], metaLoja[col.key]);
@@ -616,6 +856,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
         const metaRow = { 'DATA': 'META LOJA' };
         COLUMNS.forEach(col => {
+            if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                metaRow[col.label] = '-';
+                return;
+            }
             const hasMeta = metaLoja[col.key] !== undefined && metaLoja[col.key] > 0;
             metaRow[col.label] = hasMeta ? metaLoja[col.key] : '-';
         });
@@ -629,7 +873,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
     };
 
     // Maior valor diário para escala do gráfico Power BI
-    const maxGrossDia = Math.max(...rows.map(r => r.grossDia || 0), 1);
+    const maxGrossDia = Math.max(...rows.map(r => Math.max(r.grossDia || 0, r.metaDia || 0)), 1);
 
     return (
         <div className="h-full flex flex-col bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden animate-fade-in transition-colors">
@@ -1855,92 +2099,335 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
                 </div>
             ) : (
-                /* TABELA ESTILO EXCEL (TABELA ANALÍTICA ORIGINAL COMPLETA) */
-                <div className="flex-1 overflow-auto bg-white dark:bg-neutral-900 scrollbar-thin">
-                    <table className="w-full text-center border-collapse text-[10px] whitespace-nowrap min-w-max">
-                        <thead className="bg-neutral-800 dark:bg-neutral-950 text-white uppercase tracking-wider sticky top-0 z-20">
-                            <tr>
-                                <th className="border border-neutral-700 dark:border-neutral-800 px-3 py-2.5 font-bold sticky left-0 bg-neutral-900 dark:bg-neutral-950 shadow-[2px_0_5px_rgba(0,0,0,0.2)] z-30">DATA</th>
-                                {COLUMNS.map(col => (
-                                    <th key={col.key} className={`border border-neutral-700 dark:border-neutral-800 px-3 py-2.5 font-bold ${col.highlight ? 'bg-neutral-900 dark:bg-black text-yellow-500' : ''}`}>
-                                        {col.label}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800 text-neutral-700 dark:text-neutral-300 font-medium">
-                            {rows.map((row, idx) => (
-                                <tr key={idx} className="hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
-                                    <td className="border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 sticky left-0 bg-white dark:bg-neutral-900 font-bold text-neutral-900 dark:text-neutral-100 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10">{row.data}</td>
+                /* TABELA ESTILO EXCEL (TABELA ANALÍTICA COM REDISTRIBUIÇÃO DINÂMICA DE GAP E DIAS RESTANTES) */
+                <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-neutral-900">
+                    {/* BARRA SUPERIOR DE REDISTRIBUIÇÃO DE GAP & DIAS RESTANTES */}
+                    <div className="px-3 sm:px-4 py-2.5 border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/90 dark:bg-neutral-950/60 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-extrabold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">
+                                <Target size={14} className="text-[#E3000F]" />
+                                Redistribuição Automática de Gap
+                            </span>
+                            <span className="text-neutral-400 hidden sm:inline">•</span>
+                            <span className="text-neutral-500 dark:text-neutral-400 font-medium">
+                                {pacingInfo.isCurrentMonth
+                                    ? `Restam ${pacingInfo.diasUteisRestantesHoje}d úteis contando hoje (${pacingInfo.diasUteisRestantesFuturos}d após hoje)`
+                                    : pacingInfo.isPastMonth
+                                        ? 'Ciclo encerrado (histórico de redistribuição diária)'
+                                        : `${pacingInfo.diasUteisRestantesFuturos}d úteis planejados no mês`}
+                            </span>
+                        </div>
+
+                        {metaGrossTotal > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 font-bold text-neutral-600 dark:text-neutral-300">
+                                    Base Inicial: <strong className="text-neutral-900 dark:text-white">{pacingInfo.metaBaseInicial}/dia</strong>
+                                </span>
+                                {pacingInfo.isCurrentMonth && (
+                                    <>
+                                        <span className={`px-2 py-0.5 rounded-md border font-bold ${
+                                            pacingInfo.gapAcumuladoAteOntemGross > 0
+                                                ? 'bg-red-50 dark:bg-[#E3000F]/15 border-red-200 dark:border-[#E3000F]/35 text-[#E3000F] dark:text-red-400'
+                                                : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400'
+                                        }`}>
+                                            {pacingInfo.gapAcumuladoAteOntemGross > 0
+                                                ? `Gap Acum.: +${pacingInfo.gapAcumuladoAteOntemGross} un.`
+                                                : 'Sem Gap Acumulado'}
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded-md bg-neutral-900 dark:bg-neutral-800 text-white font-extrabold">
+                                            Hoje c/ Gap: <strong className="text-amber-400">{pacingInfo.todayMetaGross} un.</strong>
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded-md bg-[#E3000F] text-white font-extrabold">
+                                            {pacingInfo.diasUteisRestantesFuturos > 0
+                                                ? `Próx. ${pacingInfo.diasUteisRestantesFuturos}d Rest.: ${pacingInfo.nextDaysMetaGross}/dia`
+                                                : `Saldo Final Hoje: ${pacingInfo.faltaGrossAtual} un.`}
+                                        </span>
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex-1 overflow-auto scrollbar-thin">
+                        <table className="w-full text-center border-collapse text-[10px] whitespace-nowrap min-w-max">
+                            <thead className="bg-neutral-800 dark:bg-neutral-950 text-white uppercase tracking-wider sticky top-0 z-20">
+                                <tr>
+                                    <th className="border border-neutral-700 dark:border-neutral-800 px-3 py-2.5 font-bold sticky left-0 bg-neutral-900 dark:bg-neutral-950 shadow-[2px_0_5px_rgba(0,0,0,0.2)] z-30">DATA</th>
                                     {COLUMNS.map(col => (
-                                        <td key={col.key} className={`border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 ${col.highlight ? 'bg-yellow-50/30 dark:bg-yellow-900/10 font-bold' : ''}`}>
-                                            {renderValue(row[col.key], col.isCurrency)}
+                                        <th key={col.key} className={`border border-neutral-700 dark:border-neutral-800 px-3 py-2.5 font-bold ${col.highlight ? 'bg-neutral-900 dark:bg-black text-yellow-500' : ''}`}>
+                                            {col.label}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800 text-neutral-700 dark:text-neutral-300 font-medium">
+                                {rows.map((row, idx) => (
+                                    <tr
+                                        key={idx}
+                                        className={`transition-colors ${
+                                            row.isToday
+                                                ? 'bg-red-50/45 dark:bg-[#E3000F]/10 hover:bg-red-50/70 dark:hover:bg-[#E3000F]/15'
+                                                : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                                        }`}
+                                    >
+                                        <td className={`border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 sticky left-0 font-bold shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 ${
+                                            row.isToday
+                                                ? 'bg-red-50 dark:bg-neutral-900 text-[#E3000F] dark:text-red-400'
+                                                : 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100'
+                                        }`}>
+                                            <div className="inline-flex items-center gap-1">
+                                                <span>{row.data}</span>
+                                                {row.isToday && (
+                                                    <span className="px-1 py-0.2 rounded bg-[#E3000F] text-white text-[8px] font-black uppercase">
+                                                        HOJE
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        {COLUMNS.map(col => {
+                                            if (col.key === 'metaDia') {
+                                                return (
+                                                    <td
+                                                        key={col.key}
+                                                        title={row.metaDia > 0 ? `Meta Base: ${row.metaBaseDia} | Meta Redistribuída c/ Gap: ${row.metaDia}` : 'Dia sem meta útil'}
+                                                        className="border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 bg-yellow-50/30 dark:bg-yellow-900/10 font-bold"
+                                                    >
+                                                        {row.metaDia > 0 ? (
+                                                            <span className="inline-flex items-center justify-center gap-1">
+                                                                <span className={row.isFuture ? 'text-neutral-600 dark:text-neutral-300' : 'text-neutral-900 dark:text-white font-black'}>
+                                                                    {row.metaDia}
+                                                                </span>
+                                                                {row.gapIncrement > 0 && (
+                                                                    <span className="text-[8.5px] font-extrabold px-1 rounded bg-red-100 dark:bg-[#E3000F]/25 text-[#E3000F] dark:text-red-300">
+                                                                        +{row.gapIncrement}
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                        )}
+                                                    </td>
+                                                );
+                                            }
+
+                                            if (col.key === 'gapDia') {
+                                                return (
+                                                    <td
+                                                        key={col.key}
+                                                        className="border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 bg-yellow-50/30 dark:bg-yellow-900/10 font-bold"
+                                                    >
+                                                        {row.gapDia === null || row.gapDia === undefined || (row.metaDia === 0 && row.grossDia === 0) ? (
+                                                            <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                        ) : row.gapDia >= 0 ? (
+                                                            <span className="text-emerald-600 dark:text-emerald-400 font-black">
+                                                                {row.gapDia === 0 ? 'OK' : `+${row.gapDia}`}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[#E3000F] dark:text-red-400 font-black">
+                                                                {row.gapDia}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                );
+                                            }
+
+                                            if (col.key === 'diasRestantes') {
+                                                return (
+                                                    <td
+                                                        key={col.key}
+                                                        className="border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 font-mono text-neutral-500 dark:text-neutral-400"
+                                                    >
+                                                        {row.diasRestantes}d
+                                                    </td>
+                                                );
+                                            }
+
+                                            return (
+                                                <td key={col.key} className={`border border-neutral-200 dark:border-neutral-800 px-3 py-1.5 ${col.highlight ? 'bg-yellow-50/30 dark:bg-yellow-900/10 font-bold' : ''}`}>
+                                                    {renderValue(row[col.key], col.isCurrency)}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                ))}
+                            </tbody>
+                            <tfoot className="bg-neutral-50 dark:bg-neutral-900 sticky bottom-0 z-20 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+                                {/* LINHA DE TOTAIS REALIZADOS */}
+                                <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                    <td className="border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-[#E3000F]">REALIZADO MÊS</td>
+                                    {COLUMNS.map(col => (
+                                        <td key={col.key} className={`border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/50 dark:bg-yellow-900/20' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                            {col.key === 'gapDia'
+                                                ? <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                : col.key === 'diasRestantes'
+                                                    ? <span className="font-mono text-neutral-600 dark:text-neutral-300">{pacingInfo.diasUteisRestantesFuturos}d</span>
+                                                    : renderValue(totals[col.key], col.isCurrency)}
                                         </td>
                                     ))}
                                 </tr>
-                            ))}
-                        </tbody>
-                        <tfoot className="bg-neutral-50 dark:bg-neutral-900 sticky bottom-0 z-20 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
-                            {/* LINHA DE TOTAIS REALIZADOS */}
-                            <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                <td className="border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-[#E3000F]">REALIZADO MÊS</td>
-                                {COLUMNS.map(col => (
-                                    <td key={col.key} className={`border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 ${col.highlight ? 'bg-yellow-100/50 dark:bg-yellow-900/20' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
-                                        {renderValue(totals[col.key], col.isCurrency)}
-                                    </td>
-                                ))}
-                            </tr>
-                            {/* LINHA DE PROJEÇÃO MÊS */}
-                            <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-purple-600 dark:text-purple-400">PROJEÇÃO MÊS</td>
-                                {COLUMNS.map(col => {
-                                    const mData = calcStoreMetric(totals[col.key], metaLoja[col.key]);
-                                    const val = isCurrentMonth
-                                        ? (col.isCurrency ? mData.projecao : Math.round(mData.projecao))
-                                        : totals[col.key];
-                                    return (
-                                        <td key={`proj-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10 font-bold' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
-                                            {renderValue(val, col.isCurrency)}
-                                        </td>
-                                    );
-                                })}
-                            </tr>
-                            {/* LINHA DE TENDÊNCIA (%) */}
-                            <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-emerald-600 dark:text-emerald-400">TENDÊNCIA (%)</td>
-                                {COLUMNS.map(col => {
-                                    const hasMeta = metaLoja[col.key] !== undefined && metaLoja[col.key] > 0;
-                                    if (!hasMeta) {
+
+                                {/* LINHA DE FALTA P/ META (GAP ACUMULADO ATUAL) */}
+                                <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-rose-600 dark:text-rose-400">FALTA P/ META (GAP)</td>
+                                    {COLUMNS.map(col => {
+                                        const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
                                         return (
-                                            <td key={`tend-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
-                                                <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                            <td key={`gap-acum-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                {!rInfo.hasMeta ? (
+                                                    <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                ) : rInfo.isBatida ? (
+                                                    <span className="text-emerald-600 dark:text-emerald-400 font-black">BATIDA ✓</span>
+                                                ) : (
+                                                    <span className="text-rose-600 dark:text-rose-400 font-black">
+                                                        -{col.isCurrency ? applyCurrencyMask(rInfo.faltaAtual) : rInfo.faltaAtual}
+                                                    </span>
+                                                )}
                                             </td>
                                         );
-                                    }
-                                    const mData = calcStoreMetric(totals[col.key], metaLoja[col.key]);
-                                    return (
-                                        <td key={`tend-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10 font-bold' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
-                                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${getTrendBadge(mData.tendencia)}`}>
-                                                {mData.tendencia}%
-                                            </span>
+                                    })}
+                                </tr>
+
+                                {/* LINHA DE META DO DIA DE HOJE (RECALCULADA C/ GAP ACUMULADO ATÉ ONTEM) */}
+                                {!pacingInfo.isPastMonth && (
+                                    <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                        <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-amber-600 dark:text-amber-400">
+                                            META HOJE (C/ GAP)
                                         </td>
-                                    );
-                                })}
-                            </tr>
-                            {/* LINHA DE METAS LOJA */}
-                            <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-blue-600">META LOJA</td>
-                                {COLUMNS.map(col => {
-                                    const hasMeta = metaLoja[col.key] !== undefined && metaLoja[col.key] > 0;
-                                    return (
-                                        <td key={`meta-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2.5 ${col.highlight ? 'bg-yellow-100/50 dark:bg-yellow-900/20' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
-                                            {hasMeta ? renderValue(metaLoja[col.key], col.isCurrency) : <span className="text-neutral-400 dark:text-neutral-600">-</span>}
+                                        {COLUMNS.map(col => {
+                                            if (col.key === 'diasRestantes') {
+                                                return (
+                                                    <td key={`mhoje-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900 font-mono text-neutral-600 dark:text-neutral-300">
+                                                        {pacingInfo.diasUteisRestantesHoje}d
+                                                    </td>
+                                                );
+                                            }
+                                            const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
+                                            return (
+                                                <td key={`mhoje-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/40 dark:bg-yellow-900/15' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                    {!rInfo.hasMeta || rInfo.metaHojeComGap === null ? (
+                                                        <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                    ) : rInfo.metaHojeComGap <= 0 ? (
+                                                        <span className="text-emerald-600 dark:text-emerald-400 font-black">BATIDA</span>
+                                                    ) : (
+                                                        <span className="text-amber-700 dark:text-amber-400 font-black">
+                                                            {col.isCurrency ? applyCurrencyMask(rInfo.metaHojeComGap) : rInfo.metaHojeComGap}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                )}
+
+                                {/* LINHA DE META REDISTRIBUÍDA P/ OS DIAS RESTANTES (ATUALIZADA EM TEMPO REAL) */}
+                                {!pacingInfo.isPastMonth && (
+                                    <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                        <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-red-50 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-[#E3000F] dark:text-red-400">
+                                            {pacingInfo.diasUteisRestantesFuturos > 0
+                                                ? `META DIAS REST. (${pacingInfo.diasUteisRestantesFuturos}D)`
+                                                : 'SALDO ÚLTIMO DIA'}
                                         </td>
-                                    );
-                                })}
-                            </tr>
-                        </tfoot>
-                    </table>
+                                        {COLUMNS.map(col => {
+                                            if (col.key === 'diasRestantes') {
+                                                return (
+                                                    <td key={`mrest-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900 font-mono text-[#E3000F] dark:text-red-400">
+                                                        {pacingInfo.diasUteisRestantesFuturos}d
+                                                    </td>
+                                                );
+                                            }
+                                            const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
+                                            return (
+                                                <td key={`mrest-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-red-50/60 dark:bg-[#E3000F]/10' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                    {!rInfo.hasMeta || rInfo.metaDiasRestantes === null ? (
+                                                        <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                    ) : rInfo.isBatida || rInfo.metaDiasRestantes <= 0 ? (
+                                                        <span className="text-emerald-600 dark:text-emerald-400 font-black">0/dia ✓</span>
+                                                    ) : (
+                                                        <span className="text-[#E3000F] dark:text-red-400 font-black">
+                                                            {col.isCurrency
+                                                                ? `${applyCurrencyMask(rInfo.metaDiasRestantes)}/dia`
+                                                                : `${rInfo.metaDiasRestantes}/dia`}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                )}
+
+                                {/* LINHA DE PROJEÇÃO MÊS */}
+                                <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-neutral-700 dark:text-neutral-300">PROJEÇÃO MÊS</td>
+                                    {COLUMNS.map(col => {
+                                        if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                                            return (
+                                                <td key={`proj-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900">
+                                                    <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                </td>
+                                            );
+                                        }
+                                        const mData = calcStoreMetric(totals[col.key], metaLoja[col.key]);
+                                        const val = isCurrentMonth
+                                            ? (col.isCurrency ? mData.projecao : Math.round(mData.projecao))
+                                            : totals[col.key];
+                                        return (
+                                            <td key={`proj-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10 font-bold' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                {renderValue(val, col.isCurrency)}
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                                {/* LINHA DE TENDÊNCIA (%) */}
+                                <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-emerald-600 dark:text-emerald-400">TENDÊNCIA (%)</td>
+                                    {COLUMNS.map(col => {
+                                        if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                                            return (
+                                                <td key={`tend-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900">
+                                                    <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                </td>
+                                            );
+                                        }
+                                        const hasMeta = metaLoja[col.key] !== undefined && metaLoja[col.key] > 0;
+                                        if (!hasMeta) {
+                                            return (
+                                                <td key={`tend-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                    <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                </td>
+                                            );
+                                        }
+                                        const mData = calcStoreMetric(totals[col.key], metaLoja[col.key]);
+                                        return (
+                                            <td key={`tend-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/30 dark:bg-yellow-900/10 font-bold' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${getTrendBadge(mData.tendencia)}`}>
+                                                    {mData.tendencia}%
+                                                </span>
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                                {/* LINHA DE METAS LOJA */}
+                                <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-blue-600">META LOJA</td>
+                                    {COLUMNS.map(col => {
+                                        if (col.key === 'gapDia' || col.key === 'diasRestantes') {
+                                            return (
+                                                <td key={`meta-${col.key}`} className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 bg-neutral-50 dark:bg-neutral-900">
+                                                    <span className="text-neutral-400 dark:text-neutral-600">-</span>
+                                                </td>
+                                            );
+                                        }
+                                        const hasMeta = metaLoja[col.key] !== undefined && metaLoja[col.key] > 0;
+                                        return (
+                                            <td key={`meta-${col.key}`} className={`border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/50 dark:bg-yellow-900/20' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
+                                                {hasMeta ? renderValue(metaLoja[col.key], col.isCurrency) : <span className="text-neutral-400 dark:text-neutral-600">-</span>}
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
                 </div>
             )}
         </div>
