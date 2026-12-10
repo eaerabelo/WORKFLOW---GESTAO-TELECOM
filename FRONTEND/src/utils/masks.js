@@ -35,7 +35,10 @@ export const applyContratoMask = (value) => {
 // Aplicar máscara de moeda
 export const applyCurrencyMask = (value) => {
     if (value === null || value === undefined || value === '') return '';
-    if (typeof value === 'number') value = value.toFixed(2);
+    if (typeof value === 'number') {
+        if (!Number.isFinite(value)) return 'R$ 0,00';
+        value = value.toFixed(2);
+    }
     let v = String(value).replace(/\D/g, '');
     if (v === '') return '';
     v = (parseInt(v, 10) / 100).toFixed(2);

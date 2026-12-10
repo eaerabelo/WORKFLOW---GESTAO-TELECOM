@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { Indicadores } from './Indicadores.jsx';
 import { Resultado } from './Resultado.jsx';
+import { fetchSales } from '../services/api.js';
 
 const STORE_ID = import.meta.env.VITE_STORE_ID || 'uniao_osasco';
 
@@ -201,8 +202,8 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
         const metricsByMonth = {};
         const sourceData = allHistoricalSales.length > 0 ? allHistoricalSales : salesData;
 
-        (sourceData || []).forEach(sale => {
-            if (!sale.data) return;
+        (Array.isArray(sourceData) ? sourceData : []).forEach(sale => {
+            if (!sale || !sale.data) return;
             
             let saleMonth = '';
             if (typeof sale.data === 'string') {
@@ -210,7 +211,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                     saleMonth = sale.data.slice(0, 7);
                 } else if (sale.data.includes('/')) {
                     const parts = sale.data.split('/');
-                    if (parts.length === 3) saleMonth = `${parts[2]}-${parts[1]}`;
+                    if (parts.length === 3) saleMonth = `${parts[2].slice(0, 4)}-${parts[1]}`;
                 }
             }
 
@@ -240,9 +241,9 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             else if (pBase.includes('CONTROLE')) { if (op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA')) migracaoControle += q; else controle += q; }
             else if (pBase.includes('FLEX')) { if (op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA')) migracaoControle += q; else flex += q; }
             else if (pBase.includes('DEPENDENTE') || pBase.includes('DEP')) { if (sub.includes('GRATUITO') || sub.includes('GRÁTIS') || sub.includes('GRATIS') || pBase.includes('GRÁTIS')) depGratis += q; else if (sub.includes('BANDA-LARGA') || sub.includes('BANDA LARGA')) depBl += q; else depPg += q; }
-            else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) bl += q;
+            else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) bl += q;
             else if (pBase.includes('FIBRA PME') || pBase.includes('UR PME')) urPme += q;
-            else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) fibra += q;
+            else if (pBase.includes('FIBRA') || pBase.includes('NET VIRTUA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA')) fibra += q;
             else if (pBase.includes('TV-BOX')) tvBox += q;
             else if (pBase.includes('TV+') || pBase.includes('TV')) tv += q;
             else if (pBase.includes('FIXO') || pBase.includes('NET FONE')) fixo += q;
@@ -257,7 +258,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             metricsByMonth[saleMonth].posPago += (posTt + migracaoPos + depPg + depBl + depGratis);
             metricsByMonth[saleMonth].controle += (controle + migracaoControle);
             metricsByMonth[saleMonth].urTotal += (fibra + tv + tvBox + fixo + urPme);
-            metricsByMonth[saleMonth].fibra += (fibra + bl);
+            metricsByMonth[saleMonth].fibra += fibra;
             metricsByMonth[saleMonth].tv += (tv + tvBox);
             metricsByMonth[saleMonth].fixo += fixo;
             metricsByMonth[saleMonth].aparelho += aparelho;
@@ -271,7 +272,10 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
     }, [allHistoricalSales, salesData]);
 
     const weeklyMetrics = React.useMemo(() => {
-        const [yearStr, monthStr] = selectedSxsMonth.split('-');
+        const safeSxs = (typeof selectedSxsMonth === 'string' && /^\d{4}-\d{2}$/.test(selectedSxsMonth.trim()))
+            ? selectedSxsMonth.trim()
+            : (currentYYYYMM || '2026-01');
+        const [yearStr, monthStr] = safeSxs.split('-');
         const year = parseInt(yearStr, 10);
         const month = parseInt(monthStr, 10) - 1; // 0-indexed month
 
@@ -350,9 +354,9 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                 else if (sub.includes('BANDA-LARGA') || sub.includes('BANDA LARGA')) depBl += q;
                 else depPg += q;
             }
-            else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) bl += q;
+            else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) bl += q;
             else if (pBase.includes('FIBRA PME') || pBase.includes('UR PME')) urPme += q;
-            else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) fibra += q;
+            else if (pBase.includes('FIBRA') || pBase.includes('NET VIRTUA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA')) fibra += q;
             else if (pBase.includes('TV-BOX')) tvBox += q;
             else if (pBase.includes('TV+') || pBase.includes('TV')) tv += q;
             else if (pBase.includes('FIXO') || pBase.includes('NET FONE')) fixo += q;
@@ -367,7 +371,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             target.posPago += (posTt + migracaoPos + depPg + depBl + depGratis);
             target.controle += (controle + migracaoControle);
             target.urTotal += (fibra + tv + tvBox + fixo + urPme);
-            target.fibra += (fibra + bl);
+            target.fibra += fibra;
             target.tv += (tv + tvBox);
             target.aparelho += aparelho;
             if (isClaroUp) target.claroUp += q;
@@ -377,17 +381,17 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             target.mplay += mplay;
         };
 
-        (sourceData || []).forEach(sale => {
-            if (!sale.data) return;
+        (Array.isArray(sourceData) ? sourceData : []).forEach(sale => {
+            if (!sale || !sale.data) return;
             
             // Filtragem idêntica à Seção Resultado
             let saleIsoDate = '';
             if (typeof sale.data === 'string') {
                 if (sale.data.includes('-')) {
-                    saleIsoDate = sale.data;
+                    saleIsoDate = sale.data.slice(0, 10);
                 } else if (sale.data.includes('/')) {
                     const parts = sale.data.split('/');
-                    if (parts.length === 3) saleIsoDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                    if (parts.length === 3) saleIsoDate = `${parts[2].slice(0, 4)}-${parts[1]}-${parts[0]}`;
                 }
             }
             
@@ -443,7 +447,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
     };
 
     return (
-        <div className="h-full flex flex-col animate-fade-in transition-colors">
+        <div className="h-full min-h-[680px] flex flex-col animate-fade-in transition-colors">
             {!hasAccess ? (
                 <div className="flex-1 flex items-center justify-center bg-neutral-50/50 dark:bg-neutral-900/50 rounded-2xl">
                     <div className="bg-white dark:bg-neutral-900 p-8 rounded-3xl shadow-lg border border-neutral-200 dark:border-neutral-800 max-w-sm text-center">
@@ -454,7 +458,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                     </div>
                 </div>
             ) : (
-                <div className="flex flex-col h-full bg-white dark:bg-neutral-900 rounded-3xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+                <div className="flex flex-col flex-1 h-full min-h-[680px] bg-white dark:bg-neutral-900 rounded-3xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden">
                     <div className="flex border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 shrink-0 overflow-x-auto scrollbar-hide" onWheel={(e) => e.currentTarget.scrollLeft += e.deltaY}>
                         <button onClick={() => setMetaActiveSubTab('DEFINIR')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${metaActiveSubTab === 'DEFINIR' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Definir Metas</button>
                         <button onClick={() => setMetaActiveSubTab('RESULTADO')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-2 ${metaActiveSubTab === 'RESULTADO' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}><BarChart3 size={16} /> Resultado</button>
@@ -806,7 +810,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                     )}
 
                     {metaActiveSubTab === 'RESULTADO' && (
-                        <div className="flex-1 overflow-auto p-3 sm:p-6 bg-neutral-50/50 dark:bg-neutral-950/50">
+                        <div className="flex-1 flex flex-col min-h-[620px] p-2 sm:p-4 bg-neutral-50/50 dark:bg-neutral-950/50">
                             <Resultado
                                 salesData={salesData}
                                 goalsDB={goalsDB}

@@ -11,8 +11,15 @@ import { getTodaySP, applyCurrencyMask } from '../utils/masks';
 import { METAS_PADRAO } from '../utils/constants';
 
 export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGlobalMonth }) {
-    const monthFilter = globalMonth;
-    const setMonthFilter = setGlobalMonth;
+    const fallbackMonth = getTodaySP().slice(0, 7);
+    const monthFilter = (typeof globalMonth === 'string' && /^\d{4}-\d{2}$/.test(globalMonth.trim()))
+        ? globalMonth.trim()
+        : fallbackMonth;
+    const setMonthFilter = (val) => {
+        if (typeof setGlobalMonth === 'function') {
+            setGlobalMonth(val && /^\d{4}-\d{2}$/.test(String(val).trim()) ? String(val).trim() : fallbackMonth);
+        }
+    };
 
     const [activeSubView, setActiveSubView] = useState('DASHBOARD'); // 'DASHBOARD' | 'TABELA'
     const [selectedDayIndex, setSelectedDayIndex] = useState(null);
@@ -39,18 +46,26 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
     // Cálculos de extração por Dia + Redistribuição Dinâmica de Meta Diária com Acúmulo de Gaps nos Dias Restantes
     const { rows, totals, pacingInfo } = useMemo(() => {
-        const [yearStr, monthStr] = (monthFilter || '').split('-');
-        const year = parseInt(yearStr, 10);
-        const month = parseInt(monthStr, 10);
-        const daysInMonth = new Date(year, month, 0).getDate();
+        const [yearStr, monthStr] = (monthFilter || fallbackMonth).split('-');
+        const parsedYear = parseInt(yearStr, 10);
+        const parsedMonth = parseInt(monthStr, 10);
+        const year = Number.isInteger(parsedYear) && parsedYear > 1900 ? parsedYear : parseInt(fallbackMonth.split('-')[0], 10);
+        const month = Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : parseInt(fallbackMonth.split('-')[1], 10);
+        const rawDaysInMonth = new Date(year, month, 0).getDate();
+        const daysInMonth = Number.isInteger(rawDaysInMonth) && rawDaysInMonth >= 28 && rawDaysInMonth <= 31 ? rawDaysInMonth : 30;
+        const safeYearStr = String(year);
+        const safeMonthStr = String(month).padStart(2, '0');
+
         // Pós Total já representa o Gross da loja, não devemos somar com Controle senão a meta dobra.
-        const metaGross = Number(activeMetas.posTotal) || 0;
-        const diasUteisMovel = Math.min(daysInMonth, Math.max(1, Number(activeMetas.diasUteisMovel) || daysInMonth));
-        const diasUteisFibra = Math.min(daysInMonth, Math.max(1, Number(activeMetas.diasUteisFibra) || daysInMonth));
+        const metaGross = Math.max(0, Number(activeMetas.posTotal) || 0);
+        const rawDuMovel = Math.round(Number(activeMetas.diasUteisMovel));
+        const rawDuFibra = Math.round(Number(activeMetas.diasUteisFibra));
+        const diasUteisMovel = Math.min(daysInMonth, Math.max(1, Number.isFinite(rawDuMovel) && rawDuMovel > 0 ? rawDuMovel : daysInMonth));
+        const diasUteisFibra = Math.min(daysInMonth, Math.max(1, Number.isFinite(rawDuFibra) && rawDuFibra > 0 ? rawDuFibra : daysInMonth));
 
         // Padrão inteligente de dias de funcionamento (Pula domingos primeiro se DU for menor que o mês)
         const buildWorkingDaysPattern = (duTarget) => {
-            const pattern = new Array(daysInMonth).fill(true);
+            const pattern = Array.from({ length: daysInMonth }, () => true);
             if (duTarget < daysInMonth) {
                 let daysToSkip = daysInMonth - duTarget;
                 for (let d = 1; d <= daysInMonth && daysToSkip > 0; d++) {
@@ -74,7 +89,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         const workingDaysPatternFibra = buildWorkingDaysPattern(diasUteisFibra);
 
         // Cronograma base original (sem gap) para referência de quanto subiu/desceu com o acúmulo de gaps
-        const baseMetaSchedule = new Array(daysInMonth).fill(0);
+        const baseMetaSchedule = Array.from({ length: daysInMonth }, () => 0);
         let baseRemMeta = metaGross;
         let baseRemDays = workingDaysPattern.filter(Boolean).length;
         for (let d = 1; d <= daysInMonth; d++) {
@@ -108,13 +123,14 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         // 1º Passo: Extração diária do realizado
         for (let d = 1; d <= daysInMonth; d++) {
             const dayStr = String(d).padStart(2, '0');
-            const dateIso = `${yearStr}-${monthStr}-${dayStr}`;
-            const dateBr = `${dayStr}/${monthStr}/${yearStr}`;
+            const dateIso = `${safeYearStr}-${safeMonthStr}-${dayStr}`;
+            const dateBr = `${dayStr}/${safeMonthStr}/${safeYearStr}`;
 
-            const dailySales = (salesData || []).filter(s => {
-                if (typeof s.data !== 'string') return false;
-                if (s.data.includes('-')) return s.data === dateIso;
-                return s.data === dateBr;
+            const dailySales = (Array.isArray(salesData) ? salesData : []).filter(s => {
+                if (!s || typeof s.data !== 'string') return false;
+                const dClean = s.data.trim().slice(0, 10);
+                if (dClean.includes('-')) return dClean === dateIso;
+                return dClean === dateBr;
             });
 
             let posTt = 0, controle = 0, depPg = 0, depBl = 0, depGratis = 0, migracaoPos = 0, migracaoControle = 0, grossPme = 0;
@@ -482,7 +498,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
     const todaySP = getTodaySP();
     const [currentYearStr, currentMonthStr, currentDayStr] = todaySP.split('-');
     const isCurrentMonth = monthFilter === `${currentYearStr}-${currentMonthStr}`;
-    const daysInMonth = rows.length || new Date(parseInt(monthFilter?.split('-')[0]), parseInt(monthFilter?.split('-')[1]), 0).getDate();
+    const daysInMonth = rows.length || 30;
     const elapsedDays = isCurrentMonth ? Math.min(daysInMonth, Math.max(1, parseInt(currentDayStr, 10))) : daysInMonth;
     const remainingDays = isCurrentMonth ? Math.max(0, daysInMonth - elapsedDays) : 0;
 
@@ -874,7 +890,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
     const maxGrossDia = Math.max(...rows.map(r => Math.max(r.grossDia || 0, r.metaDia || 0)), 1);
 
     return (
-        <div className="h-full flex flex-col bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden animate-fade-in transition-colors">
+        <div className="flex-1 min-h-[600px] h-full flex flex-col bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden animate-fade-in transition-colors">
             {/* CABEÇALHO */}
             <div className="p-3 sm:p-4 border-b border-neutral-100 dark:border-neutral-800 flex flex-col lg:flex-row gap-3 justify-between items-start lg:items-center bg-neutral-50/80 dark:bg-neutral-900/80 shrink-0">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
@@ -893,8 +909,9 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                     {/* SELETOR DE VISUALIZAÇÃO: DASHBOARD LOJA vs TABELA ANALÍTICA */}
                     <div className="flex items-center bg-neutral-200/80 dark:bg-neutral-800 p-1 rounded-xl self-start sm:self-auto sm:ml-4 border border-neutral-200 dark:border-neutral-700">
                         <button
+                            type="button"
                             onClick={() => setActiveSubView('DASHBOARD')}
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeSubView === 'DASHBOARD'
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeSubView === 'DASHBOARD'
                                 ? 'bg-white dark:bg-neutral-900 text-[#E3000F] shadow-sm'
                                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
                                 }`}
@@ -903,8 +920,9 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                             <span>Dashboard Loja</span>
                         </button>
                         <button
+                            type="button"
                             onClick={() => setActiveSubView('TABELA')}
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${activeSubView === 'TABELA'
+                            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeSubView === 'TABELA'
                                 ? 'bg-white dark:bg-neutral-900 text-[#E3000F] shadow-sm'
                                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
                                 }`}
@@ -922,13 +940,16 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                             <input
                                 type="month"
                                 value={monthFilter}
-                                onChange={(e) => setMonthFilter(e.target.value)}
+                                onChange={(e) => {
+                                    if (e.target.value) setMonthFilter(e.target.value);
+                                }}
                                 className="bg-transparent text-sm font-bold text-neutral-700 dark:text-neutral-100 outline-none pr-2 cursor-pointer focus:text-[#E3000F] w-full sm:w-auto text-right sm:text-left"
                             />
                         </div>
                         <button
+                            type="button"
                             onClick={handleExportExcel}
-                            className="px-4 py-2 bg-[#107c41] text-white text-xs sm:text-sm font-bold rounded-xl hover:bg-[#0c5e31] transition-colors shadow-sm shadow-green-700/30 flex items-center justify-center gap-2 shrink-0"
+                            className="px-4 py-2 bg-[#107c41] text-white text-xs sm:text-sm font-bold rounded-xl hover:bg-[#0c5e31] transition-colors shadow-sm shadow-green-700/30 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                         >
                             <FileSpreadsheet size={16} />
                             <span>Exportar Excel</span>
@@ -939,7 +960,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
             {/* CONTEÚDO PRINCIPAL: DASHBOARD LOJA (ESTILO POWER BI / VISÃO 360) */}
             {activeSubView === 'DASHBOARD' ? (
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin bg-neutral-50/40 dark:bg-neutral-950/40">
+                <div className="flex-1 min-h-[480px] overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin bg-neutral-50/40 dark:bg-neutral-950/40">
 
                     {/* BARRA SUPERIOR DE STATUS DE CALENDÁRIO & RUN RATE */}
                     <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -2098,7 +2119,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 </div>
             ) : (
                 /* TABELA ESTILO EXCEL (TABELA ANALÍTICA COM REDISTRIBUIÇÃO DINÂMICA DE GAP E DIAS RESTANTES) */
-                <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-neutral-900">
+                <div className="flex-1 flex flex-col min-h-[520px] bg-white dark:bg-neutral-900">
                     {/* BARRA SUPERIOR DE REDISTRIBUIÇÃO DE GAP & DIAS RESTANTES */}
                     <div className="px-3 sm:px-4 py-2.5 border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/90 dark:bg-neutral-950/60 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -2146,7 +2167,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                         )}
                     </div>
 
-                    <div className="flex-1 overflow-auto scrollbar-thin">
+                    <div className="flex-1 min-h-[460px] overflow-auto scrollbar-thin">
                         <table className="w-full text-center border-collapse text-[10px] whitespace-nowrap min-w-max">
                             <thead className="bg-neutral-800 dark:bg-neutral-950 text-white uppercase tracking-wider sticky top-0 z-20">
                                 <tr>
@@ -2249,10 +2270,10 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                     </tr>
                                 ))}
                             </tbody>
-                            <tfoot className="bg-neutral-50 dark:bg-neutral-900 sticky bottom-0 z-20 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+                            <tfoot className="bg-neutral-50 dark:bg-neutral-900 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
                                 {/* LINHA DE TOTAIS REALIZADOS */}
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                    <td className="border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-[#E3000F]">REALIZADO MÊS</td>
+                                    <td className="border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-[#E3000F]">REALIZADO MÊS</td>
                                     {COLUMNS.map(col => (
                                         <td key={col.key} className={`border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 ${col.highlight ? 'bg-yellow-100/50 dark:bg-yellow-900/20' : 'bg-neutral-50 dark:bg-neutral-900'}`}>
                                             {col.key === 'gapDia'
@@ -2266,7 +2287,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
                                 {/* LINHA DE FALTA P/ META (GAP ACUMULADO ATUAL) */}
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-rose-600 dark:text-rose-400">FALTA P/ META (GAP)</td>
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-rose-600 dark:text-rose-400">FALTA P/ META (GAP)</td>
                                     {COLUMNS.map(col => {
                                         const rInfo = calcColumnRedistributedMeta(col.key, col.isCurrency);
                                         return (
@@ -2288,7 +2309,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                 {/* LINHA DE META DO DIA DE HOJE (RECALCULADA C/ GAP ACUMULADO ATÉ ONTEM) */}
                                 {!pacingInfo.isPastMonth && (
                                     <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                        <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-amber-600 dark:text-amber-400">
+                                        <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-amber-600 dark:text-amber-400">
                                             META HOJE (C/ GAP)
                                         </td>
                                         {COLUMNS.map(col => {
@@ -2320,7 +2341,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                 {/* LINHA DE META REDISTRIBUÍDA P/ OS DIAS RESTANTES (ATUALIZADA EM TEMPO REAL) */}
                                 {!pacingInfo.isPastMonth && (
                                     <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                        <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-red-50 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-[#E3000F] dark:text-red-400">
+                                        <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-red-50 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-[#E3000F] dark:text-red-400">
                                             {pacingInfo.diasUteisRestantesFuturos > 0
                                                 ? `META DIAS REST. (${pacingInfo.diasUteisRestantesFuturos}D)`
                                                 : 'SALDO ÚLTIMO DIA'}
@@ -2355,7 +2376,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
 
                                 {/* LINHA DE PROJEÇÃO MÊS */}
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-neutral-700 dark:text-neutral-300">PROJEÇÃO MÊS</td>
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-neutral-700 dark:text-neutral-300">PROJEÇÃO MÊS</td>
                                     {COLUMNS.map(col => {
                                         if (col.key === 'gapDia' || col.key === 'diasRestantes' || col.key === 'metaDia') {
                                             return (
@@ -2377,7 +2398,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                 </tr>
                                 {/* LINHA DE TENDÊNCIA (%) */}
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-emerald-600 dark:text-emerald-400">TENDÊNCIA (%)</td>
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-emerald-600 dark:text-emerald-400">TENDÊNCIA (%)</td>
                                     {COLUMNS.map(col => {
                                         if (col.key === 'gapDia' || col.key === 'diasRestantes' || col.key === 'metaDia') {
                                             return (
@@ -2406,7 +2427,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                 </tr>
                                 {/* LINHA DE METAS LOJA */}
                                 <tr className="text-neutral-900 dark:text-neutral-100 font-black uppercase text-[11px]">
-                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-30 text-blue-600">META LOJA</td>
+                                    <td className="border-b border-neutral-300 dark:border-neutral-700 px-3 py-2 sticky left-0 bg-neutral-100 dark:bg-neutral-800 shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10 text-blue-600">META LOJA</td>
                                     {COLUMNS.map(col => {
                                         if (col.key === 'gapDia' || col.key === 'diasRestantes') {
                                             return (
