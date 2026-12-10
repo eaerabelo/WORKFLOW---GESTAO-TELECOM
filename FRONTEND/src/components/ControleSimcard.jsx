@@ -689,7 +689,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
         if (field === 'observacao') {
             if (!(isManagerAuditor && isAuditMode)) {
-                toast.error('OBS liberada somente para Gestores com o modo "Auditar" ativo.');
+                toast.error('OBS liberada somente para Gestores com o modo "Auditar Chips" ativo.');
                 return false;
             }
             const obsUpper = String(value || '').trim().toUpperCase();
@@ -875,25 +875,25 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
             <div
                 key={item.id}
                 onClick={() => setSelectedCardId(item.id)}
-                className={`rounded-2xl p-3 border transition-all duration-200 shadow-sm hover:shadow-md flex flex-col gap-2.5 relative group ${statusBorder} ${
+                className={`rounded-xl px-2.5 py-1.5 border transition-all duration-200 shadow-sm hover:shadow flex flex-col gap-1 relative group ${statusBorder} ${
                     isSelected ? 'ring-2 ring-[#E3000F] shadow-red-500/15' : ''
                 }`}
             >
-                {/* Linha Superior: Índice + Serial/ICCID + Botão Copiar + Selo Digital + Excluir */}
-                <div className="flex flex-wrap items-center justify-between gap-2 w-full pb-2 border-b border-neutral-200/60 dark:border-neutral-800/60">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                {/* Linha Superior Compacta: Índice + Serial/ICCID + Botão Copiar + Selo Digital + Atribuir/Excluir */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 w-full pb-1 border-b border-neutral-200/60 dark:border-neutral-800/60">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                         {/* Índice */}
-                        <span className="w-6 h-6 rounded-lg bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] flex items-center justify-center font-black text-xs shrink-0 shadow-sm">
+                        <span className="h-5 min-w-[22px] px-1 rounded-md bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] flex items-center justify-center font-black text-[10px] shrink-0">
                             #{idx + 1}
                         </span>
 
                         {/* Badge Tipo */}
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-neutral-200/70 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0">
+                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-neutral-200/70 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0 leading-none">
                             {tipoLabel}
                         </span>
 
-                        {/* Campo Serial / ICCID (com visual moderno e cópia rápida) */}
-                        <div className="flex items-center gap-2 bg-white/90 dark:bg-neutral-950/90 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1 min-w-[200px] sm:min-w-[240px] max-w-[280px]">
+                        {/* Campo Serial / ICCID (compacto e nítido) */}
+                        <div className="flex items-center gap-1.5 bg-white/90 dark:bg-neutral-950/90 border border-neutral-200 dark:border-neutral-800 rounded-md px-2 py-0.5 min-w-[190px] sm:min-w-[220px] max-w-[260px]">
                             <CardFieldInput
                                 value={serialVal}
                                 onCommit={(val) => handleInlineChange(item.id, serialField, val)}
@@ -901,11 +901,11 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                 maskType={serialField === 'caid' ? 'upper' : 'iccid'}
                                 disabled={!canModifySimcard}
                                 placeholder="00000000000000000000"
-                                className="w-full bg-transparent font-mono text-xs font-black tracking-wider text-neutral-900 dark:text-neutral-100 outline-none select-all"
+                                className="w-full bg-transparent font-mono text-[11.5px] leading-tight font-black tracking-wider text-neutral-900 dark:text-neutral-100 outline-none select-all"
                             />
                             {!canModifySimcard && (
                                 <Lock
-                                    size={11}
+                                    size={10}
                                     onClick={(e) => { e.stopPropagation(); handleProtectedClick(); }}
                                     className="text-neutral-400 hover:text-[#E3000F] cursor-pointer shrink-0"
                                     title="Desbloquear Edição de ICCID"
@@ -920,34 +920,34 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                 e.stopPropagation();
                                 sealAndCopySimcard(item, true);
                             }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0 transition-all shadow-sm ${
+                            className={`px-2.5 py-0.5 h-6 rounded-md text-[10.5px] font-bold uppercase tracking-wider flex items-center gap-1 shrink-0 transition-all shadow-sm ${
                                 isCopied
                                     ? 'bg-emerald-600 text-white shadow-emerald-500/20'
                                     : isManagerAuditor && isAuditMode
-                                    ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-500/20 ring-2 ring-amber-400/50'
+                                    ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-500/20 ring-1 ring-amber-400/50'
                                     : 'bg-[#E3000F] hover:bg-red-700 text-white shadow-red-500/20'
                             }`}
                             title={
                                 isManagerAuditor && isAuditMode
-                                    ? 'Modo Auditoria Ativo: Copiar ICCID sem aplicar Selo Digital'
-                                    : 'Copiar ICCID e selar caixinha como EM USO'
+                                    ? 'Modo Auditoria Ativo: Copiar Chip sem aplicar Selo Digital'
+                                    : 'Copiar Chip e selar caixinha como EM USO'
                             }
                         >
-                            {isCopied ? <Check size={13} /> : isManagerAuditor && isAuditMode ? <Eye size={13} /> : <Copy size={13} />}
+                            {isCopied ? <Check size={11} /> : isManagerAuditor && isAuditMode ? <Eye size={11} /> : <Copy size={11} />}
                             <span>{isCopied ? 'Copiado' : isManagerAuditor && isAuditMode ? 'Copiar s/ Selo' : 'Copiar'}</span>
                         </button>
 
                         {/* Selo Digital EM USO Compacto no Topo */}
                         {item.emUsoPor && (
-                            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-100/90 dark:bg-red-950/60 border border-[#E3000F]/30 text-xs shrink-0 max-w-full">
-                                <span className="relative flex h-2 w-2 shrink-0">
+                            <div className="flex items-center gap-1 px-2 py-0.5 h-6 rounded-md bg-red-100/90 dark:bg-red-950/60 border border-[#E3000F]/30 text-[10.5px] shrink-0 max-w-full">
+                                <span className="relative flex h-1.5 w-1.5 shrink-0">
                                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E3000F] opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E3000F]"></span>
+                                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#E3000F]"></span>
                                 </span>
-                                <span className="font-black text-[10px] text-[#E3000F] uppercase tracking-wider shrink-0">
+                                <span className="font-black text-[9.5px] text-[#E3000F] uppercase tracking-wider shrink-0">
                                     EM USO:
                                 </span>
-                                <span className="font-bold text-[11px] text-neutral-800 dark:text-neutral-200 truncate max-w-[220px]" title={item.emUsoPor}>
+                                <span className="font-bold text-[10.5px] text-neutral-800 dark:text-neutral-200 truncate max-w-[210px]" title={item.emUsoPor}>
                                     {item.emUsoPor}
                                 </span>
                                 <button
@@ -956,7 +956,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         e.stopPropagation();
                                         handleOpenSealRemovalModal(item, serialVal);
                                     }}
-                                    className="ml-1 text-[9px] font-bold uppercase text-neutral-500 hover:text-[#E3000F] px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 shrink-0"
+                                    className="ml-0.5 text-[8.5px] font-bold uppercase text-neutral-500 hover:text-[#E3000F] px-1.5 py-0.2 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 shrink-0 leading-tight"
                                     title="Remover Selo Digital (Apenas Gestão)"
                                 >
                                     Remover
@@ -966,7 +966,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* Ações Laterais do SimCard: Botão Atribuir (Somente Gestão) + Excluir */}
-                    <div className="flex items-center justify-end gap-1.5 shrink-0">
+                    <div className="flex items-center justify-end gap-1 shrink-0">
                         {canAssignSimcard && (
                             <button
                                 type="button"
@@ -974,7 +974,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                     e.stopPropagation();
                                     handleOpenAssignModal(item, serialVal, tipoLabel);
                                 }}
-                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 border ${
+                                className={`px-2 py-0.5 h-6 rounded-md text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 border ${
                                     item.emUsoPor
                                         ? 'bg-neutral-100 dark:bg-neutral-800/80 text-neutral-400 dark:text-neutral-500 border-neutral-200 dark:border-neutral-700 hover:bg-neutral-200/70 dark:hover:bg-neutral-800'
                                         : 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600 shadow-sm shadow-indigo-500/20'
@@ -985,35 +985,35 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         : 'Atribuir este chip manualmente a um vendedor (Visão Exclusiva Gestão)'
                                 }
                             >
-                                {item.emUsoPor ? <Lock size={12} /> : <UserPlus size={13} />}
+                                {item.emUsoPor ? <Lock size={10} /> : <UserPlus size={11} />}
                                 <span>Atribuir</span>
                             </button>
                         )}
                         <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleDeleteRequest(item.id); }}
-                            className={`p-1.5 rounded-lg transition-colors ${
+                            className={`p-1 rounded-md transition-colors ${
                                 canModifySimcard
                                     ? 'text-neutral-400 hover:text-[#E3000F] hover:bg-red-50 dark:hover:bg-red-900/20'
                                     : 'text-neutral-300 dark:text-neutral-600 hover:text-neutral-500'
                             }`}
                             title={canModifySimcard ? 'Excluir Caixinha' : 'Autenticação Necessária'}
                         >
-                            {canModifySimcard ? <Trash2 size={15} /> : <Lock size={13} />}
+                            {canModifySimcard ? <Trash2 size={13} /> : <Lock size={12} />}
                         </button>
                     </div>
                 </div>
 
-                {/* Linha dos 8 Campos (Grid Responsivo Perfeito: 100% da Linha, Zero Vazamento!) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[max-content_minmax(0,1.1fr)_minmax(0,1.9fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-2 w-full">
+                {/* Linha Fina dos 8 Campos Preenchíveis (Grid Responsivo Compacto, 100% Editável) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[max-content_minmax(0,1.1fr)_minmax(0,1.9fr)_minmax(0,1.55fr)_minmax(0,0.85fr)_minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-1.5 w-full">
                     {/* 1. DATA */}
                     <div
-                        className="bg-neutral-100/80 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 cursor-not-allowed select-none min-w-0"
+                        className="bg-neutral-100/80 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 cursor-not-allowed select-none min-w-0"
                         title="Data travada de acordo com a data local (não editável)"
                     >
-                        <label className="flex items-center justify-between text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                        <label className="flex items-center justify-between text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             <span>DATA</span>
-                            <Lock size={8} className="text-neutral-400" />
+                            <Lock size={7} className="text-neutral-400" />
                         </label>
                         <input
                             type="text"
@@ -1021,13 +1021,13 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             readOnly
                             disabled
                             size={Math.max(String(displayDate).length, 5)}
-                            className="w-full lg:w-auto bg-transparent text-xs font-bold text-neutral-600 dark:text-neutral-300 outline-none cursor-not-allowed"
+                            className="w-full lg:w-auto bg-transparent text-[11px] leading-tight h-4 font-bold text-neutral-600 dark:text-neutral-300 outline-none cursor-not-allowed"
                         />
                     </div>
 
                     {/* 2. CELULAR */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             CELULAR
                         </label>
                         <CardFieldInput
@@ -1035,19 +1035,19 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             onCommit={(val) => handleInlineChange(item.id, 'celular', val)}
                             maskType="celular"
                             placeholder="(00) 00000-0000"
-                            className="w-full bg-transparent font-mono text-xs font-bold text-neutral-800 dark:text-neutral-100 outline-none"
+                            className="w-full bg-transparent font-mono text-[11px] leading-tight h-4 font-bold text-neutral-800 dark:text-neutral-100 outline-none"
                         />
                     </div>
 
                     {/* 3. PLANO */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             PLANO
                         </label>
                         <select
                             value={selectedPlanoValue}
                             onChange={(e) => handleInlineChange(item.id, 'plano', e.target.value)}
-                            className="w-full bg-transparent text-xs font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none truncate cursor-pointer"
+                            className="w-full bg-transparent text-[11px] leading-tight h-4 font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none truncate cursor-pointer"
                         >
                             <option value="" className="text-neutral-500 bg-white dark:bg-neutral-900">Selecione...</option>
                             {SIGLAS_PLANOS.map((p, pIdx) => (
@@ -1064,14 +1064,14 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 4. ESPECIFICAÇÃO */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             ESPECIFICAÇÃO
                         </label>
                         <select
                             value={item.especificacao || ''}
                             onChange={(e) => handleInlineChange(item.id, 'especificacao', e.target.value)}
-                            className="w-full bg-transparent text-xs font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none cursor-pointer"
+                            className="w-full bg-transparent text-[11px] leading-tight h-4 font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none cursor-pointer"
                         >
                             <option value="" className="text-neutral-500 bg-white dark:bg-neutral-900">Selecione...</option>
                             <option value="MIGRAÇÃO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">MIGRAÇÃO</option>
@@ -1082,14 +1082,14 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 5. MOTIVO */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             MOTIVO
                         </label>
                         <select
                             value={item.motivo || ''}
                             onChange={(e) => handleInlineChange(item.id, 'motivo', e.target.value)}
-                            className="w-full bg-transparent text-xs font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none cursor-pointer"
+                            className="w-full bg-transparent text-[11px] leading-tight h-4 font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none cursor-pointer"
                         >
                             <option value="" className="text-neutral-500 bg-white dark:bg-neutral-900">Selecione...</option>
                             <option value="TR" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TR</option>
@@ -1102,8 +1102,8 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 6. CLIENTE */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             CLIENTE
                         </label>
                         <CardFieldInput
@@ -1111,13 +1111,13 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             onCommit={(val) => handleInlineChange(item.id, 'cliente', val)}
                             maskType="upper"
                             placeholder="NOME DO CLIENTE"
-                            className="w-full bg-transparent text-xs font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none truncate"
+                            className="w-full bg-transparent text-[11px] leading-tight h-4 font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none truncate"
                         />
                     </div>
 
                     {/* 7. VALOR */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             VALOR
                         </label>
                         <CardFieldInput
@@ -1125,21 +1125,21 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             onCommit={(val) => handleInlineChange(item.id, 'valor', val)}
                             maskType="valor"
                             placeholder="R$ 0,00"
-                            className="w-full bg-transparent text-xs font-black text-[#E3000F] dark:text-red-400 outline-none"
+                            className="w-full bg-transparent text-[11px] leading-tight h-4 font-black text-[#E3000F] dark:text-red-400 outline-none"
                         />
                     </div>
 
                     {/* 8. OBS */}
-                    <div className="bg-white/80 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-lg px-2.5 py-1 focus-within:border-[#E3000F] transition-all min-w-0">
-                        <label className="block text-[8px] font-black uppercase tracking-widest text-neutral-400 dark:text-neutral-500 leading-none mb-0.5">
-                            <span className="inline-flex items-center gap-1">OBS {!(isManagerAuditor && isAuditMode) && <Lock size={8} />}</span>
+                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
+                            <span className="inline-flex items-center gap-1">OBS {!(isManagerAuditor && isAuditMode) && <Lock size={7} />}</span>
                         </label>
                         <select
                             disabled={!(isManagerAuditor && isAuditMode)}
-                            title={isManagerAuditor && isAuditMode ? 'Observação' : 'Liberado somente para Gestores com o modo "Auditar" ativo'}
+                            title={isManagerAuditor && isAuditMode ? 'Observação' : 'Liberado somente para Gestores com o modo "Auditar Chips" ativo'}
                             value={item.observacao || ''}
                             onChange={(e) => handleInlineChange(item.id, 'observacao', e.target.value)}
-                            className={`w-full bg-transparent text-xs font-bold uppercase outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 truncate ${
+                            className={`w-full bg-transparent text-[11px] leading-tight h-4 font-bold uppercase outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 truncate ${
                                 obsUpper === 'ECLI'
                                     ? 'text-emerald-700 dark:text-emerald-400'
                                     : obsUpper === 'NÃO PAGO' || obsUpper === 'NAO PAGO'
@@ -1166,7 +1166,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         <>
             <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col h-full animate-fade-in transition-colors">
                 {/* Cabeçalho */}
-                <div className="p-4 border-b border-neutral-100 dark:border-neutral-800 flex flex-wrap gap-3 justify-between items-center bg-white dark:bg-neutral-900 shrink-0">
+                <div className="p-3 border-b border-neutral-100 dark:border-neutral-800 flex flex-wrap gap-2.5 justify-between items-center bg-white dark:bg-neutral-900 shrink-0">
                     <h2
                         onDoubleClick={() => setIsOptionsCollapsed(!isOptionsCollapsed)}
                         className="font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 cursor-pointer select-none hover:text-[#E3000F] transition-colors"
@@ -1191,19 +1191,19 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     {!isOptionsCollapsed && (
                         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <div className="relative flex-1 sm:w-64">
-                                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
                                 <input
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Buscar ICCID, celular, cliente..."
-                                    className="w-full pl-9 pr-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs font-medium text-neutral-800 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
+                                    className="w-full pl-8 pr-3 py-1.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs font-medium text-neutral-800 dark:text-neutral-100 outline-none focus:border-[#E3000F]"
                                 />
                             </div>
                             {!globalUser && (
                                 <button
                                     onClick={() => setAuthModal({ isOpen: true, pendingAction: null, pendingId: null })}
-                                    className="px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 text-sm font-medium rounded-xl hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors flex items-center gap-1"
+                                    className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs sm:text-sm font-medium rounded-xl hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors flex items-center gap-1"
                                 >
                                     <Lock size={14} /> Autenticar
                                 </button>
@@ -1215,10 +1215,10 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         setSellerTableSearch('');
                                         setIsSellerTablesModalOpen(true);
                                     }}
-                                    className="px-3.5 py-2 bg-neutral-900 dark:bg-neutral-800 hover:bg-neutral-800 dark:hover:bg-neutral-700 border border-neutral-800 dark:border-neutral-600 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
+                                    className="px-3 py-1.5 bg-neutral-900 dark:bg-neutral-800 hover:bg-neutral-800 dark:hover:bg-neutral-700 border border-neutral-800 dark:border-neutral-600 text-white text-xs font-bold rounded-xl transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
                                     title="Criar ou gerenciar tabelas individuais de vendedores (Exclusivo GEEK, SENIOR, GERENTE e ADM)"
                                 >
-                                    <UserPlus size={16} className="text-[#E3000F]" />
+                                    <UserPlus size={15} className="text-[#E3000F]" />
                                     <span>+ Tabela Individual</span>
                                     {enabledSellerTabs.length > 0 && (
                                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-[#E3000F] text-white">
@@ -1232,15 +1232,15 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                     <button
                                         type="button"
                                         onClick={handleExportExcel}
-                                        className="px-4 py-2 bg-[#107c41] text-white text-xs sm:text-sm font-bold rounded-xl hover:bg-[#0c5e31] transition-colors shadow-sm shadow-green-700/30 flex items-center gap-2"
+                                        className="px-3.5 py-1.5 bg-[#107c41] text-white text-xs font-bold rounded-xl hover:bg-[#0c5e31] transition-colors shadow-sm shadow-green-700/30 flex items-center gap-1.5"
                                     >
                                         Exportar Excel
                                     </button>
                                     <button
                                         onClick={() => setIsBatchModalOpen(true)}
-                                        className="px-4 py-2 bg-[#E3000F] text-white text-xs sm:text-sm font-bold rounded-xl hover:bg-red-700 transition-colors shadow-sm shadow-red-500/30 flex items-center gap-2"
+                                        className="px-3.5 py-1.5 bg-[#E3000F] text-white text-xs font-bold rounded-xl hover:bg-red-700 transition-colors shadow-sm shadow-red-500/30 flex items-center gap-1.5"
                                     >
-                                        <FileSpreadsheet size={16} /> + Lote
+                                        <FileSpreadsheet size={15} /> + Lote
                                     </button>
                                 </>
                             )}
@@ -1257,7 +1257,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                         <button
                             key={tab}
                             onClick={() => setSimcardActiveTab(tab)}
-                            className={`px-5 py-3 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors border-b-[3px] ${
+                            className={`px-4 py-2 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap transition-colors border-b-[3px] ${
                                 currentTab === tab
                                     ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900'
                                     : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -1273,7 +1273,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                 setSellerTableSearch('');
                                 setIsSellerTablesModalOpen(true);
                             }}
-                            className="ml-2 mr-3 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] hover:bg-[#E3000F] hover:text-white border border-red-200 dark:border-[#E3000F]/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                            className="ml-2 mr-3 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] hover:bg-[#E3000F] hover:text-white border border-red-200 dark:border-[#E3000F]/30 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
                             title="Criar tabela individual para vendedor"
                         >
                             <Plus size={12} /> Criar Individual
@@ -1282,17 +1282,17 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                 </div>
 
                 {/* Legenda do Selo Digital + Botão de Auditoria Exclusivo de Gestores */}
-                <div className="bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 shrink-0 overflow-x-auto scrollbar-hide no-print">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className={`flex items-center gap-2 text-[10px] font-bold px-3 py-1.5 rounded-lg border transition-colors ${
+                <div className="bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 px-3.5 py-1.5 shrink-0 overflow-x-auto scrollbar-hide no-print">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={`flex items-center gap-2 text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-colors ${
                             isManagerAuditor && isAuditMode
                                 ? 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700'
                                 : 'text-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 border-red-100 dark:border-[#E3000F]/20'
                         }`}>
-                            {isManagerAuditor && isAuditMode ? <Eye size={14} className="shrink-0" /> : <ShieldCheck size={14} className="shrink-0" />}
+                            {isManagerAuditor && isAuditMode ? <Eye size={13} className="shrink-0" /> : <ShieldCheck size={13} className="shrink-0" />}
                             <span>
                                 {isManagerAuditor && isAuditMode
-                                    ? 'MODO AUDITORIA ATIVO: Todos os ICCIDs podem ser verificados e copiados sem deixar Selo Digital.'
+                                    ? 'MODO AUDITORIA ATIVO: Todos os Chips podem ser verificados e copiados sem deixar Selo Digital.'
                                     : 'Selo Digital "EM USO" automático ao copiar • Remoção exclusiva mediante Login e Senha (exceto Vendedor)'}
                             </span>
                         </div>
@@ -1305,18 +1305,18 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                     setIsAuditMode(next);
                                     toast(
                                         next
-                                            ? 'Modo Auditoria ATIVADO: você pode copiar qualquer ICCID sem deixar selo.'
+                                            ? 'Modo Auditoria ATIVADO: você pode copiar qualquer Chip sem deixar selo.'
                                             : 'Modo Auditoria DESATIVADO: o Selo Digital voltou ao padrão.',
                                         { icon: next ? '🔎' : '🛡️', duration: 3200 }
                                     );
                                 }}
                                 aria-pressed={isAuditMode}
-                                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer border shrink-0 select-none ${
+                                className={`px-3 py-1 rounded-xl text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer border shrink-0 select-none ${
                                     isAuditMode
                                         ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-500/25 ring-2 ring-amber-400/40'
                                         : 'bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-700'
                                 }`}
-                                title="Exclusivo Gestores: selecione para auditar e copiar qualquer ICCID da tabela sem aplicar Selo Digital"
+                                title="Exclusivo Gestores: selecione para auditar e copiar qualquer Chip da tabela sem aplicar Selo Digital"
                             >
                                 <span className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-colors ${
                                     isAuditMode
@@ -1325,38 +1325,38 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                 }`}>
                                     {isAuditMode && <Check size={11} strokeWidth={3} />}
                                 </span>
-                                <Eye size={14} />
-                                <span>{isAuditMode ? 'Auditoria Ativa (Copiar s/ Selo)' : 'Auditar ICCIDs (Copiar s/ Selo)'}</span>
+                                <Eye size={13} />
+                                <span>{isAuditMode ? 'Auditoria Ativa (Copiar s/ Selo)' : 'Auditar Chips (Copiar s/ Selo)'}</span>
                             </button>
                         )}
                     </div>
                 </div>
 
-                {/* Grid de Caixinhas (Cards) */}
-                <div className="overflow-auto flex-1 bg-neutral-50/50 dark:bg-neutral-950/60 p-4 space-y-8">
+                {/* Grid de Caixinhas (Cards Finos) */}
+                <div className="overflow-auto flex-1 bg-neutral-50/50 dark:bg-neutral-950/60 p-3 space-y-5">
                     {currentTab === 'ESTOQUE TVBOX' ? (() => {
                         const tvBoxItems = (simcardsData || []).filter(item => item.owner === currentTab && filterBySearch(item));
                         return (
                             <div>
-                                <div className="flex items-center justify-between mb-4 px-1">
+                                <div className="flex items-center justify-between mb-2.5 px-1">
                                     <div className="flex items-center gap-2">
-                                        <div className="p-2 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
-                                            <Tv size={18} />
+                                        <div className="p-1.5 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
+                                            <Tv size={16} />
                                         </div>
-                                        <h3 className="font-black uppercase text-sm tracking-wider text-neutral-800 dark:text-neutral-100">
+                                        <h3 className="font-black uppercase text-xs sm:text-sm tracking-wider text-neutral-800 dark:text-neutral-100">
                                             CAID: TV BOX
                                         </h3>
                                     </div>
-                                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
                                         {tvBoxItems.length} caixinha(s)
                                     </span>
                                 </div>
                                 {tvBoxItems.length === 0 ? (
-                                    <div className="text-center py-10 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
+                                    <div className="text-center py-8 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
                                         Nenhum TV BOX encontrado nesta seção.
                                     </div>
                                 ) : (
-                                    <div className="flex flex-col space-y-2.5">
+                                    <div className="flex flex-col space-y-1.5">
                                         {tvBoxItems.map((item, idx) => renderSimcardCard(item, idx, 'TV BOX', 'caid'))}
                                     </div>
                                 )}
@@ -1366,7 +1366,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                         {currentTab === 'ACOMPANHAR' && canModifySimcard && (() => {
                             const acompItems = (simcardsData || []).filter(i => i.owner === 'ACOMPANHAR');
                             return (
-                                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm">
+                                <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm">
                                     <span className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
                                         {acompItems.length} simcard(s) em acompanhamento
                                     </span>
@@ -1374,14 +1374,14 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         type="button"
                                         disabled={acompItems.length === 0}
                                         onClick={() => {
-                                            if (!window.confirm('Você confirma que já efetuou os acompanhamentos sobre os ICCIDs?')) return;
+                                            if (!window.confirm('Você confirma que já efetuou os acompanhamentos sobre os Chips?')) return;
                                             const total = acompItems.length;
                                             setSimcardsData(prev => prev.filter(i => i.owner !== 'ACOMPANHAR'));
                                             toast.success(`${total} simcard(s) removido(s) da aba ACOMPANHAR.`);
                                         }}
-                                        className="px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 bg-[#E3000F] hover:bg-red-700 text-white shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                        className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 bg-[#E3000F] hover:bg-red-700 text-white shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                        <Trash2 size={14} /> Limpar Todos
+                                        <Trash2 size={13} /> Limpar Todos
                                     </button>
                                 </div>
                             );
@@ -1403,27 +1403,27 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             return (
                                 <div key={tipoLote}>
                                     {!isFisico && (
-                                        <div className="flex items-center gap-4 my-8" aria-hidden="true">
+                                        <div className="flex items-center gap-4 my-5" aria-hidden="true">
                                             <div className="flex-1 h-px bg-gradient-to-r from-transparent via-[#E3000F]/40 to-[#E3000F]/70" />
-                                            <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white dark:bg-neutral-900 border border-[#E3000F]/30 shadow-sm">
-                                                <CreditCard size={13} className="text-neutral-400" />
+                                            <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-white dark:bg-neutral-900 border border-[#E3000F]/30 shadow-sm">
+                                                <CreditCard size={12} className="text-neutral-400" />
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[#E3000F]" />
-                                                <Smartphone size={13} className="text-[#E3000F]" />
+                                                <Smartphone size={12} className="text-[#E3000F]" />
                                             </div>
                                             <div className="flex-1 h-px bg-gradient-to-l from-transparent via-[#E3000F]/40 to-[#E3000F]/70" />
                                         </div>
                                     )}
-                                    <div className="sticky top-0 z-10 -mx-4 px-4 py-2.5 mb-3 bg-neutral-50/90 dark:bg-neutral-950/90 backdrop-blur-sm">
-                                        <div className="flex items-center justify-between pl-3 border-l-4 border-[#E3000F]">
-                                            <div className="flex items-center gap-2.5">
-                                                <div className="p-1.5 rounded-lg bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
-                                                    {isFisico ? <CreditCard size={16} /> : <Smartphone size={16} />}
+                                    <div className="sticky top-0 z-10 -mx-3 px-3 py-1.5 mb-2 bg-neutral-50/90 dark:bg-neutral-950/90 backdrop-blur-sm">
+                                        <div className="flex items-center justify-between pl-2.5 border-l-4 border-[#E3000F]">
+                                            <div className="flex items-center gap-2">
+                                                <div className="p-1 rounded-lg bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
+                                                    {isFisico ? <CreditCard size={14} /> : <Smartphone size={14} />}
                                                 </div>
-                                                <h3 className="font-black uppercase text-sm tracking-[0.15em] text-neutral-800 dark:text-neutral-100">
+                                                <h3 className="font-black uppercase text-xs sm:text-sm tracking-[0.15em] text-neutral-800 dark:text-neutral-100">
                                                     {theme.label}
                                                 </h3>
                                             </div>
-                                            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
                                                 {filteredData.length} caixinha(s)
                                             </span>
                                         </div>
@@ -1431,11 +1431,11 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
                                     <div>
                                     {filteredData.length === 0 ? (
-                                        <div className="text-center py-8 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
+                                        <div className="text-center py-6 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
                                             Nenhum registro encontrado em {theme.label}.
                                         </div>
                                     ) : (
-                                        <div className="flex flex-col space-y-2.5">
+                                        <div className="flex flex-col space-y-1.5">
                                             {filteredData.map((item, idx) => renderSimcardCard(item, idx, badgeLabel, serialField))}
                                         </div>
                                     )}
