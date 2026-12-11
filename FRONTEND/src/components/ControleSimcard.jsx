@@ -151,6 +151,8 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
     const [batchData, setBatchData] = useState({ fisicos: '', esims: '', caids: '', data: getTodaySP() });
     const [isOptionsCollapsed, setIsOptionsCollapsed] = useState(false);
     const [selectedCardId, setSelectedCardId] = useState(null);
+    const [selectedDeleteIds, setSelectedDeleteIds] = useState([]);
+    const [lastToggledDeleteId, setLastToggledDeleteId] = useState(null);
     const [copiedId, setCopiedId] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -752,12 +754,94 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         return true;
     };
 
+    useEffect(() => {
+        setSelectedDeleteIds([]);
+        setLastToggledDeleteId(null);
+    }, [currentTab]);
+
     const handleDeleteRequest = (id) => {
         if (canModifySimcard) {
             setSimcardsData(prev => prev.filter(item => item.id !== id));
+            setSelectedDeleteIds(prev => prev.filter(selId => selId !== id));
         } else {
             setAuthModal({ isOpen: true, pendingAction: 'DELETE', pendingId: id, requiredRole: 'SENIOR' });
         }
+    };
+
+    const toggleSelectForDelete = (id, event, sectionItems = []) => {
+        if (event) event.stopPropagation();
+        if (!canModifySimcard) {
+            handleProtectedClick();
+            return;
+        }
+        setSelectedDeleteIds(prev => {
+            const prevSet = new Set(prev);
+            const willSelect = !prevSet.has(id);
+
+            // Suporte a Shift + Clique para selecionar intervalo rápido de Chips
+            if (event?.shiftKey && lastToggledDeleteId !== null && Array.isArray(sectionItems) && sectionItems.length > 0) {
+                const idxA = sectionItems.findIndex(item => item.id === lastToggledDeleteId);
+                const idxB = sectionItems.findIndex(item => item.id === id);
+                if (idxA !== -1 && idxB !== -1) {
+                    const [start, end] = idxA < idxB ? [idxA, idxB] : [idxB, idxA];
+                    for (let i = start; i <= end; i++) {
+                        if (willSelect) prevSet.add(sectionItems[i].id);
+                        else prevSet.delete(sectionItems[i].id);
+                    }
+                    return Array.from(prevSet);
+                }
+            }
+
+            if (willSelect) prevSet.add(id);
+            else prevSet.delete(id);
+            return Array.from(prevSet);
+        });
+        setLastToggledDeleteId(id);
+    };
+
+    const toggleSelectGroupForDelete = (groupItems = []) => {
+        if (!canModifySimcard) {
+            handleProtectedClick();
+            return;
+        }
+        const groupIds = (groupItems || []).map(i => i?.id).filter(Boolean);
+        if (groupIds.length === 0) return;
+
+        setSelectedDeleteIds(prev => {
+            const prevSet = new Set(prev);
+            const allSelected = groupIds.every(gId => prevSet.has(gId));
+            if (allSelected) {
+                groupIds.forEach(gId => prevSet.delete(gId));
+            } else {
+                groupIds.forEach(gId => prevSet.add(gId));
+            }
+            return Array.from(prevSet);
+        });
+    };
+
+    const handleBatchDeleteSelected = () => {
+        if (!canModifySimcard) {
+            handleProtectedClick();
+            return;
+        }
+        const currentTabIds = new Set(
+            (simcardsData || [])
+                .filter(item => item && item.owner === currentTab)
+                .map(item => item.id)
+        );
+        const idsToDelete = selectedDeleteIds.filter(id => currentTabIds.has(id));
+        if (idsToDelete.length === 0) {
+            toast.error('Selecione ao menos um Chip para excluir.');
+            return;
+        }
+        if (!window.confirm(`Tem certeza que deseja excluir ${idsToDelete.length} chip(s) selecionado(s) da aba ${currentTab}?`)) {
+            return;
+        }
+        const deleteSet = new Set(idsToDelete);
+        setSimcardsData(prev => (prev || []).filter(item => !deleteSet.has(item.id)));
+        setSelectedDeleteIds([]);
+        setLastToggledDeleteId(null);
+        toast.success(`${idsToDelete.length} chip(s) excluído(s) com sucesso!`);
     };
 
     const handleProtectedClick = () => {
@@ -842,9 +926,10 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         );
     };
 
-    const renderSimcardCard = (item, idx, tipoLabel, serialField) => {
+    const renderSimcardCard = (item, idx, tipoLabel, serialField, sectionItems = []) => {
         const serialVal = item[serialField] || '';
         const isSelected = selectedCardId === item.id;
+        const isMarkedForDelete = canModifySimcard && selectedDeleteIds.includes(item.id);
         const isCopied = copiedId === item.id;
         const displayDate = item.data || getTodayShortSP();
 
@@ -854,7 +939,9 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         const isRestantes = (obsUpper && !isEcli && !isNaoPago) || item.statusColor === 'yellow';
 
         const statusBorder =
-            isEcli
+            isMarkedForDelete
+                ? 'border-[#E3000F] bg-red-50/55 dark:bg-[#E3000F]/15 ring-2 ring-[#E3000F]/50'
+                : isEcli
                 ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 ring-2 ring-emerald-500/40 shadow-emerald-500/10'
                 : isNaoPago
                 ? 'border-red-500 bg-red-50/70 dark:bg-red-950/40 text-red-950 dark:text-red-100 ring-2 ring-red-500/40 shadow-red-500/10'
@@ -876,12 +963,30 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                 key={item.id}
                 onClick={() => setSelectedCardId(item.id)}
                 className={`rounded-xl px-2.5 py-1.5 border transition-all duration-200 shadow-sm hover:shadow flex flex-col gap-1 relative group ${statusBorder} ${
-                    isSelected ? 'ring-2 ring-[#E3000F] shadow-red-500/15' : ''
+                    isSelected && !isMarkedForDelete ? 'ring-2 ring-[#E3000F] shadow-red-500/15' : ''
                 }`}
             >
-                {/* Linha Superior Compacta: Índice + Serial/ICCID + Botão Copiar + Selo Digital + Atribuir/Excluir */}
+                {/* Linha Superior Compacta: Seletor de Exclusão + Índice + Serial/ICCID + Botão Copiar + Selo Digital + Atribuir/Excluir */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 w-full pb-1 border-b border-neutral-200/60 dark:border-neutral-800/60">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                        {/* Seletor de Exclusão em Lote */}
+                        {canModifySimcard && (
+                            <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={isMarkedForDelete}
+                                onClick={(e) => toggleSelectForDelete(item.id, e, sectionItems)}
+                                className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all cursor-pointer select-none ${
+                                    isMarkedForDelete
+                                        ? 'bg-[#E3000F] border-[#E3000F] text-white shadow-sm shadow-red-500/30'
+                                        : 'bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-600 hover:border-[#E3000F] text-transparent'
+                                }`}
+                                title="Selecionar este Chip para exclusão (Shift + Clique seleciona intervalo)"
+                            >
+                                <Check size={12} strokeWidth={3} />
+                            </button>
+                        )}
+
                         {/* Índice */}
                         <span className="h-5 min-w-[22px] px-1 rounded-md bg-red-50 dark:bg-[#E3000F]/15 text-[#E3000F] flex items-center justify-center font-black text-[10px] shrink-0">
                             #{idx + 1}
@@ -1332,13 +1437,45 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
                 </div>
 
+                {/* Barra de Ação em Lote: Exclusão Múltipla de Chips Selecionados */}
+                {canModifySimcard && selectedDeleteIds.length > 0 && (
+                    <div className="bg-red-50/90 dark:bg-[#E3000F]/15 border-b border-[#E3000F]/30 px-3.5 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2 animate-fade-in no-print">
+                        <div className="flex items-center gap-2 text-xs font-extrabold text-[#E3000F] dark:text-red-300">
+                            <span className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-md bg-[#E3000F] text-white text-[11px] font-black">
+                                {selectedDeleteIds.length}
+                            </span>
+                            <span>Chip(s) selecionado(s) para exclusão</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedDeleteIds([]);
+                                    setLastToggledDeleteId(null);
+                                }}
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                            >
+                                Limpar seleção
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleBatchDeleteSelected}
+                                className="px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-500/30 flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                                <Trash2 size={13} /> Excluir Selecionados ({selectedDeleteIds.length})
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {/* Grid de Caixinhas (Cards Finos) */}
                 <div className="overflow-auto flex-1 bg-neutral-50/50 dark:bg-neutral-950/60 p-3 space-y-5">
                     {currentTab === 'ESTOQUE TVBOX' ? (() => {
                         const tvBoxItems = (simcardsData || []).filter(item => item.owner === currentTab && filterBySearch(item));
+                        const allTvSelected = tvBoxItems.length > 0 && tvBoxItems.every(i => selectedDeleteIds.includes(i.id));
                         return (
                             <div>
-                                <div className="flex items-center justify-between mb-2.5 px-1">
+                                <div className="flex items-center justify-between mb-2.5 px-1 flex-wrap gap-2">
                                     <div className="flex items-center gap-2">
                                         <div className="p-1.5 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
                                             <Tv size={16} />
@@ -1347,9 +1484,27 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                             CAID: TV BOX
                                         </h3>
                                     </div>
-                                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-                                        {tvBoxItems.length} caixinha(s)
-                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        {canModifySimcard && tvBoxItems.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleSelectGroupForDelete(tvBoxItems)}
+                                                className={`px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border flex items-center gap-1.5 transition-all cursor-pointer ${
+                                                    allTvSelected
+                                                        ? 'bg-[#E3000F] border-[#E3000F] text-white'
+                                                        : 'bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:border-[#E3000F]'
+                                                }`}
+                                            >
+                                                <span className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${allTvSelected ? 'bg-white border-white text-[#E3000F]' : 'border-neutral-400'}`}>
+                                                    {allTvSelected && <Check size={10} strokeWidth={3} />}
+                                                </span>
+                                                <span>{allTvSelected ? 'Desmarcar todos' : 'Selecionar todos'}</span>
+                                            </button>
+                                        )}
+                                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                            {tvBoxItems.length} caixinha(s)
+                                        </span>
+                                    </div>
                                 </div>
                                 {tvBoxItems.length === 0 ? (
                                     <div className="text-center py-8 bg-white dark:bg-neutral-900 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500 font-medium text-sm">
@@ -1357,7 +1512,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                     </div>
                                 ) : (
                                     <div className="flex flex-col space-y-1.5">
-                                        {tvBoxItems.map((item, idx) => renderSimcardCard(item, idx, 'TV BOX', 'caid'))}
+                                        {tvBoxItems.map((item, idx) => renderSimcardCard(item, idx, 'TV BOX', 'caid', tvBoxItems))}
                                     </div>
                                 )}
                             </div>
@@ -1399,6 +1554,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                             const serialField = isFisico ? 'simcardFisico' : 'simcardEsim';
                             const badgeLabel = isFisico ? 'SIMCARD FÍSICO' : 'E-SIM VIRTUAL';
                             const theme = { label: isFisico ? 'CHIP FÍSICO' : 'E-SIM VIRTUAL' };
+                            const allGroupSelected = filteredData.length > 0 && filteredData.every(i => selectedDeleteIds.includes(i.id));
 
                             return (
                                 <div key={tipoLote}>
@@ -1414,7 +1570,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         </div>
                                     )}
                                     <div className="sticky top-0 z-10 -mx-3 px-3 py-1.5 mb-2 bg-neutral-50/90 dark:bg-neutral-950/90 backdrop-blur-sm">
-                                        <div className="flex items-center justify-between pl-2.5 border-l-4 border-[#E3000F]">
+                                        <div className="flex items-center justify-between pl-2.5 border-l-4 border-[#E3000F] flex-wrap gap-2">
                                             <div className="flex items-center gap-2">
                                                 <div className="p-1 rounded-lg bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]">
                                                     {isFisico ? <CreditCard size={14} /> : <Smartphone size={14} />}
@@ -1423,9 +1579,27 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                                     {theme.label}
                                                 </h3>
                                             </div>
-                                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-                                                {filteredData.length} caixinha(s)
-                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                {canModifySimcard && filteredData.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleSelectGroupForDelete(filteredData)}
+                                                        className={`px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border flex items-center gap-1.5 transition-all cursor-pointer ${
+                                                            allGroupSelected
+                                                                ? 'bg-[#E3000F] border-[#E3000F] text-white'
+                                                                : 'bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:border-[#E3000F]'
+                                                        }`}
+                                                    >
+                                                        <span className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${allGroupSelected ? 'bg-white border-white text-[#E3000F]' : 'border-neutral-400'}`}>
+                                                            {allGroupSelected && <Check size={10} strokeWidth={3} />}
+                                                        </span>
+                                                        <span>{allGroupSelected ? 'Desmarcar todos' : 'Selecionar todos'}</span>
+                                                    </button>
+                                                )}
+                                                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                                    {filteredData.length} caixinha(s)
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -1436,7 +1610,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                                         </div>
                                     ) : (
                                         <div className="flex flex-col space-y-1.5">
-                                            {filteredData.map((item, idx) => renderSimcardCard(item, idx, badgeLabel, serialField))}
+                                            {filteredData.map((item, idx) => renderSimcardCard(item, idx, badgeLabel, serialField, filteredData))}
                                         </div>
                                     )}
                                     </div>

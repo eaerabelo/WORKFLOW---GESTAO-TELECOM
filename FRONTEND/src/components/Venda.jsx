@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getFirstName, getFirstAndLastName } from '../utils/nameFormatter.js';
-import { Plus, MonitorPlay, AlertCircle, X, Check, Lock, Briefcase, Trash2, Edit3, Calendar, Clock, Search, Upload, FileDown, FileText } from 'lucide-react';
+import { Plus, MonitorPlay, AlertCircle, X, Check, Lock, Briefcase, Trash2, Edit3, Calendar, Clock, Search, Upload, FileDown, FileText, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { PRODUTOS_CONTRATO_OBRIGATORIO, PRODUTOS, DEFAULT_SEGURO_OPTIONS, DEFAULT_DEPENDENTE_OPTIONS } from '../utils/constants';
@@ -238,32 +238,34 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         return null;
     };
 
-    const getSubOptions = () => {
-        if (formData.produto === 'FIBRA') {
+    const getSubOptionsForProduct = (prodName) => {
+        if (prodName === 'FIBRA') {
             const extended = [...(FIBRA_OPTIONS || [])];
             ['350 MEGA', '600 MEGA', '750 MEGA'].forEach(lbl => {
                 if (!extended.some(o => o.label === lbl)) extended.push({ label: lbl });
             });
             return extended.sort((a, b) => (parseInt(a.label) * (a.label.includes('GIGA') || a.label.includes('GB') ? 1000 : 1)) - (parseInt(b.label) * (b.label.includes('GIGA') || b.label.includes('GB') ? 1000 : 1)));
         }
-        if (formData.produto === 'FIBRA PME') return FIBRA_PME_OPTIONS;
-        if (formData.produto === 'TV' || formData.produto === 'TV-BOX') {
+        if (prodName === 'FIBRA PME') return FIBRA_PME_OPTIONS;
+        if (prodName === 'TV' || prodName === 'TV-BOX') {
             return [
                 { label: 'TV BOX' },
                 { label: 'TV CABO' },
                 { label: 'SOUNDBOX' }
             ];
         }
-        if (formData.produto === 'FIXO') return FIXO_OPTIONS;
-        if (formData.produto === 'MESH') return MESH_OPTIONS;
-        if (formData.produto === 'SEGURO') return safeSeguroOptions;
-        if (formData.produto === 'DEPENDENTE') {
+        if (prodName === 'FIXO') return FIXO_OPTIONS;
+        if (prodName === 'MESH') return MESH_OPTIONS;
+        if (prodName === 'SEGURO') return safeSeguroOptions;
+        if (prodName === 'DEPENDENTE') {
             const extended = [...(safeDependenteOptions || [])];
             if (!extended.some(o => o.label === 'DEPENDENTE ANTIGO')) extended.push({ label: 'DEPENDENTE ANTIGO', prices: { UNICO: 50.00 } });
             return extended;
         }
         return [];
     };
+
+    const getSubOptions = () => getSubOptionsForProduct(formData.produto);
 
     const handleCategoriaChange = (cat) => {
         setFormData(prev => ({
@@ -278,6 +280,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             tipoOperacao: '',
             portabilidade: '',
             operadoraOrigem: '',
+            mplay: '',
             seguroOption: '',
             dataInstalacao: '',
             agendamento: '',
@@ -345,7 +348,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             mplay: sale.mplay || '',
             adicionais: sale.adicionais || [],
             tipoOperacao: sale.tipoOperacao || '',
-            seguroOption: '',
+            seguroOption: prodBase === 'APARELHO' ? 'SEM_SEGURO' : '',
             dataInstalacao: sale.dataInstalacao || '',
             agendamento: sale.agendamento || '',
             baixaImediata: Boolean(sale.baixaImediata)
@@ -375,24 +378,37 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             let next = { ...prev, [name]: value };
             if (['produto', 'combo', 'subOption'].includes(name)) {
                 if (name === 'produto') {
+                    next.subOption = '';
                     next.contrato = '';
-                    if (!isTvProduct(value)) {
-                        next.baixaImediata = false;
-                    }
-                    if (!isResidencialProduct(value)) {
-                        next.dataInstalacao = '';
-                        next.agendamento = '';
-                    }
-                    if (value === 'FIBRA') next.subOption = '350 MEGA'; else if (value === 'FIBRA PME') next.subOption = '400 MEGA'; else if (value === 'TV' || value === 'TV-BOX') next.subOption = 'TV BOX'; else if (value === 'FIXO') next.subOption = 'FIXO MUNDO'; else if (value === 'MESH') next.subOption = 'MESH 2UN'; else if (value === 'SEGURO') next.subOption = 'SEGURO R$ 60,00'; else if (value === 'DEPENDENTE') next.subOption = 'GRATUITO'; else next.subOption = '';
-                    const isNewMovel = isMovelProduct(value);
-                    if (!isNewMovel) { next.tipoOperacao = ''; next.operadoraOrigem = ''; }
+                    next.baixaImediata = false;
+                    next.dataInstalacao = '';
+                    next.agendamento = '';
+                    next.tipoOperacao = '';
+                    next.portabilidade = '';
+                    next.operadoraOrigem = '';
+                    next.mplay = '';
+                    next.seguroOption = '';
                 }
-                const price = calculatePrice(next.produto, next.combo, next.subOption);
-                if (price !== null && price !== undefined) { next.receita = applyCurrencyMask(price); next.isReceitaReadonly = true; } else { next.isReceitaReadonly = false; if (name === 'produto') next.receita = ''; }
+                const prodHasSub = getSubOptionsForProduct(next.produto).length > 0;
+                const price = (!next.produto || (prodHasSub && !next.subOption))
+                    ? null
+                    : calculatePrice(next.produto, next.combo, next.subOption);
+                if (price !== null && price !== undefined) {
+                    next.receita = applyCurrencyMask(price);
+                    next.isReceitaReadonly = true;
+                } else {
+                    next.isReceitaReadonly = false;
+                    if (name === 'produto' || name === 'subOption') next.receita = '';
+                }
             }
             if (name === 'tipoOperacao' || name === 'portabilidade') {
-                if (name === 'tipoOperacao' && value === 'MIGRAÇÃO') {
-                    next.portabilidade = 'NÃO';
+                if (name === 'tipoOperacao') {
+                    if (value === 'MIGRAÇÃO') {
+                        next.portabilidade = 'NÃO';
+                    } else {
+                        next.portabilidade = '';
+                    }
+                    next.operadoraOrigem = '';
                 }
                 if (next.tipoOperacao !== 'ATIVAÇÃO' || next.portabilidade !== 'SIM') {
                     next.operadoraOrigem = '';
@@ -431,6 +447,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         return isoStr;
     };
 
+    const normalizeSeguroOption = (opt) => (opt && opt !== 'SEM_SEGURO' ? opt : '');
+
     const handleSubmitSale = (e) => {
         e.preventDefault();
         const { vendedor, data, qtda, portabilidade, produto, receita, cpf, contrato, mplay, adicionais, tipoOperacao, subOption } = formData;
@@ -440,11 +458,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const finalPortabilidade = isMovel ? (tipoOperacao === 'MIGRAÇÃO' ? 'NÃO' : portabilidade) : 'NÃO';
         const finalOperadoraOrigem = (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
         const finalMplay = showMplay ? mplay : 'NÃO';
+        const validSeguroOption = normalizeSeguroOption(formData.seguroOption);
 
         if (!effectiveVendedor || !data || !qtda || !produto || receita === '' || (isMovel && !finalPortabilidade) || (showMplay && !mplay)) { setFormError('Atenção: Você precisa preencher todas as informações obrigatórias para incluir a venda.'); return; }
         if (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Atenção: Selecione a operadora de origem da portabilidade.'); return; }
         if (getSubOptions().length > 0 && !subOption) { setFormError('Atenção: Selecione a especificação (Plano/Velocidade) do produto.'); return; }
         if (isServico && !tipoOperacao) { setFormError('Atenção: Selecione o Tipo de Operação (Ativação, Upgrade, etc).'); return; }
+        if (produto === 'APARELHO' && !editingId && !formData.seguroOption) { setFormError('Atenção: Selecione se o Aparelho possui Seguro ou Sem Seguro.'); return; }
         const celularDigits = String(formData.celular || '').replace(/\D/g, '');
         if (celularDigits.length < 10) {
             const msg = 'Atenção: O Número de Celular do cliente (com DDD) é obrigatório para finalizar a venda.';
@@ -464,7 +484,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         }
 
         const receitaFloat = parseCurrencyToFloat(receita);
-        const valorComissao = isComissionado ? calcularComissaoDinamica(produto, adicionais, receitaFloat, formData.seguroOption) : receitaFloat;
+        const valorComissao = isComissionado ? calcularComissaoDinamica(produto, adicionais, receitaFloat, validSeguroOption) : receitaFloat;
         const valorParaGravar = valorComissao;
         const valorBrutoFinal = (produto === 'SEGURO' && SEGURO_TABELA[formData.subOption])
             ? SEGURO_TABELA[formData.subOption].bruto
@@ -490,6 +510,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const novaVenda = {
             id: editingId || Date.now(),
             ...formData,
+            seguroOption: validSeguroOption,
             vendedor: effectiveVendedor,
             ...(effectiveVendedorUsername ? { vendedorUsername: effectiveVendedorUsername } : {}),
             data: convertToBRDate(formData.data),
@@ -519,18 +540,19 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         } else {
             const novasVendas = [novaVenda];
 
-            if (produto === 'APARELHO' && formData.seguroOption) {
-                const precoSeguro = calculatePrice('SEGURO', 'SINGLE', formData.seguroOption) || 0;
-                const brutoSeguro = SEGURO_TABELA[formData.seguroOption]?.bruto || precoSeguro;
+            if (produto === 'APARELHO' && validSeguroOption) {
+                const precoSeguro = calculatePrice('SEGURO', 'SINGLE', validSeguroOption) || 0;
+                const brutoSeguro = SEGURO_TABELA[validSeguroOption]?.bruto || precoSeguro;
                 const vendaSeguro = {
                     ...formData,
+                    seguroOption: validSeguroOption,
                     vendedor: effectiveVendedor,
                     ...(effectiveVendedorUsername ? { vendedorUsername: effectiveVendedorUsername } : {}),
                     id: Date.now() + 1,
                     data: convertToBRDate(formData.data),
                     produtoBase: 'SEGURO',
-                    subOption: formData.seguroOption,
-                    produto: `SEGURO (${formData.seguroOption})`,
+                    subOption: validSeguroOption,
+                    produto: `SEGURO (${validSeguroOption})`,
                     receita: precoSeguro,
                     comissao: precoSeguro,
                     valorBruto: brutoSeguro,
@@ -569,6 +591,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const finalPortabilidade = isItemMovel ? (tipoOperacao === 'MIGRAÇÃO' ? 'NÃO' : portabilidade) : 'NÃO';
         const finalOperadoraOrigem = (isItemMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
         const finalMplay = itemShowMplay ? mplay : 'NÃO';
+        const validSeguroOption = normalizeSeguroOption(formData.seguroOption);
 
         if (!effectiveVendedor || !data || !qtda || !produto || receita === '' || (isItemMovel && !finalPortabilidade) || (itemShowMplay && !mplay)) {
             setFormError('Preencha os campos obrigatórios do produto para adicioná-lo ao combo.');
@@ -577,6 +600,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         if (isItemMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Selecione a operadora de origem da portabilidade.'); return; }
         if (getSubOptions().length > 0 && !subOption) { setFormError('Selecione a especificação do produto.'); return; }
         if (isItemMovel && !tipoOperacao) { setFormError('Selecione o Tipo de Operação.'); return; }
+        if (produto === 'APARELHO' && !formData.seguroOption) { setFormError('Selecione se o Aparelho possui Seguro ou Sem Seguro.'); return; }
 
         const itemIsRes = isResidencialProduct(produto);
         const itemIsTv = isTvProduct(produto);
@@ -604,7 +628,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
         setComboItems(prev => [...prev, {
             vendedor: effectiveVendedor, data, qtda, portabilidade: finalPortabilidade, operadoraOrigem: finalOperadoraOrigem, combo: formData.combo,
-            produtoBase: produto, subOption, produto, receita, mplay: finalMplay, tipoOperacao, seguroOption: formData.seguroOption,
+            produtoBase: produto, subOption, produto, receita, mplay: finalMplay, tipoOperacao, seguroOption: validSeguroOption,
             celular: itemCelular,
             dataInstalacao: itemDataInstalacao,
             agendamento: itemAgendamento,
@@ -668,9 +692,10 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 mainTitularFound = true;
             }
 
+            const validItemSeguro = normalizeSeguroOption(item.seguroOption);
             const isItemComissionado = ['APARELHO', 'ACESSORIO', 'PELICULA'].includes(item.produtoBase || item.produto);
             const receitaFloat = parseCurrencyToFloat(item.receita);
-            const valorComissao = isItemComissionado ? calcularComissaoDinamica(item.produtoBase || item.produto, itemAdicionais, receitaFloat, item.seguroOption) : receitaFloat;
+            const valorComissao = isItemComissionado ? calcularComissaoDinamica(item.produtoBase || item.produto, itemAdicionais, receitaFloat, validItemSeguro) : receitaFloat;
             const itemBrutoFinal = ((item.produtoBase || item.produto) === 'SEGURO' && SEGURO_TABELA[item.subOption])
                 ? SEGURO_TABELA[item.subOption].bruto
                 : receitaFloat;
@@ -689,7 +714,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 receita: valorComissao, comissao: valorComissao, valorBruto: itemBrutoFinal,
                 celular: itemCelular,
                 cpf: '', contrato: isItemResidential ? comboGlobal.contrato : '-',
-                mplay: item.mplay, adicionais: cleanedAdicionais, tipoOperacao: item.tipoOperacao, seguroOption: item.seguroOption || '',
+                mplay: item.mplay, adicionais: cleanedAdicionais, tipoOperacao: item.tipoOperacao, seguroOption: validItemSeguro,
                 dataInstalacao: finalItemDataInstalacao,
                 agendamento: (isItemResidential && !finalBaixaImediata) ? (item.agendamento || '') : '',
                 baixaImediata: finalBaixaImediata,
@@ -697,14 +722,14 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 ...(cidadeAuto && isItemResidential ? { cidade: cidadeAuto } : {})
             });
 
-            if ((item.produtoBase || item.produto) === 'APARELHO' && item.seguroOption) {
-                const precoSeguro = calculatePrice('SEGURO', 'SINGLE', item.seguroOption) || 0;
-                const brutoSeguro = SEGURO_TABELA[item.seguroOption]?.bruto || precoSeguro;
+            if ((item.produtoBase || item.produto) === 'APARELHO' && validItemSeguro) {
+                const precoSeguro = calculatePrice('SEGURO', 'SINGLE', validItemSeguro) || 0;
+                const brutoSeguro = SEGURO_TABELA[validItemSeguro]?.bruto || precoSeguro;
                 novasVendas.unshift({
                     id: currentId++, vendedor: effectiveItemVendedor,
                     ...(effectiveItemUsername ? { vendedorUsername: effectiveItemUsername } : {}),
                     data: convertToBRDate(item.data), qtda: 1, portabilidade: 'NÃO', operadoraOrigem: '', combo: 'SINGLE', produtoBase: 'SEGURO',
-                    subOption: item.seguroOption, produto: `SEGURO (${item.seguroOption})`, receita: precoSeguro, comissao: precoSeguro, valorBruto: brutoSeguro,
+                    subOption: validItemSeguro, produto: `SEGURO (${validItemSeguro})`, receita: precoSeguro, comissao: precoSeguro, valorBruto: brutoSeguro,
                     celular: itemCelular, cpf: '',
                     contrato: '-', mplay: 'NÃO', adicionais: [], tipoOperacao: ''
                 });
@@ -856,6 +881,669 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             .finally(() => {
                 e.target.value = null; // Limpa o input para poder importar o mesmo arquivo novamente
             });
+    };
+
+    // =========================================================
+    // ALGORITMO DE PREENCHIMENTO SEQUENCIAL GUIADO (PASSO A PASSO)
+    // =========================================================
+    const subOptionsList = getSubOptionsForProduct(formData.produto);
+    const hasSubOptions = subOptionsList.length > 0;
+    const isEditUnlocked = Boolean(editingId) && Boolean(formData.produto);
+    const isIndividualFlow = vendaMode === 'INDIVIDUAL' || Boolean(editingId);
+
+    const stepHasProduto = Boolean(formData.produto);
+    const stepEspecificacaoDone = isEditUnlocked || (stepHasProduto && (!hasSubOptions || Boolean(formData.subOption)));
+    const showStepReceita = stepEspecificacaoDone;
+    const stepReceitaDone = isEditUnlocked || (
+        stepEspecificacaoDone &&
+        formData.receita !== '' &&
+        (formData.isReceitaReadonly || parseCurrencyToFloat(formData.receita) > 0)
+    );
+
+    const showStepTipoOperacao = stepReceitaDone && isServico;
+    const stepTipoOperacaoDone = isEditUnlocked || (stepReceitaDone && (!isServico || Boolean(formData.tipoOperacao)));
+
+    const needsPortabilidade = isMovel && formData.tipoOperacao !== 'MIGRAÇÃO';
+    const showStepPortabilidade = stepTipoOperacaoDone && needsPortabilidade;
+    const stepPortabilidadeDone = isEditUnlocked || (stepTipoOperacaoDone && (!needsPortabilidade || Boolean(formData.portabilidade)));
+
+    const needsOperadora = isMovel && formData.tipoOperacao === 'ATIVAÇÃO' && formData.portabilidade === 'SIM';
+    const showStepOperadora = stepPortabilidadeDone && needsOperadora;
+    const stepOperadoraDone = isEditUnlocked || (stepPortabilidadeDone && (!needsOperadora || Boolean(formData.operadoraOrigem)));
+
+    const needsAparelhoSeguroChoice = formData.produto === 'APARELHO';
+    const showStepSeguroAparelho = stepReceitaDone && needsAparelhoSeguroChoice;
+    const stepSeguroAparelhoDone = isEditUnlocked || (stepReceitaDone && (!needsAparelhoSeguroChoice || Boolean(formData.seguroOption)));
+
+    const needsIndividualContrato = isIndividualFlow && requiresContrato;
+    const showStepContrato = stepReceitaDone && needsIndividualContrato;
+    const stepContratoDone = isEditUnlocked || (
+        stepReceitaDone &&
+        (!needsIndividualContrato || String(formData.contrato || '').replace(/\D/g, '').length >= 3)
+    );
+
+    const showStepInstalacao = stepContratoDone && isResidencial;
+    const showStepAgendamento = showStepInstalacao && !formData.baixaImediata && (isEditUnlocked || Boolean(formData.dataInstalacao));
+    const stepInstalacaoDone = isEditUnlocked || (
+        stepContratoDone &&
+        (!isResidencial || (Boolean(formData.dataInstalacao) && (Boolean(formData.baixaImediata) || Boolean(formData.agendamento))))
+    );
+
+    const preMplayDone = stepOperadoraDone && stepSeguroAparelhoDone && stepInstalacaoDone;
+    const showStepMplay = preMplayDone && showMplay;
+    const stepMplayDone = isEditUnlocked || (preMplayDone && (!showMplay || Boolean(formData.mplay)));
+
+    const showStepFinalFields = stepMplayDone;
+    const individualCelularDone = isEditUnlocked || (
+        showStepFinalFields && String(formData.celular || '').replace(/\D/g, '').length >= 10
+    );
+    const showStepAdicionaisIndividual = isIndividualFlow && individualCelularDone;
+
+    const formatCategoriaButtonLabel = (cat) => (cat === 'RESIDENCIAL' ? 'RESIDENCIAL (UR)' : cat);
+
+    const getGuidedStepStatus = (mode) => {
+        if (!isSellerRestricted && !formData.vendedor) {
+            return { ready: false, text: 'Selecione o Vendedor no topo para identificar o lançamento.' };
+        }
+        if (!stepHasProduto) {
+            return { ready: false, text: '1º Passo: Selecione o Produto acima para liberar a Receita e as próximas opções.' };
+        }
+        if (hasSubOptions && !formData.subOption) {
+            return { ready: false, text: 'Selecione a Especificação (Plano / Velocidade) para calcular a Receita.' };
+        }
+        if (!stepReceitaDone) {
+            return {
+                ready: false,
+                text: isComissionado
+                    ? 'Informe o Valor Pré-Pago (R$) para liberar o próximo campo.'
+                    : 'Informe a Receita (R$) do produto para liberar o próximo campo.'
+            };
+        }
+        if (isServico && !formData.tipoOperacao) {
+            return { ready: false, text: 'Agora selecione o Tipo de Operação (Ativação ou Migração).' };
+        }
+        if (needsPortabilidade && !formData.portabilidade) {
+            return { ready: false, text: 'Informe se há Portabilidade (SIM ou NÃO).' };
+        }
+        if (needsOperadora && !formData.operadoraOrigem) {
+            return { ready: false, text: 'Selecione a Operadora de origem da portabilidade.' };
+        }
+        if (needsAparelhoSeguroChoice && !formData.seguroOption) {
+            return { ready: false, text: 'Selecione se o Aparelho possui Seguro ou Sem Seguro.' };
+        }
+        if (mode === 'INDIVIDUAL' && requiresContrato && String(formData.contrato || '').replace(/\D/g, '').length < 3) {
+            return { ready: false, text: 'Informe o número do Contrato Residencial.' };
+        }
+        if (isResidencial && !formData.dataInstalacao) {
+            return { ready: false, text: 'Selecione a Data de Instalação (UR) ou marque Baixa Imediata (TV).' };
+        }
+        if (isResidencial && !formData.baixaImediata && !formData.agendamento) {
+            return { ready: false, text: 'Selecione o horário de Agendamento da instalação.' };
+        }
+        if (showMplay && !formData.mplay) {
+            return { ready: false, text: 'Selecione a opção de M-Play (SIM ou NÃO).' };
+        }
+        if (mode === 'INDIVIDUAL' && String(formData.celular || '').replace(/\D/g, '').length < 10) {
+            return { ready: false, text: 'Digite o Número de Celular do cliente (com DDD) para concluir.' };
+        }
+        return {
+            ready: true,
+            text: mode === 'COMBO'
+                ? 'Produto completo! Clique em "Adicionar Produto ao Combo" abaixo.'
+                : 'Campos do produto concluídos! Verifique o programa adicional e clique em "Confirmar Venda".'
+        };
+    };
+
+    const renderStepBadge = (num, isDone) => (
+        <span
+            className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-black shrink-0 transition-colors ${
+                isDone
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-[#E3000F] text-white shadow-sm shadow-red-500/30'
+            }`}
+        >
+            {isDone ? <Check size={11} strokeWidth={3} /> : num}
+        </span>
+    );
+
+    const getStepCardClass = (isActive, extra = '') =>
+        `space-y-1.5 p-3 rounded-xl border transition-all animate-fade-in ${
+            isActive
+                ? 'border-[#E3000F]/60 bg-red-50/30 dark:bg-[#E3000F]/10 ring-2 ring-[#E3000F]/20 shadow-sm'
+                : 'border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/60'
+        } ${extra}`;
+
+    const renderIdentificationAndCategoryHeader = (isComboMode) => (
+        <div className="space-y-3">
+            {/* Barra Compacta de Identificação (Vendedor + Data) e Formato (Single / Multi) */}
+            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                    <div className="lg:col-span-4 space-y-1 relative">
+                        <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between items-center">
+                            <span>Vendedor <span className="text-[#E3000F]">*</span></span>
+                            {isSellerRestricted && <Lock size={11} className="text-[#E3000F]" />}
+                        </label>
+                        <select
+                            name="vendedor"
+                            value={formData.vendedor}
+                            onChange={handleFormChange}
+                            disabled={isSellerRestricted}
+                            className={`w-full border px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-xs font-bold ${
+                                isSellerRestricted
+                                    ? 'bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 cursor-not-allowed text-[#E3000F]'
+                                    : (!formData.vendedor
+                                        ? 'bg-white dark:bg-neutral-900 border-[#E3000F]/60 text-neutral-800 dark:text-neutral-100 ring-1 ring-[#E3000F]/20'
+                                        : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100')
+                            }`}
+                        >
+                            <option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>
+                            {safeVendedores.map(v => (
+                                <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="lg:col-span-3 space-y-1">
+                        <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
+                            Data da Venda <span className="text-[#E3000F]">*</span>
+                        </label>
+                        <input
+                            type="date"
+                            name="data"
+                            max={getTodaySP()}
+                            value={formData.data}
+                            onChange={handleFormChange}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-xs font-semibold"
+                        />
+                    </div>
+
+                    <div className="sm:col-span-2 lg:col-span-5 space-y-1">
+                        <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
+                            Formato / Contexto da Receita
+                        </label>
+                        <div className="flex bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm">
+                            {['SINGLE', 'MULTI', 'MULTI 3P'].map(tipo => (
+                                <button
+                                    key={tipo}
+                                    type="button"
+                                    onClick={() => handleFormChange({ target: { name: 'combo', value: tipo } })}
+                                    className={`flex-1 px-2.5 py-1.5 text-[11px] font-bold rounded-md transition-all ${
+                                        formData.combo === tipo
+                                            ? 'bg-[#E3000F] text-white shadow-sm'
+                                            : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                                    }`}
+                                >
+                                    {tipo}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Seleção de Categoria (MÓVEL, RESIDENCIAL (UR) ou APARELHO & OUTROS) */}
+            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center gap-3 justify-between">
+                <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">
+                        {isComboMode ? 'Categoria do Item' : 'Categoria do Serviço'}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        Ao escolher a categoria, preencha 1 campo por vez na ordem exibida.
+                    </p>
+                </div>
+                <div className="flex flex-wrap sm:flex-nowrap bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full md:w-auto">
+                    {CATEGORIAS_VENDA.map(cat => (
+                        <button
+                            key={cat}
+                            type="button"
+                            onClick={() => handleCategoriaChange(cat)}
+                            className={`flex-1 sm:flex-none px-3.5 py-2 text-xs font-bold rounded-md transition-all ${
+                                (formData.categoriaVenda || 'MÓVEL') === cat
+                                    ? 'bg-[#E3000F] text-white shadow-md'
+                                    : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                            }`}
+                        >
+                            {formatCategoriaButtonLabel(cat)}
+                        </button>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+
+    const renderGuidedProductSteps = (mode) => {
+        const isCombo = mode === 'COMBO';
+        let stepCounter = 0;
+        const stepProdutoNum = ++stepCounter;
+        const stepEspecNum = (stepHasProduto && hasSubOptions) ? ++stepCounter : 0;
+        const stepReceitaNum = showStepReceita ? ++stepCounter : 0;
+        const stepOperacaoNum = showStepTipoOperacao ? ++stepCounter : 0;
+        const stepPortabNum = showStepPortabilidade ? ++stepCounter : 0;
+        const stepOperadoraNum = showStepOperadora ? ++stepCounter : 0;
+        const stepSeguroNum = showStepSeguroAparelho ? ++stepCounter : 0;
+        const stepContratoNum = (!isCombo && showStepContrato) ? ++stepCounter : 0;
+        const stepInstalacaoNum = showStepInstalacao ? ++stepCounter : 0;
+        const stepMplayNum = showStepMplay ? ++stepCounter : 0;
+        const stepQtdaNum = showStepFinalFields ? ++stepCounter : 0;
+        const stepCelularNum = (showStepFinalFields && (!isCombo || isMovel)) ? ++stepCounter : 0;
+
+        const celularDigitsCount = String(formData.celular || '').replace(/\D/g, '').length;
+        const statusInfo = getGuidedStepStatus(mode);
+
+        return (
+            <div className="space-y-4">
+                <div className={`grid grid-cols-1 ${isCombo ? 'sm:grid-cols-2' : 'sm:grid-cols-2 md:grid-cols-3'} gap-4`}>
+                    {/* 1º PASSO SEMPRE: PRODUTO */}
+                    <div key="step-produto" className={getStepCardClass(!stepHasProduto)}>
+                        <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                            <span className="flex items-center gap-1.5">
+                                {renderStepBadge(stepProdutoNum, stepHasProduto)}
+                                <span>{isCombo ? 'Produto' : 'Produto Principal'} <span className="text-[#E3000F]">*</span></span>
+                            </span>
+                            {!stepHasProduto && (
+                                <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase tracking-wider">
+                                    Comece aqui
+                                </span>
+                            )}
+                        </label>
+                        <select
+                            name="produto"
+                            value={formData.produto}
+                            onChange={handleFormChange}
+                            className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold"
+                        >
+                            <option className="bg-white dark:bg-neutral-900" value="">Selecione o produto...</option>
+                            {(PRODUTOS_POR_CATEGORIA[formData.categoriaVenda || 'MÓVEL'] || safeProdutos).map(p => (
+                                <option className="bg-white dark:bg-neutral-900" key={p} value={p}>{p}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* ESPECIFICAÇÃO (quando o produto exige plano/velocidade/faixa para definir a receita) */}
+                    {stepHasProduto && hasSubOptions && (
+                        <div key="step-especificacao" className={getStepCardClass(!formData.subOption, 'bg-yellow-50/40 dark:bg-yellow-900/15')}>
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepEspecNum, Boolean(formData.subOption))}
+                                    <span>Especificação <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!formData.subOption && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Preencha
+                                    </span>
+                                )}
+                            </label>
+                            <select
+                                name="subOption"
+                                value={formData.subOption}
+                                onChange={handleFormChange}
+                                className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-[#E3000F]"
+                            >
+                                <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione a opção...</option>
+                                {subOptionsList.map(o => (
+                                    <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={o.label} value={o.label}>
+                                        {o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {/* 2º PASSO: RECEITA (R$) — logo após Produto (+ Especificação) */}
+                    {showStepReceita && (
+                        <div key="step-receita" className={getStepCardClass(!stepReceitaDone)}>
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepReceitaNum, stepReceitaDone)}
+                                    <span>{isComissionado ? 'Valor Pré-Pago (R$)' : 'Receita (R$)'} <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {formData.isReceitaReadonly ? (
+                                    <span className="text-[9px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-bold flex items-center gap-1">
+                                        <Check size={10} /> Automático
+                                    </span>
+                                ) : !stepReceitaDone ? (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Digite o valor
+                                    </span>
+                                ) : null}
+                            </label>
+                            {formData.isReceitaReadonly ? (
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={formData.receita}
+                                    className="w-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 px-3 py-2.5 rounded-lg outline-none text-sm font-bold cursor-not-allowed"
+                                />
+                            ) : (
+                                <input
+                                    type="text"
+                                    name="receita"
+                                    value={formData.receita}
+                                    onChange={handleFormChange}
+                                    placeholder="R$ 0,00"
+                                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] focus:border-[#E3000F] outline-none text-sm font-bold"
+                                />
+                            )}
+                        </div>
+                    )}
+
+                    {/* PREVIEW AUTOMÁTICO DE VALOR LÍQUIDO (APARELHO 5% / ACESSÓRIO & PELÍCULA 15%) */}
+                    {showStepReceita && isComissionado && (
+                        <div key="step-liquido" className="space-y-1.5 p-3 rounded-xl border border-green-200 dark:border-green-800/70 bg-green-50/50 dark:bg-green-900/10 animate-fade-in">
+                            <label className="text-xs font-bold text-green-700 dark:text-green-400 uppercase tracking-wider block">
+                                {formData.produto === 'APARELHO' ? 'VALOR LÍQUIDO 5% (R$)' : 'VALOR LÍQUIDO 15% (R$)'}
+                            </label>
+                            <input
+                                type="text"
+                                readOnly
+                                value={applyCurrencyMask(calcularComissaoDinamica(formData.produto, formData.adicionais, parseCurrencyToFloat(formData.receita), normalizeSeguroOption(formData.seguroOption)))}
+                                className="w-full bg-white/80 dark:bg-neutral-900/70 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-3 py-2.5 rounded-lg outline-none text-sm font-bold cursor-not-allowed"
+                            />
+                        </div>
+                    )}
+
+                    {/* 3º PASSO (MÓVEL): TIPO DE OPERAÇÃO */}
+                    {showStepTipoOperacao && (
+                        <div key="step-operacao" className={getStepCardClass(!formData.tipoOperacao, 'bg-purple-50/40 dark:bg-purple-900/15')}>
+                            <label className="text-xs font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepOperacaoNum, Boolean(formData.tipoOperacao))}
+                                    <span>Tipo de Operação <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!formData.tipoOperacao && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Selecione
+                                    </span>
+                                )}
+                            </label>
+                            <select
+                                name="tipoOperacao"
+                                value={formData.tipoOperacao}
+                                onChange={handleFormChange}
+                                className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-purple-700 dark:text-purple-400"
+                            >
+                                <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione...</option>
+                                <option className="bg-white dark:bg-neutral-900" value="ATIVAÇÃO">ATIVAÇÃO</option>
+                                <option className="bg-white dark:bg-neutral-900" value="MIGRAÇÃO">MIGRAÇÃO</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {/* 4º PASSO (MÓVEL ATIVAÇÃO): PORTABILIDADE */}
+                    {showStepPortabilidade && (
+                        <div key="step-portabilidade" className={getStepCardClass(!formData.portabilidade)}>
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepPortabNum, Boolean(formData.portabilidade))}
+                                    <span>Portabilidade <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!formData.portabilidade && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Selecione
+                                    </span>
+                                )}
+                            </label>
+                            <select
+                                name="portabilidade"
+                                value={formData.portabilidade}
+                                onChange={handleFormChange}
+                                className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold"
+                            >
+                                <option className="bg-white dark:bg-neutral-900" value="">Selecione...</option>
+                                <option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option>
+                                <option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {/* 5º PASSO (PORTABILIDADE SIM): OPERADORA DE ORIGEM */}
+                    {showStepOperadora && (
+                        <div key="step-operadora" className={getStepCardClass(!formData.operadoraOrigem, 'bg-blue-50/40 dark:bg-blue-900/15')}>
+                            <label className="text-xs font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepOperadoraNum, Boolean(formData.operadoraOrigem))}
+                                    <span>Operadora <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!formData.operadoraOrigem && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Selecione
+                                    </span>
+                                )}
+                            </label>
+                            <select
+                                name="operadoraOrigem"
+                                value={formData.operadoraOrigem}
+                                onChange={handleFormChange}
+                                className="w-full bg-white dark:bg-neutral-900 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none text-sm font-bold"
+                            >
+                                <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione a operadora...</option>
+                                {['TIM', 'VIVO', 'CORREIOS', 'NUCEL', 'INTER', 'SURF'].map(op => (
+                                    <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={op} value={op}>{op}</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {/* 3º PASSO (APARELHO): SEGURO DO APARELHO */}
+                    {showStepSeguroAparelho && (
+                        <div key="step-seguro-aparelho" className={getStepCardClass(!formData.seguroOption)}>
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepSeguroNum, Boolean(formData.seguroOption))}
+                                    <span>Seguro do Aparelho <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!formData.seguroOption && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Selecione
+                                    </span>
+                                )}
+                            </label>
+                            <select
+                                name="seguroOption"
+                                value={formData.seguroOption}
+                                onChange={handleFormChange}
+                                className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold text-blue-600 dark:text-blue-400"
+                            >
+                                <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione (Com ou Sem Seguro)...</option>
+                                <option className="bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-200" value="SEM_SEGURO">Sem Seguro</option>
+                                {safeSeguroOptions.map(o => (
+                                    <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={o.label} value={o.label}>
+                                        {o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {/* CONTRATO RESIDENCIAL (Venda Individual) */}
+                    {!isCombo && showStepContrato && (
+                        <div key="step-contrato" className={getStepCardClass(!stepContratoDone)}>
+                            <label className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-1.5 text-neutral-700 dark:text-neutral-200">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepContratoNum, stepContratoDone)}
+                                    <span>Contrato Residencial <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!stepContratoDone && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Digite
+                                    </span>
+                                )}
+                            </label>
+                            <input
+                                type="text"
+                                name="contrato"
+                                value={formData.contrato}
+                                onChange={handleFormChange}
+                                placeholder="Ex: 000/000000000"
+                                className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-mono border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                            />
+                        </div>
+                    )}
+
+                    {/* DATA DE INSTALAÇÃO (UR) + AGENDAMENTO PROGRESSIVO */}
+                    {showStepInstalacao && (
+                        <div key="step-instalacao" className={getStepCardClass(!stepInstalacaoDone, 'bg-blue-50/40 dark:bg-blue-950/20')}>
+                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                                    {renderStepBadge(stepInstalacaoNum, stepInstalacaoDone)}
+                                    <Calendar size={12} />
+                                    <span>Instalação (UR) <span className="text-[#E3000F]">*</span></span>
+                                </label>
+                                {isCurrentProdTv && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setFormData(prev => {
+                                                const nextBaixa = !prev.baixaImediata;
+                                                return {
+                                                    ...prev,
+                                                    baixaImediata: nextBaixa,
+                                                    dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao,
+                                                    agendamento: nextBaixa ? '' : prev.agendamento
+                                                };
+                                            });
+                                        }}
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 ${
+                                            formData.baixaImediata
+                                                ? 'bg-emerald-600 text-white shadow-sm'
+                                                : 'bg-white dark:bg-neutral-800 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-50'
+                                        }`}
+                                        title="Sobe o contrato de TV como CONECTADO na UR (Baixa Imediata)"
+                                    >
+                                        {formData.baixaImediata && <Check size={10} />}
+                                        <span>BAIXA IMEDIATA</span>
+                                    </button>
+                                )}
+                            </div>
+                            <input
+                                type="date"
+                                name="dataInstalacao"
+                                required
+                                value={formData.dataInstalacao || ''}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setFormData(prev => ({ ...prev, dataInstalacao: val }));
+                                }}
+                                className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
+                            />
+                            {showStepAgendamento && (
+                                <div className="pt-1.5 space-y-1 animate-fade-in">
+                                    <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1">
+                                        <Clock size={12} /> Horário Agendado <span className="text-[#E3000F]">*</span>
+                                    </label>
+                                    <select
+                                        name="agendamento"
+                                        required
+                                        value={formData.agendamento || ''}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setFormData(prev => ({ ...prev, agendamento: val }));
+                                        }}
+                                        className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
+                                    >
+                                        <option value="" className="bg-white dark:bg-neutral-900">Selecione o horário...</option>
+                                        {AGENDAMENTO_HORARIOS.map(h => (
+                                            <option key={h} value={h} className="bg-white dark:bg-neutral-900">{h}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* M-PLAY (Móvel e Residencial) */}
+                    {showStepMplay && (
+                        <div key="step-mplay" className={getStepCardClass(!formData.mplay)}>
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepMplayNum, Boolean(formData.mplay))}
+                                    <span>M-Play <span className="text-[#E3000F]">*</span></span>
+                                </span>
+                                {!formData.mplay && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Selecione
+                                    </span>
+                                )}
+                            </label>
+                            <select
+                                name="mplay"
+                                value={formData.mplay}
+                                onChange={handleFormChange}
+                                className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold"
+                            >
+                                <option className="bg-white dark:bg-neutral-900" value="">Selecione...</option>
+                                <option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option>
+                                <option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {/* QUANTIDADE (liberado ao concluir as opções do produto) */}
+                    {showStepFinalFields && (
+                        <div key="step-qtda" className={getStepCardClass(false)}>
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center gap-1.5">
+                                {renderStepBadge(stepQtdaNum, Number(formData.qtda) >= 1)}
+                                <span>Qtda <span className="text-[#E3000F]">*</span></span>
+                            </label>
+                            <input
+                                type="number"
+                                min="1"
+                                name="qtda"
+                                value={formData.qtda}
+                                onChange={handleFormChange}
+                                className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold"
+                            />
+                        </div>
+                    )}
+
+                    {/* CELULAR DO CLIENTE (Individual: obrigatório | Combo: opcional por linha Móvel) */}
+                    {showStepFinalFields && (!isCombo || isMovel) && (
+                        <div key="step-celular" className={getStepCardClass(!isCombo && celularDigitsCount < 10)}>
+                            <label className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-1.5 text-neutral-700 dark:text-neutral-200">
+                                <span className="flex items-center gap-1.5">
+                                    {renderStepBadge(stepCelularNum, isCombo ? (celularDigitsCount >= 10 || Boolean(comboGlobal.celular)) : celularDigitsCount >= 10)}
+                                    <span>
+                                        {isCombo ? 'Celular da Linha (Móvel)' : 'Número de Celular (Cliente)'}
+                                        {!isCombo && <span className="text-[#E3000F]"> *</span>}
+                                    </span>
+                                </span>
+                                {!isCombo && celularDigitsCount < 10 && (
+                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                        Obrigatório
+                                    </span>
+                                )}
+                            </label>
+                            <input
+                                type="tel"
+                                name="celular"
+                                required={!isCombo}
+                                value={formData.celular}
+                                onChange={handleFormChange}
+                                placeholder="(XX) XXXXX-XXXX"
+                                maxLength={15}
+                                className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                            />
+                        </div>
+                    )}
+                </div>
+
+                {/* Faixa orientadora do passo atual */}
+                <div
+                    className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-colors ${
+                        statusInfo.ready
+                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-neutral-50 dark:bg-neutral-800/70 border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
+                    }`}
+                >
+                    {statusInfo.ready ? (
+                        <Check size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    ) : (
+                        <ArrowRight size={15} className="text-[#E3000F] shrink-0" />
+                    )}
+                    <span>{statusInfo.text}</span>
+                </div>
+            </div>
+        );
     };
 
     return (
@@ -1018,422 +1706,239 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                 </div>
                                 {!editingId && (
                                     <div className="flex gap-6 px-6 pt-0">
-                                        <button type="button" onClick={() => setVendaMode('INDIVIDUAL')} className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 transition-colors ${vendaMode === 'INDIVIDUAL' ? 'border-[#E3000F] text-[#E3000F]' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}>Venda Individual</button>
-                                        <button type="button" onClick={() => setVendaMode('COMBO')} className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 transition-colors ${vendaMode === 'COMBO' ? 'border-[#E3000F] text-[#E3000F]' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}>Venda Conjunta</button>
+                                        <button type="button" onClick={() => { setVendaMode('INDIVIDUAL'); setFormError(''); }} className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 transition-colors ${vendaMode === 'INDIVIDUAL' ? 'border-[#E3000F] text-[#E3000F]' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}>Venda Individual</button>
+                                        <button type="button" onClick={() => { setVendaMode('COMBO'); setFormError(''); }} className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 transition-colors ${vendaMode === 'COMBO' ? 'border-[#E3000F] text-[#E3000F]' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}>Venda Conjunta</button>
                                     </div>
                                 )}
                             </div>
 
                             {vendaMode === 'INDIVIDUAL' || editingId ? (
-                                <form onSubmit={handleSubmitSale} className="p-4 sm:p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-                                    {formError && (<div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[#E3000F] px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium animate-fade-in"><AlertCircle size={18} className="shrink-0" />{formError}</div>)}
-                                    <div className="bg-neutral-50 dark:bg-neutral-800/50 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center gap-4 justify-between"><div><h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">Contexto da Venda</h3><p className="text-xs text-neutral-500 dark:text-neutral-400">Selecione o formato para calcular a receita corretamente.</p></div><div className="flex flex-wrap sm:flex-nowrap bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full md:w-auto">{['SINGLE', 'MULTI', 'MULTI 3P'].map(tipo => (<button key={tipo} type="button" onClick={() => handleFormChange({ target: { name: 'combo', value: tipo } })} className={`flex-1 sm:flex-none px-4 py-2 text-xs font-bold rounded-md transition-all ${formData.combo === tipo ? 'bg-[#E3000F] text-white shadow-md' : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'}`}>{tipo}</button>))}</div></div>
-                                    <div className="bg-neutral-50 dark:bg-neutral-800/50 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center gap-4 justify-between">
-                                        <div>
-                                            <h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">Categoria do Serviço</h3>
-                                            <p className="text-xs text-neutral-500 dark:text-neutral-400">MÓVEL, RESIDENCIAL ou APARELHO & OUTROS.</p>
+                                <form onSubmit={handleSubmitSale} className="p-4 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+                                    {formError && (
+                                        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[#E3000F] px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium animate-fade-in">
+                                            <AlertCircle size={18} className="shrink-0" />
+                                            {formError}
                                         </div>
-                                        <div className="flex flex-wrap sm:flex-nowrap bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full md:w-auto">
-                                            {CATEGORIAS_VENDA.map(cat => (
-                                                <button
-                                                    key={cat}
-                                                    type="button"
-                                                    onClick={() => handleCategoriaChange(cat)}
-                                                    className={`flex-1 sm:flex-none px-4 py-2 text-xs font-bold rounded-md transition-all ${(formData.categoriaVenda || 'MÓVEL') === cat
-                                                            ? 'bg-[#E3000F] text-white shadow-md'
-                                                            : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
-                                                        }`}
-                                                >
-                                                    {cat}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-                                        <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isSellerRestricted && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isSellerRestricted} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isSellerRestricted ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
-                                        <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Data <span className="text-[#E3000F]">*</span></label><input type="date" name="data" max={getTodaySP()} value={formData.data} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
-                                        <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Produto Principal <span className="text-[#E3000F]">*</span></label><select name="produto" value={formData.produto} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium"><option className="bg-white dark:bg-neutral-900" value="">Selecione o produto</option>{(PRODUTOS_POR_CATEGORIA[formData.categoriaVenda || 'MÓVEL'] || safeProdutos).map(p => <option className="bg-white dark:bg-neutral-900" key={p} value={p}>{p}</option>)}</select></div>
-                                        {getSubOptions().length > 0 && (<div className="space-y-1.5 animate-fade-in bg-yellow-50/50 dark:bg-yellow-900/20 p-2 -m-2 rounded-lg border border-yellow-100 dark:border-yellow-800"><label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">Especificação <span className="text-[#E3000F]">*</span></label><select name="subOption" value={formData.subOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-[#E3000F]"><option className="bg-white dark:bg-neutral-900" value="">Selecione a opção</option>{getSubOptions().map(o => <option className="bg-white dark:bg-neutral-900" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}</select></div>)}
-                                        {isServico && (<div className="space-y-1.5 animate-fade-in bg-purple-50/50 dark:bg-purple-900/20 p-2 -m-2 rounded-lg border border-purple-100 dark:border-purple-800"><label className="text-xs font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1">Tipo de Operação <span className="text-[#E3000F]">*</span></label><select name="tipoOperacao" value={formData.tipoOperacao} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-purple-700 dark:text-purple-400"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="ATIVAÇÃO">ATIVAÇÃO</option><option className="bg-white dark:bg-neutral-900" value="MIGRAÇÃO">MIGRAÇÃO</option></select></div>)}
-                                        <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center justify-between"><span>{isComissionado ? 'Valor Pré-Pago (R$)' : 'Receita (R$)'} <span className="text-[#E3000F]">*</span></span>{formData.isReceitaReadonly && <span className="text-[10px] bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 px-1.5 py-0.5 rounded flex items-center gap-1"><Check size={10} /> Automático</span>}</label>{formData.isReceitaReadonly ? (<input type="text" readOnly value={formData.receita} className="w-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 px-3 py-2.5 rounded-lg outline-none text-sm font-bold cursor-not-allowed" />) : (<input type="text" name="receita" value={formData.receita} onChange={handleFormChange} placeholder="R$ 0,00" className="w-full bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] focus:border-[#E3000F] outline-none text-sm font-bold" />)}</div>
-                                        {isComissionado && (
-                                            <div className="space-y-1.5 animate-fade-in">
-                                                <label className="text-xs font-bold text-green-700 dark:text-green-500 uppercase tracking-wider">{formData.produto === 'APARELHO' ? 'VALOR LÍQUIDO 5% (R$)' : 'VALOR LÍQUIDO 15% (R$)'}</label>
-                                                <input type="text" readOnly value={applyCurrencyMask(calcularComissaoDinamica(formData.produto, formData.adicionais, parseCurrencyToFloat(formData.receita), formData.seguroOption))} className="w-full bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-3 py-2.5 rounded-lg outline-none text-sm font-bold cursor-not-allowed" />
-                                            </div>
-                                        )}
-                                        <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Qtda <span className="text-[#E3000F]">*</span></label><input type="number" min="1" name="qtda" value={formData.qtda} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
-                                        {isMovel && formData.tipoOperacao !== 'MIGRAÇÃO' && (<div className="space-y-1.5 animate-fade-in"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Portabilidade <span className="text-[#E3000F]">*</span></label><select name="portabilidade" value={formData.portabilidade} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option><option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option></select></div>)}
-                                        {isMovel && formData.portabilidade === 'SIM' && formData.tipoOperacao === 'ATIVAÇÃO' && (
-                                            <div className="space-y-1.5 animate-fade-in">
-                                                <label className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Operadora <span className="text-[#E3000F]">*</span></label>
-                                                <select name="operadoraOrigem" value={formData.operadoraOrigem} onChange={handleFormChange} className="w-full bg-blue-50/50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none text-sm font-bold">
-                                                    <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione</option>
-                                                    {['TIM', 'VIVO', 'CORREIOS', 'NUCEL', 'INTER', 'SURF'].map(op => <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={op} value={op}>{op}</option>)}
-                                                </select>
-                                            </div>
-                                        )}
-                                        {formData.produto === 'APARELHO' && (
-                                            <div className="space-y-1.5 animate-fade-in">
-                                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Seguro do Aparelho</label>
-                                                <select name="seguroOption" value={formData.seguroOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium text-blue-600 dark:text-blue-400">
-                                                    <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Sem Seguro</option>
-                                                    {safeSeguroOptions.map(o => <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}
-                                                </select>
-                                            </div>
-                                        )}
-                                        {requiresContrato && (
-                                            <div className="space-y-1.5 relative animate-fade-in">
-                                                <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                    <span>Contrato Residencial <span className="text-[#E3000F]">*</span></span>
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    name="contrato"
-                                                    value={formData.contrato}
-                                                    onChange={handleFormChange}
-                                                    placeholder="Ex: 000/000000000"
-                                                    className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-mono border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                                />
-                                            </div>
-                                        )}
-                                        <div className="space-y-1.5 relative animate-fade-in">
-                                            <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                <span>Número de Celular (Cliente) <span className="text-[#E3000F]">*</span></span>
+                                    )}
+
+                                    {renderIdentificationAndCategoryHeader(false)}
+                                    {renderGuidedProductSteps('INDIVIDUAL')}
+
+                                    {showStepAdicionaisIndividual && (
+                                        <div className="pt-5 border-t border-neutral-100 dark:border-neutral-800 animate-fade-in">
+                                            <label className="text-sm font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 mb-3">
+                                                <Briefcase size={16} className="text-[#E3000F]" /> A Venda possui algum programa adicional?
                                             </label>
-                                            <input
-                                                type="tel"
-                                                name="celular"
-                                                required
-                                                value={formData.celular}
-                                                onChange={handleFormChange}
-                                                placeholder="(XX) XXXXX-XXXX"
-                                                maxLength={15}
-                                                className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                            />
-                                        </div>
-                                        {isResidencial && (
-                                            <div className="space-y-1.5 animate-fade-in bg-blue-50/40 dark:bg-blue-950/20 p-2.5 -m-1 rounded-xl border border-blue-200/70 dark:border-blue-800/50">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                                                        <Calendar size={12} /> Data de Instalação (UR) <span className="text-[#E3000F]">*</span>
-                                                    </label>
-                                                    {isCurrentProdTv && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setFormData(prev => {
-                                                                    const nextBaixa = !prev.baixaImediata;
-                                                                    return {
-                                                                        ...prev,
-                                                                        baixaImediata: nextBaixa,
-                                                                        dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao,
-                                                                        agendamento: nextBaixa ? '' : prev.agendamento
-                                                                    };
-                                                                });
-                                                            }}
-                                                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 ${
-                                                                formData.baixaImediata
-                                                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                                                    : 'bg-white dark:bg-neutral-800 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-50'
-                                                            }`}
-                                                            title="Sobe o contrato de TV como CONECTADO na UR (Baixa Imediata)"
-                                                        >
-                                                            {formData.baixaImediata && <Check size={10} />}
-                                                            <span>BAIXA IMEDIATA</span>
-                                                        </button>
-                                                    )}
-                                                </div>
-                                                <input
-                                                    type="date"
-                                                    name="dataInstalacao"
-                                                    required
-                                                    value={formData.dataInstalacao || ''}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        setFormData(prev => ({ ...prev, dataInstalacao: val }));
-                                                    }}
-                                                    className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
-                                                />
-                                                {!formData.baixaImediata && (
-                                                    <div className="pt-1.5 space-y-1">
-                                                        <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                                                            <Clock size={12} /> Agendamento (Horário da Instalação) <span className="text-[#E3000F]">*</span>
-                                                        </label>
-                                                        <select
-                                                            name="agendamento"
-                                                            required
-                                                            value={formData.agendamento || ''}
-                                                            onChange={(e) => {
-                                                                const val = e.target.value;
-                                                                setFormData(prev => ({ ...prev, agendamento: val }));
-                                                            }}
-                                                            className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
-                                                        >
-                                                            <option value="" className="bg-white dark:bg-neutral-900">Selecione o horário...</option>
-                                                            {AGENDAMENTO_HORARIOS.map(h => (
-                                                                <option key={h} value={h} className="bg-white dark:bg-neutral-900">{h}</option>
-                                                            ))}
-                                                        </select>
+                                            <div className="flex flex-wrap gap-3">
+                                                <label className={`flex items-center gap-3 px-5 py-2.5 border rounded-xl cursor-pointer transition-all ${formData.adicionais.length === 0 ? 'border-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 text-neutral-600 dark:text-neutral-400'}`}>
+                                                    <input type="checkbox" checked={formData.adicionais.length === 0} onChange={() => handleAdicionalToggle('NENHUM')} className="hidden" />
+                                                    <div className={`w-4 h-4 rounded flex items-center justify-center ${formData.adicionais.length === 0 ? 'bg-[#E3000F] border-[#E3000F]' : 'border-2 border-neutral-300 dark:border-neutral-600'}`}>
+                                                        {formData.adicionais.length === 0 && <Check size={12} className="text-white" />}
                                                     </div>
-                                                )}
+                                                    <span className="text-sm font-bold tracking-wide">NENHUM</span>
+                                                </label>
+                                                {['TROCAFY', 'CLARO UP'].map((op) => (
+                                                    <label key={op} className={`flex items-center gap-3 px-5 py-2.5 border rounded-xl cursor-pointer transition-all ${formData.adicionais.includes(op) ? 'border-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 text-neutral-600 dark:text-neutral-400'}`}>
+                                                        <input type="checkbox" checked={formData.adicionais.includes(op)} onChange={() => handleAdicionalToggle(op)} className="hidden" />
+                                                        <div className={`w-4 h-4 rounded flex items-center justify-center ${formData.adicionais.includes(op) ? 'bg-[#E3000F] border-[#E3000F]' : 'border-2 border-neutral-300 dark:border-neutral-600'}`}>
+                                                            {formData.adicionais.includes(op) && <Check size={12} className="text-white" />}
+                                                        </div>
+                                                        <span className="text-sm font-bold tracking-wide">{op}</span>
+                                                    </label>
+                                                ))}
                                             </div>
-                                        )}
-                                        {showMplay && (<div className="space-y-1.5 animate-fade-in"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">M-Play <span className="text-[#E3000F]">*</span></label><select name="mplay" value={formData.mplay} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option><option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option></select></div>)}
-                                    </div>
-                                    <div className="mt-6 pt-6 border-t border-neutral-100 dark:border-neutral-800">
-                                        <label className="text-sm font-bold text-neutral-800 dark:text-neutral-100 flex items-center gap-2 mb-4"><Briefcase size={16} className="text-[#E3000F]" /> A Venda possui algum programa adicional?</label>
-                                        <div className="flex flex-wrap gap-4">
-                                            <label className={`flex items-center gap-3 px-5 py-3 border rounded-xl cursor-pointer transition-all ${formData.adicionais.length === 0 ? 'border-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 text-neutral-600 dark:text-neutral-400'}`}><input type="checkbox" checked={formData.adicionais.length === 0} onChange={() => handleAdicionalToggle('NENHUM')} className="hidden" /><div className={`w-4 h-4 rounded flex items-center justify-center ${formData.adicionais.length === 0 ? 'bg-[#E3000F] border-[#E3000F]' : 'border-2 border-neutral-300 dark:border-neutral-600'}`}>{formData.adicionais.length === 0 && <Check size={12} className="text-white" />}</div><span className="text-sm font-bold tracking-wide">NENHUM</span></label>
-                                            {['TROCAFY', 'CLARO UP'].map((op) => (
-                                                <label key={op} className={`flex items-center gap-3 px-5 py-3 border rounded-xl cursor-pointer transition-all ${formData.adicionais.includes(op) ? 'border-[#E3000F] bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 text-neutral-600 dark:text-neutral-400'}`}><input type="checkbox" checked={formData.adicionais.includes(op)} onChange={() => handleAdicionalToggle(op)} className="hidden" /><div className={`w-4 h-4 rounded flex items-center justify-center ${formData.adicionais.includes(op) ? 'bg-[#E3000F] border-[#E3000F]' : 'border-2 border-neutral-300 dark:border-neutral-600'}`}>{formData.adicionais.includes(op) && <Check size={12} className="text-white" />}</div><span className="text-sm font-bold tracking-wide">{op}</span></label>
-                                            ))}
                                         </div>
+                                    )}
+
+                                    <div className="pt-5 flex flex-col-reverse sm:flex-row justify-end gap-3 border-t border-neutral-100 dark:border-neutral-800">
+                                        <button type="button" onClick={() => setIsModalOpen(false)} className="w-full sm:w-auto px-6 py-2.5 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-medium rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
+                                            Cancelar
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            className={`w-full sm:w-auto px-8 py-2.5 font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
+                                                showStepAdicionaisIndividual
+                                                    ? 'bg-[#E3000F] text-white hover:bg-red-700 shadow-lg shadow-red-500/30'
+                                                    : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-300 dark:hover:bg-neutral-700'
+                                            }`}
+                                        >
+                                            {editingId ? 'Salvar Alterações' : 'Confirmar Venda'}
+                                        </button>
                                     </div>
-                                    <div className="pt-6 flex flex-col-reverse sm:flex-row justify-end gap-3 border-t border-neutral-100 dark:border-neutral-800 mt-6"><button type="button" onClick={() => setIsModalOpen(false)} className="w-full sm:w-auto px-6 py-2.5 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 font-medium rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">Cancelar</button><button type="submit" className="w-full sm:w-auto px-8 py-2.5 bg-[#E3000F] text-white font-medium rounded-lg hover:bg-red-700 transition-colors shadow-lg shadow-red-500/30 flex items-center justify-center gap-2">{editingId ? 'Salvar Alterações' : 'Confirmar Venda'}</button></div>
                                 </form>
                             ) : (
                                 <div className="grid grid-cols-1 lg:grid-cols-12 max-h-[75vh] overflow-y-auto scrollbar-thin">
                                     <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-neutral-100 dark:border-neutral-800">
-                                        <div className="flex-1 p-4 sm:p-6 space-y-6">
-                                            {formError && (<div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[#E3000F] px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium animate-fade-in"><AlertCircle size={18} className="shrink-0" />{formError}</div>)}
-                                            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center gap-4 justify-between"><div><h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">Contexto da Venda</h3><p className="text-xs text-neutral-500 dark:text-neutral-400">Selecione o formato para calcular a receita corretamente.</p></div><div className="flex flex-wrap sm:flex-nowrap bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full md:w-auto">{['SINGLE', 'MULTI', 'MULTI 3P'].map(tipo => (<button key={tipo} type="button" onClick={() => handleFormChange({ target: { name: 'combo', value: tipo } })} className={`flex-1 sm:flex-none px-4 py-2 text-xs font-bold rounded-md transition-all ${formData.combo === tipo ? 'bg-[#E3000F] text-white shadow-md' : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'}`}>{tipo}</button>))}</div></div>
-                                            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center gap-4 justify-between">
-                                                <div>
-                                                    <h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">Categoria do Item</h3>
-                                                    <p className="text-xs text-neutral-500 dark:text-neutral-400">MÓVEL, RESIDENCIAL ou APARELHO & OUTROS.</p>
+                                        <div className="flex-1 p-4 sm:p-6 space-y-5">
+                                            {formError && (
+                                                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[#E3000F] px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium animate-fade-in">
+                                                    <AlertCircle size={18} className="shrink-0" />
+                                                    {formError}
                                                 </div>
-                                                <div className="flex flex-wrap sm:flex-nowrap bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full md:w-auto">
-                                                    {CATEGORIAS_VENDA.map(cat => (
-                                                        <button
-                                                            key={cat}
-                                                            type="button"
-                                                            onClick={() => handleCategoriaChange(cat)}
-                                                            className={`flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-bold rounded-md transition-all ${(formData.categoriaVenda || 'MÓVEL') === cat
-                                                                    ? 'bg-[#E3000F] text-white shadow-md'
-                                                                    : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
-                                                                }`}
-                                                        >
-                                                            {cat}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </div>
+                                            )}
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                                                <div className="space-y-1.5 relative"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between"><span>Vendedor <span className="text-[#E3000F]">*</span></span>{isSellerRestricted && <Lock size={12} className="text-[#E3000F]" />}</label><select name="vendedor" value={formData.vendedor} onChange={handleFormChange} disabled={isSellerRestricted} className={`w-full border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium ${isSellerRestricted ? 'bg-neutral-100 dark:bg-neutral-800 cursor-not-allowed text-[#E3000F]' : 'bg-neutral-50 dark:bg-neutral-800/50'}`}><option className="bg-white dark:bg-neutral-900" value="">Selecione o vendedor</option>{safeVendedores.map(v => <option className="bg-white dark:bg-neutral-900" key={v} value={v}>{getFirstName(v)}</option>)}</select></div>
-                                                <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Data <span className="text-[#E3000F]">*</span></label><input type="date" name="data" max={getTodaySP()} value={formData.data} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
-                                                <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Produto <span className="text-[#E3000F]">*</span></label><select name="produto" value={formData.produto} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium"><option className="bg-white dark:bg-neutral-900" value="">Selecione o produto</option>{(PRODUTOS_POR_CATEGORIA[formData.categoriaVenda || 'MÓVEL'] || safeProdutos).map(p => <option className="bg-white dark:bg-neutral-900" key={p} value={p}>{p}</option>)}</select></div>
-                                                {getSubOptions().length > 0 && (<div className="space-y-1.5 animate-fade-in bg-yellow-50/50 dark:bg-yellow-900/20 p-2 -m-2 rounded-lg border border-yellow-100 dark:border-yellow-800"><label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-1">Especificação <span className="text-[#E3000F]">*</span></label><select name="subOption" value={formData.subOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-[#E3000F]"><option className="bg-white dark:bg-neutral-900" value="">Selecione a opção</option>{getSubOptions().map(o => <option className="bg-white dark:bg-neutral-900" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}</select></div>)}
-                                                {isServico && (<div className="space-y-1.5 animate-fade-in bg-purple-50/50 dark:bg-purple-900/20 p-2 -m-2 rounded-lg border border-purple-100 dark:border-purple-800"><label className="text-xs font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1">Tipo de Operação <span className="text-[#E3000F]">*</span></label><select name="tipoOperacao" value={formData.tipoOperacao} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-bold text-purple-700 dark:text-purple-400"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="ATIVAÇÃO">ATIVAÇÃO</option><option className="bg-white dark:bg-neutral-900" value="MIGRAÇÃO">MIGRAÇÃO</option></select></div>)}
-                                                <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center justify-between"><span>{isComissionado ? 'Valor Pré-Pago (R$)' : 'Receita (R$)'} <span className="text-[#E3000F]">*</span></span>{formData.isReceitaReadonly && <span className="text-[10px] bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 px-1.5 py-0.5 rounded flex items-center gap-1"><Check size={10} /> Automático</span>}</label>{formData.isReceitaReadonly ? (<input type="text" readOnly value={formData.receita} className="w-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 px-3 py-2.5 rounded-lg outline-none text-sm font-bold cursor-not-allowed" />) : (<input type="text" name="receita" value={formData.receita} onChange={handleFormChange} placeholder="R$ 0,00" className="w-full bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-600 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] focus:border-[#E3000F] outline-none text-sm font-bold" />)}</div>
-                                                {isComissionado && (
-                                                    <div className="space-y-1.5 animate-fade-in">
-                                                        <label className="text-xs font-bold text-green-700 dark:text-green-500 uppercase tracking-wider">{formData.produto === 'APARELHO' ? 'VALOR LÍQUIDO 5% (R$)' : 'VALOR LÍQUIDO 15% (R$)'}</label>
-                                                        <input type="text" readOnly value={applyCurrencyMask(calcularComissaoDinamica(formData.produto, formData.adicionais, parseCurrencyToFloat(formData.receita), formData.seguroOption))} className="w-full bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-3 py-2.5 rounded-lg outline-none text-sm font-bold cursor-not-allowed" />
-                                                    </div>
-                                                )}
-                                                <div className="space-y-1.5"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Qtda <span className="text-[#E3000F]">*</span></label><input type="number" min="1" name="qtda" value={formData.qtda} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm" /></div>
-                                                {isMovel && formData.tipoOperacao !== 'MIGRAÇÃO' && (<div className="space-y-1.5 animate-fade-in"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Portabilidade <span className="text-[#E3000F]">*</span></label><select name="portabilidade" value={formData.portabilidade} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option><option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option></select></div>)}
-                                                {isMovel && formData.portabilidade === 'SIM' && formData.tipoOperacao === 'ATIVAÇÃO' && (
-                                                    <div className="space-y-1.5 animate-fade-in">
-                                                        <label className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Operadora <span className="text-[#E3000F]">*</span></label>
-                                                        <select name="operadoraOrigem" value={formData.operadoraOrigem} onChange={handleFormChange} className="w-full bg-blue-50/50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-blue-500 outline-none text-sm font-bold">
-                                                            <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione</option>
-                                                            {['TIM', 'VIVO', 'CORREIOS', 'NUCEL', 'INTER', 'SURF'].map(op => <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={op} value={op}>{op}</option>)}
-                                                        </select>
-                                                    </div>
-                                                )}
-                                                {formData.produto === 'APARELHO' && (
-                                                    <div className="space-y-1.5 animate-fade-in">
-                                                        <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Seguro do Aparelho</label>
-                                                        <select name="seguroOption" value={formData.seguroOption} onChange={handleFormChange} className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium text-blue-600 dark:text-blue-400">
-                                                            <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Sem Seguro</option>
-                                                            {safeSeguroOptions.map(o => <option className="bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100" key={o.label} value={o.label}>{o.valorComissionavel !== undefined ? `${o.label} (Comiss.: ${applyCurrencyMask(o.valorComissionavel)})` : o.label}</option>)}
-                                                        </select>
-                                                    </div>
-                                                )}
-                                                {isMovel && (
-                                                    <div className="space-y-1.5 animate-fade-in">
-                                                        <label className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                                                            <span>Celular da Linha (Móvel)</span>
-                                                        </label>
-                                                        <input
-                                                            type="tel"
-                                                            name="celular"
-                                                            value={formData.celular}
-                                                            onChange={handleFormChange}
-                                                            placeholder="(XX) XXXXX-XXXX"
-                                                            maxLength={15}
-                                                            className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium"
-                                                        />
-                                                    </div>
-                                                )}
-                                                {isResidencial && (
-                                                    <div className="space-y-1.5 animate-fade-in bg-blue-50/40 dark:bg-blue-950/20 p-2.5 -m-1 rounded-xl border border-blue-200/70 dark:border-blue-800/50">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                                                                <Calendar size={12} /> Data de Instalação (UR) <span className="text-[#E3000F]">*</span>
-                                                            </label>
-                                                            {isCurrentProdTv && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        setFormData(prev => {
-                                                                            const nextBaixa = !prev.baixaImediata;
-                                                                            return {
-                                                                                ...prev,
-                                                                                baixaImediata: nextBaixa,
-                                                                                dataInstalacao: nextBaixa ? (prev.data || getTodaySP()) : prev.dataInstalacao,
-                                                                                agendamento: nextBaixa ? '' : prev.agendamento
-                                                                            };
-                                                                        });
-                                                                    }}
-                                                                    className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 ${
-                                                                        formData.baixaImediata
-                                                                            ? 'bg-emerald-600 text-white shadow-sm'
-                                                                            : 'bg-white dark:bg-neutral-800 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-50'
-                                                                    }`}
-                                                                    title="Sobe o contrato de TV como CONECTADO na UR (Baixa Imediata)"
-                                                                >
-                                                                    {formData.baixaImediata && <Check size={10} />}
-                                                                    <span>BAIXA IMEDIATA</span>
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                        <input
-                                                            type="date"
-                                                            name="dataInstalacao"
-                                                            required
-                                                            value={formData.dataInstalacao || ''}
-                                                            onChange={(e) => {
-                                                                const val = e.target.value;
-                                                                setFormData(prev => ({ ...prev, dataInstalacao: val }));
-                                                            }}
-                                                            className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
-                                                        />
-                                                        {!formData.baixaImediata && (
-                                                            <div className="pt-1.5 space-y-1">
-                                                                <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                                                                    <Clock size={12} /> Agendamento (Horário da Instalação) <span className="text-[#E3000F]">*</span>
-                                                                </label>
-                                                                <select
-                                                                    name="agendamento"
-                                                                    required
-                                                                    value={formData.agendamento || ''}
-                                                                    onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        setFormData(prev => ({ ...prev, agendamento: val }));
-                                                                    }}
-                                                                    className="w-full px-3 py-2 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-semibold border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 cursor-pointer"
-                                                                >
-                                                                    <option value="" className="bg-white dark:bg-neutral-900">Selecione o horário...</option>
-                                                                    {AGENDAMENTO_HORARIOS.map(h => (
-                                                                        <option key={h} value={h} className="bg-white dark:bg-neutral-900">{h}</option>
-                                                                    ))}
-                                                                </select>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )}
-                                                {showMplay && (<div className="space-y-1.5 animate-fade-in"><label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">M-Play <span className="text-[#E3000F]">*</span></label><select name="mplay" value={formData.mplay} onChange={handleFormChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm"><option className="bg-white dark:bg-neutral-900" value="">Selecione</option><option className="bg-white dark:bg-neutral-900" value="SIM">SIM</option><option className="bg-white dark:bg-neutral-900" value="NÃO">NÃO</option></select></div>)}
-                                            </div>
+                                            {renderIdentificationAndCategoryHeader(true)}
+                                            {renderGuidedProductSteps('COMBO')}
                                         </div>
+
                                         <div className="p-4 sm:px-6 sm:pb-6 border-t border-neutral-100 dark:border-neutral-800 shrink-0 bg-white dark:bg-neutral-900">
                                             <div className="flex justify-end">
-                                                <button type="button" onClick={handleAddComboItem} className="w-full sm:w-auto px-6 py-3 bg-neutral-900 dark:bg-neutral-800 text-white font-medium rounded-xl hover:bg-black transition-colors shadow-sm flex items-center justify-center gap-2 text-sm"><Plus size={16} /> Adicionar Produto ao Combo</button>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleAddComboItem}
+                                                    className={`w-full sm:w-auto px-6 py-3 font-bold rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-sm ${
+                                                        showStepFinalFields
+                                                            ? 'bg-[#E3000F] hover:bg-red-700 text-white shadow-lg shadow-red-500/25'
+                                                            : 'bg-neutral-900 dark:bg-neutral-800 text-white hover:bg-black'
+                                                    }`}
+                                                >
+                                                    <Plus size={16} /> Adicionar Produto ao Combo
+                                                </button>
                                             </div>
                                         </div>
                                     </div>
 
                                     <div className="lg:col-span-5 bg-neutral-50 dark:bg-neutral-800/50 p-4 sm:p-6 flex flex-col">
-                                        <h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide mb-4 shrink-0">Resumo do Combo</h3>
-                                        <div className="flex-1 space-y-3 mb-6 min-h-[150px] max-h-[250px] overflow-y-auto pr-2 scrollbar-thin">
+                                        <div className="flex items-center justify-between mb-4 shrink-0">
+                                            <h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">
+                                                Resumo do Combo
+                                            </h3>
+                                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-neutral-200/80 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                                                {comboItems.length} item(ns)
+                                            </span>
+                                        </div>
+
+                                        <div className="flex-1 space-y-3 mb-4 min-h-[150px] max-h-[260px] overflow-y-auto pr-1 scrollbar-thin">
                                             {comboItems.length === 0 ? (
-                                                <div className="text-center text-neutral-400 py-10 border-2 border-dashed border-neutral-200 dark:border-neutral-700 rounded-xl flex flex-col items-center justify-center gap-2"><Briefcase size={24} className="opacity-50" /> Nenhum produto adicionado.</div>
+                                                <div className="text-center text-neutral-400 py-10 px-4 border-2 border-dashed border-neutral-200 dark:border-neutral-700 rounded-xl flex flex-col items-center justify-center gap-2">
+                                                    <Briefcase size={24} className="opacity-50" />
+                                                    <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">Nenhum produto adicionado ainda.</span>
+                                                    <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                                                        Siga o passo a passo ao lado e adicione o 1º item para liberar a finalização do combo.
+                                                    </span>
+                                                </div>
                                             ) : (
                                                 comboItems.map((item, idx) => (
-                                                    <div key={idx} className="bg-white dark:bg-neutral-900 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-700 flex justify-between items-center shadow-sm relative overflow-hidden group">
+                                                    <div key={idx} className="bg-white dark:bg-neutral-900 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-700 flex justify-between items-center shadow-sm relative overflow-hidden group animate-fade-in">
                                                         <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#E3000F]"></div>
                                                         <div className="flex flex-col pl-2">
                                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                                <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">{item.qtda}x {item.produtoBase || item.produto} {item.subOption && `(${item.subOption})`}</span>
+                                                                <span className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                                                                    {item.qtda}x {item.produtoBase || item.produto} {item.subOption && `(${item.subOption})`}
+                                                                </span>
+                                                                {item.seguroOption && (
+                                                                    <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[9px] font-black uppercase">
+                                                                        + {item.seguroOption}
+                                                                    </span>
+                                                                )}
                                                                 {item.baixaImediata && (
                                                                     <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[9px] font-black uppercase">
                                                                         Baixa Imediata
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">{item.combo} {item.tipoOperacao ? `• ${item.tipoOperacao}` : ''} {item.celular ? `• Cel: ${item.celular}` : ''}</span>
+                                                            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                                                                {item.combo} {item.tipoOperacao ? `• ${item.tipoOperacao}` : ''} {item.celular ? `• Cel: ${item.celular}` : ''}
+                                                            </span>
                                                         </div>
                                                         <div className="flex items-center gap-3">
                                                             <span className="text-xs font-black text-green-600 dark:text-green-500">{item.receita}</span>
-                                                            <button type="button" onClick={() => removeComboItem(idx)} className="text-red-500 hover:text-red-700 p-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"><Trash2 size={14} /></button>
+                                                            <button type="button" onClick={() => removeComboItem(idx)} className="text-red-500 hover:text-red-700 p-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+                                                                <Trash2 size={14} />
+                                                            </button>
                                                         </div>
                                                     </div>
                                                 ))
                                             )}
                                         </div>
 
-                                        <div className="space-y-4 pt-4 border-t border-neutral-200 dark:border-neutral-700 shrink-0">
-                                            {(() => {
-                                                const hasResidential = comboItems.some(i => isResidencialProduct(i.produtoBase || i.produto));
-                                                const allItemsHaveOwnCelular = comboItems.length > 0 && comboItems.every(i => String(i.celular || '').replace(/\D/g, '').length >= 10);
-                                                return (
-                                                    <div className="space-y-3">
-                                                        {!allItemsHaveOwnCelular ? (
-                                                            <div className="space-y-1.5 relative">
-                                                                <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                                    <span>Número de Celular (Cliente) <span className="text-[#E3000F]">*</span></span>
+                                        {comboItems.length > 0 ? (
+                                            <>
+                                                <div className="space-y-4 pt-4 border-t border-neutral-200 dark:border-neutral-700 shrink-0 animate-fade-in">
+                                                    {(() => {
+                                                        const hasResidential = comboItems.some(i => isResidencialProduct(i.produtoBase || i.produto));
+                                                        const allItemsHaveOwnCelular = comboItems.length > 0 && comboItems.every(i => String(i.celular || '').replace(/\D/g, '').length >= 10);
+                                                        return (
+                                                            <div className="space-y-3">
+                                                                {!allItemsHaveOwnCelular ? (
+                                                                    <div className="space-y-1.5 relative">
+                                                                        <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-600 dark:text-neutral-300">
+                                                                            <span>Número de Celular (Cliente) <span className="text-[#E3000F]">*</span></span>
+                                                                        </label>
+                                                                        <input
+                                                                            type="tel"
+                                                                            required
+                                                                            value={comboGlobal.celular}
+                                                                            onChange={e => setComboGlobal({ ...comboGlobal, celular: applyPhoneMask(e.target.value) })}
+                                                                            placeholder="(XX) XXXXX-XXXX"
+                                                                            maxLength={15}
+                                                                            className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                                                                        <Check size={13} /> Celular informado em cada linha móvel do combo.
+                                                                    </div>
+                                                                )}
+                                                                {hasResidential && (
+                                                                    <div className="space-y-1.5 relative">
+                                                                        <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-600 dark:text-neutral-300">
+                                                                            <span>Contrato Residencial <span className="text-[#E3000F]">*</span></span>
+                                                                        </label>
+                                                                        <input
+                                                                            type="text"
+                                                                            value={comboGlobal.contrato}
+                                                                            onChange={e => setComboGlobal({ ...comboGlobal, contrato: applyContratoMask(e.target.value) })}
+                                                                            placeholder="Ex: 000/000000000"
+                                                                            className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-mono border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
+                                                                        />
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
+
+                                                    <div className="pt-2">
+                                                        <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-2 mb-3">
+                                                            <Briefcase size={14} className="text-[#E3000F]" /> Venda Adicional: (Titular do Combo)
+                                                        </label>
+                                                        <div className="flex flex-wrap gap-2">
+                                                            <label className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-all ${comboGlobal.adicionais.length === 0 ? 'border-[#E3000F] bg-red-50 dark:bg-red-900/20 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400'}`}>
+                                                                <input type="checkbox" checked={comboGlobal.adicionais.length === 0} onChange={() => handleGlobalAdicionalToggle('NENHUM')} className="hidden" />
+                                                                <div className={`w-3 h-3 rounded flex items-center justify-center ${comboGlobal.adicionais.length === 0 ? 'bg-[#E3000F] border-[#E3000F]' : 'border border-neutral-300 dark:border-neutral-600'}`}>
+                                                                    {comboGlobal.adicionais.length === 0 && <Check size={10} className="text-white" />}
+                                                                </div>
+                                                                <span className="text-[10px] font-bold tracking-wide">NENHUM</span>
+                                                            </label>
+                                                            {['TROCAFY', 'CLARO UP'].map((op) => (
+                                                                <label key={op} className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-all ${comboGlobal.adicionais.includes(op) ? 'border-[#E3000F] bg-red-50 dark:bg-red-900/20 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400'}`}>
+                                                                    <input type="checkbox" checked={comboGlobal.adicionais.includes(op)} onChange={() => handleGlobalAdicionalToggle(op)} className="hidden" />
+                                                                    <div className={`w-3 h-3 rounded flex items-center justify-center ${comboGlobal.adicionais.includes(op) ? 'bg-[#E3000F] border-[#E3000F]' : 'border border-neutral-300 dark:border-neutral-600'}`}>
+                                                                        {comboGlobal.adicionais.includes(op) && <Check size={10} className="text-white" />}
+                                                                    </div>
+                                                                    <span className="text-[10px] font-bold tracking-wide">{op}</span>
                                                                 </label>
-                                                                <input
-                                                                    type="tel"
-                                                                    required
-                                                                    value={comboGlobal.celular}
-                                                                    onChange={e => setComboGlobal({ ...comboGlobal, celular: applyPhoneMask(e.target.value) })}
-                                                                    placeholder="(XX) XXXXX-XXXX"
-                                                                    maxLength={15}
-                                                                    className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-medium border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                                                />
-                                                            </div>
-                                                        ) : (
-                                                            <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                                                                <Check size={13} /> Celular informado em cada linha móvel do combo.
-                                                            </div>
-                                                        )}
-                                                        {hasResidential && (
-                                                            <div className="space-y-1.5 relative">
-                                                                <label className="text-xs font-bold uppercase tracking-wider flex justify-between text-neutral-500 dark:text-neutral-400">
-                                                                    <span>Contrato Residencial <span className="text-[#E3000F]">*</span></span>
-                                                                </label>
-                                                                <input
-                                                                    type="text"
-                                                                    value={comboGlobal.contrato}
-                                                                    onChange={e => setComboGlobal({ ...comboGlobal, contrato: applyContratoMask(e.target.value) })}
-                                                                    placeholder="Ex: 000/000000000"
-                                                                    className="w-full px-3 py-2.5 rounded-lg focus:ring-1 focus:ring-[#E3000F] outline-none text-sm font-mono border bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100"
-                                                                />
-                                                            </div>
-                                                        )}
+                                                            ))}
+                                                        </div>
                                                     </div>
-                                                );
-                                            })()}
-
-                                            <div className="pt-2">
-                                                <label className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex items-center gap-2 mb-3"><Briefcase size={14} className="text-[#E3000F]" /> Venda Adicional: (Titular do Combo)</label>
-                                                <div className="flex flex-wrap gap-2">
-                                                    <label className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-all ${comboGlobal.adicionais.length === 0 ? 'border-[#E3000F] bg-red-50 dark:bg-red-900/20 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400'}`}><input type="checkbox" checked={comboGlobal.adicionais.length === 0} onChange={() => handleGlobalAdicionalToggle('NENHUM')} className="hidden" /><div className={`w-3 h-3 rounded flex items-center justify-center ${comboGlobal.adicionais.length === 0 ? 'bg-[#E3000F] border-[#E3000F]' : 'border border-neutral-300 dark:border-neutral-600'}`}>{comboGlobal.adicionais.length === 0 && <Check size={10} className="text-white" />}</div><span className="text-[10px] font-bold tracking-wide">NENHUM</span></label>
-                                                    {['TROCAFY', 'CLARO UP'].map((op) => (
-                                                        <label key={op} className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-all ${comboGlobal.adicionais.includes(op) ? 'border-[#E3000F] bg-red-50 dark:bg-red-900/20 text-[#E3000F]' : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400'}`}><input type="checkbox" checked={comboGlobal.adicionais.includes(op)} onChange={() => handleGlobalAdicionalToggle(op)} className="hidden" /><div className={`w-3 h-3 rounded flex items-center justify-center ${comboGlobal.adicionais.includes(op) ? 'bg-[#E3000F] border-[#E3000F]' : 'border border-neutral-300 dark:border-neutral-600'}`}>{comboGlobal.adicionais.includes(op) && <Check size={10} className="text-white" />}</div><span className="text-[10px] font-bold tracking-wide">{op}</span></label>
-                                                    ))}
                                                 </div>
-                                            </div>
-                                        </div>
 
-                                        <div className="pt-6 mt-6 border-t border-neutral-200 dark:border-neutral-700 flex flex-col gap-3 shrink-0">
-                                            <button type="button" onClick={handleSubmitCombo} className="w-full py-3 bg-[#E3000F] text-white font-bold rounded-xl hover:bg-red-700 transition-colors shadow-lg shadow-red-500/30 flex items-center justify-center gap-2 text-sm">Confirmar Venda Combo</button>
-                                            <button type="button" onClick={() => setIsModalOpen(false)} className="w-full py-2 text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 font-bold transition-colors">Cancelar</button>
-                                        </div>
+                                                <div className="pt-5 mt-5 border-t border-neutral-200 dark:border-neutral-700 flex flex-col gap-2.5 shrink-0 animate-fade-in">
+                                                    <button type="button" onClick={handleSubmitCombo} className="w-full py-3 bg-[#E3000F] text-white font-bold rounded-xl hover:bg-red-700 transition-colors shadow-lg shadow-red-500/30 flex items-center justify-center gap-2 text-sm">
+                                                        Confirmar Venda Combo
+                                                    </button>
+                                                    <button type="button" onClick={() => setIsModalOpen(false)} className="w-full py-2 text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 font-bold transition-colors">
+                                                        Cancelar
+                                                    </button>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className="pt-4 mt-auto border-t border-neutral-200 dark:border-neutral-700 shrink-0">
+                                                <button type="button" onClick={() => setIsModalOpen(false)} className="w-full py-2.5 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 font-bold transition-colors bg-white dark:bg-neutral-900">
+                                                    Cancelar
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             )}
