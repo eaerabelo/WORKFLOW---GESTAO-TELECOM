@@ -1132,16 +1132,16 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
         return (
             <div className="space-y-4">
-                <div className={`grid grid-cols-1 ${isCombo ? 'sm:grid-cols-2' : 'sm:grid-cols-2 md:grid-cols-3'} gap-4`}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* 1º PASSO SEMPRE: PRODUTO */}
                     <div key="step-produto" className={getStepCardClass(!stepHasProduto)}>
-                        <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                            <span className="flex items-center gap-1.5">
+                        <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 whitespace-nowrap">
                                 {renderStepBadge(stepProdutoNum, stepHasProduto)}
-                                <span>{isCombo ? 'Produto' : 'Produto Principal'} <span className="text-[#E3000F]">*</span></span>
+                                <span>Produto <span className="text-[#E3000F]">*</span></span>
                             </span>
                             {!stepHasProduto && (
-                                <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase tracking-wider">
+                                <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase tracking-wider leading-none">
                                     Comece aqui
                                 </span>
                             )}
@@ -1162,13 +1162,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* ESPECIFICAÇÃO (quando o produto exige plano/velocidade/faixa para definir a receita) */}
                     {stepHasProduto && hasSubOptions && (
                         <div key="step-especificacao" className={getStepCardClass(!formData.subOption, 'bg-yellow-50/40 dark:bg-yellow-900/15')}>
-                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepEspecNum, Boolean(formData.subOption))}
                                     <span>Especificação <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!formData.subOption && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Preencha
                                     </span>
                                 )}
@@ -1192,17 +1192,17 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* 2º PASSO: RECEITA (R$) — logo após Produto (+ Especificação) */}
                     {showStepReceita && (
                         <div key="step-receita" className={getStepCardClass(!stepReceitaDone)}>
-                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepReceitaNum, stepReceitaDone)}
                                     <span>{isComissionado ? 'Valor Pré-Pago (R$)' : 'Receita (R$)'} <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {formData.isReceitaReadonly ? (
-                                    <span className="text-[9px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-bold flex items-center gap-1">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded font-bold gap-1 leading-none">
                                         <Check size={10} /> Automático
                                     </span>
                                 ) : !stepReceitaDone ? (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Digite o valor
                                     </span>
                                 ) : null}
@@ -1230,7 +1230,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* PREVIEW AUTOMÁTICO DE VALOR LÍQUIDO (APARELHO 5% / ACESSÓRIO & PELÍCULA 15%) */}
                     {showStepReceita && isComissionado && (
                         <div key="step-liquido" className="space-y-1.5 p-3 rounded-xl border border-green-200 dark:border-green-800/70 bg-green-50/50 dark:bg-green-900/10 animate-fade-in">
-                            <label className="text-xs font-bold text-green-700 dark:text-green-400 uppercase tracking-wider block">
+                            <label className="text-xs font-bold text-green-700 dark:text-green-400 uppercase tracking-wider block whitespace-nowrap">
                                 {formData.produto === 'APARELHO' ? 'VALOR LÍQUIDO 5% (R$)' : 'VALOR LÍQUIDO 15% (R$)'}
                             </label>
                             <input
@@ -1245,13 +1245,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* 3º PASSO (MÓVEL): TIPO DE OPERAÇÃO */}
                     {showStepTipoOperacao && (
                         <div key="step-operacao" className={getStepCardClass(!formData.tipoOperacao, 'bg-purple-50/40 dark:bg-purple-900/15')}>
-                            <label className="text-xs font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepOperacaoNum, Boolean(formData.tipoOperacao))}
                                     <span>Tipo de Operação <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!formData.tipoOperacao && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Selecione
                                     </span>
                                 )}
@@ -1272,13 +1272,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* 4º PASSO (MÓVEL ATIVAÇÃO): PORTABILIDADE */}
                     {showStepPortabilidade && (
                         <div key="step-portabilidade" className={getStepCardClass(!formData.portabilidade)}>
-                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepPortabNum, Boolean(formData.portabilidade))}
                                     <span>Portabilidade <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!formData.portabilidade && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Selecione
                                     </span>
                                 )}
@@ -1299,13 +1299,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* 5º PASSO (PORTABILIDADE SIM): OPERADORA DE ORIGEM */}
                     {showStepOperadora && (
                         <div key="step-operadora" className={getStepCardClass(!formData.operadoraOrigem, 'bg-blue-50/40 dark:bg-blue-900/15')}>
-                            <label className="text-xs font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepOperadoraNum, Boolean(formData.operadoraOrigem))}
                                     <span>Operadora <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!formData.operadoraOrigem && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Selecione
                                     </span>
                                 )}
@@ -1327,13 +1327,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* 3º PASSO (APARELHO): SEGURO DO APARELHO */}
                     {showStepSeguroAparelho && (
                         <div key="step-seguro-aparelho" className={getStepCardClass(!formData.seguroOption)}>
-                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepSeguroNum, Boolean(formData.seguroOption))}
                                     <span>Seguro do Aparelho <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!formData.seguroOption && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Selecione
                                     </span>
                                 )}
@@ -1358,13 +1358,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* CONTRATO RESIDENCIAL (Venda Individual) */}
                     {!isCombo && showStepContrato && (
                         <div key="step-contrato" className={getStepCardClass(!stepContratoDone)}>
-                            <label className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-1.5 text-neutral-700 dark:text-neutral-200">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-2 text-neutral-700 dark:text-neutral-200">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepContratoNum, stepContratoDone)}
                                     <span>Contrato Residencial <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!stepContratoDone && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Digite
                                     </span>
                                 )}
@@ -1383,8 +1383,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* DATA DE INSTALAÇÃO (UR) + AGENDAMENTO PROGRESSIVO */}
                     {showStepInstalacao && (
                         <div key="step-instalacao" className={getStepCardClass(!stepInstalacaoDone, 'bg-blue-50/40 dark:bg-blue-950/20')}>
-                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                                <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepInstalacaoNum, stepInstalacaoDone)}
                                     <Calendar size={12} />
                                     <span>Instalação (UR) <span className="text-[#E3000F]">*</span></span>
@@ -1403,7 +1403,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                                 };
                                             });
                                         }}
-                                        className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 ${
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
                                             formData.baixaImediata
                                                 ? 'bg-emerald-600 text-white shadow-sm'
                                                 : 'bg-white dark:bg-neutral-800 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-50'
@@ -1428,7 +1428,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                             />
                             {showStepAgendamento && (
                                 <div className="pt-1.5 space-y-1 animate-fade-in">
-                                    <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1">
+                                    <label className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1 whitespace-nowrap">
                                         <Clock size={12} /> Horário Agendado <span className="text-[#E3000F]">*</span>
                                     </label>
                                     <select
@@ -1454,13 +1454,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* M-PLAY (Móvel e Residencial) */}
                     {showStepMplay && (
                         <div key="step-mplay" className={getStepCardClass(!formData.mplay)}>
-                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-1.5">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepMplayNum, Boolean(formData.mplay))}
                                     <span>M-Play <span className="text-[#E3000F]">*</span></span>
                                 </span>
                                 {!formData.mplay && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Selecione
                                     </span>
                                 )}
@@ -1481,7 +1481,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* QUANTIDADE (liberado ao concluir as opções do produto) */}
                     {showStepFinalFields && (
                         <div key="step-qtda" className={getStepCardClass(false)}>
-                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center gap-1.5">
+                            <label className="text-xs font-bold text-neutral-700 dark:text-neutral-200 uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
                                 {renderStepBadge(stepQtdaNum, Number(formData.qtda) >= 1)}
                                 <span>Qtda <span className="text-[#E3000F]">*</span></span>
                             </label>
@@ -1499,16 +1499,16 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     {/* CELULAR DO CLIENTE (Individual: obrigatório | Combo: opcional por linha Móvel) */}
                     {showStepFinalFields && (!isCombo || isMovel) && (
                         <div key="step-celular" className={getStepCardClass(!isCombo && celularDigitsCount < 10)}>
-                            <label className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-1.5 text-neutral-700 dark:text-neutral-200">
-                                <span className="flex items-center gap-1.5">
+                            <label className="text-xs font-bold uppercase tracking-wider flex items-center justify-between gap-2 text-neutral-700 dark:text-neutral-200">
+                                <span className="flex items-center gap-1.5 whitespace-nowrap">
                                     {renderStepBadge(stepCelularNum, isCombo ? (celularDigitsCount >= 10 || Boolean(comboGlobal.celular)) : celularDigitsCount >= 10)}
                                     <span>
-                                        {isCombo ? 'Celular da Linha (Móvel)' : 'Número de Celular (Cliente)'}
+                                        {isCombo ? 'Celular da Linha' : 'Celular (Cliente)'}
                                         {!isCombo && <span className="text-[#E3000F]"> *</span>}
                                     </span>
                                 </span>
                                 {!isCombo && celularDigitsCount < 10 && (
-                                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#E3000F] text-white uppercase">
+                                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9px] font-black px-2 py-0.5 rounded bg-[#E3000F] text-white uppercase leading-none">
                                         Obrigatório
                                     </span>
                                 )}
