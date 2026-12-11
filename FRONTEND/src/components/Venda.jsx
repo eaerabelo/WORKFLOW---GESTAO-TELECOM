@@ -1014,11 +1014,11 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         } ${extra}`;
 
     const renderIdentificationAndCategoryHeader = (isComboMode) => (
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0">
             {/* Barra Compacta de Identificação (Vendedor + Data) e Formato (Single / Multi) */}
-            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col gap-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-                    <div className="lg:col-span-4 space-y-1 relative">
+            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col gap-3 min-w-0 overflow-hidden">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isComboMode ? '' : 'lg:grid-cols-12'} gap-3 items-end min-w-0`}>
+                    <div className={`${isComboMode ? '' : 'lg:col-span-4'} space-y-1 relative min-w-0`}>
                         <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider flex justify-between items-center">
                             <span>Vendedor <span className="text-[#E3000F]">*</span></span>
                             {isSellerRestricted && <Lock size={11} className="text-[#E3000F]" />}
@@ -1043,7 +1043,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                         </select>
                     </div>
 
-                    <div className="lg:col-span-3 space-y-1">
+                    <div className={`${isComboMode ? '' : 'lg:col-span-3'} space-y-1 min-w-0`}>
                         <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
                             Data da Venda <span className="text-[#E3000F]">*</span>
                         </label>
@@ -1057,17 +1057,17 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                         />
                     </div>
 
-                    <div className="sm:col-span-2 lg:col-span-5 space-y-1">
+                    <div className={`sm:col-span-2 ${isComboMode ? '' : 'lg:col-span-5'} space-y-1 min-w-0`}>
                         <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
                             Formato / Contexto da Receita
                         </label>
-                        <div className="flex bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm">
+                        <div className="grid grid-cols-3 gap-1 bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full">
                             {['SINGLE', 'MULTI', 'MULTI 3P'].map(tipo => (
                                 <button
                                     key={tipo}
                                     type="button"
                                     onClick={() => handleFormChange({ target: { name: 'combo', value: tipo } })}
-                                    className={`flex-1 px-2.5 py-1.5 text-[11px] font-bold rounded-md transition-all ${
+                                    className={`min-w-0 px-2 py-1.5 text-[11px] font-bold rounded-md transition-all whitespace-nowrap text-center ${
                                         formData.combo === tipo
                                             ? 'bg-[#E3000F] text-white shadow-sm'
                                             : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
@@ -1082,8 +1082,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             </div>
 
             {/* Seleção de Categoria (MÓVEL, RESIDENCIAL (UR) ou APARELHO & OUTROS) */}
-            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center gap-3 justify-between">
-                <div>
+            <div className="bg-neutral-50 dark:bg-neutral-800/50 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col gap-2.5 min-w-0 overflow-hidden">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">
                         {isComboMode ? 'Categoria do Item' : 'Categoria do Serviço'}
                     </h3>
@@ -1091,13 +1091,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                         Ao escolher a categoria, preencha 1 campo por vez na ordem exibida.
                     </p>
                 </div>
-                <div className="flex flex-wrap sm:flex-nowrap bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full md:w-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 bg-white dark:bg-neutral-900 rounded-lg p-1 border border-neutral-200 dark:border-neutral-700 shadow-sm w-full min-w-0">
                     {CATEGORIAS_VENDA.map(cat => (
                         <button
                             key={cat}
                             type="button"
                             onClick={() => handleCategoriaChange(cat)}
-                            className={`flex-1 sm:flex-none px-3.5 py-2 text-xs font-bold rounded-md transition-all ${
+                            className={`min-w-0 w-full px-2 py-2 text-[11px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap text-center truncate ${
                                 (formData.categoriaVenda || 'MÓVEL') === cat
                                     ? 'bg-[#E3000F] text-white shadow-md'
                                     : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
@@ -1767,9 +1767,9 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                     </div>
                                 </form>
                             ) : (
-                                <div className="grid grid-cols-1 lg:grid-cols-12 max-h-[75vh] overflow-y-auto scrollbar-thin">
-                                    <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-neutral-100 dark:border-neutral-800">
-                                        <div className="flex-1 p-4 sm:p-6 space-y-5">
+                                <div className="grid grid-cols-1 lg:grid-cols-12 max-h-[75vh] overflow-y-auto overflow-x-hidden scrollbar-thin">
+                                    <div className="lg:col-span-7 min-w-0 overflow-x-hidden flex flex-col border-b lg:border-b-0 lg:border-r border-neutral-100 dark:border-neutral-800">
+                                        <div className="flex-1 p-4 sm:p-6 space-y-5 min-w-0">
                                             {formError && (
                                                 <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[#E3000F] px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium animate-fade-in">
                                                     <AlertCircle size={18} className="shrink-0" />
@@ -1798,7 +1798,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                         </div>
                                     </div>
 
-                                    <div className="lg:col-span-5 bg-neutral-50 dark:bg-neutral-800/50 p-4 sm:p-6 flex flex-col">
+                                    <div className="lg:col-span-5 min-w-0 overflow-x-hidden bg-neutral-50 dark:bg-neutral-800/50 p-4 sm:p-6 flex flex-col">
                                         <div className="flex items-center justify-between mb-4 shrink-0">
                                             <h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-100 uppercase tracking-wide">
                                                 Resumo do Combo
