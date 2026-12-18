@@ -243,6 +243,8 @@ const calcularReceitaProdutoLocal = (sale, pctAtingimentoMplay = 0) => {
         return Math.max(0, receitaBase);
     }
 
+    const isDirectUpgradeProduct = (pBase === 'UPGRADE' || pBase.startsWith('UPGRADE ')) && !pBase.includes('CLARO UP');
+
     const isMovel = (
         pBase.includes('POS') ||
         pBase.includes('PÓS') ||
@@ -250,6 +252,7 @@ const calcularReceitaProdutoLocal = (sale, pctAtingimentoMplay = 0) => {
         pBase.includes('FLEX') ||
         pBase.includes('DEPENDENTE') ||
         pBase.includes('DEP') ||
+        isDirectUpgradeProduct ||
         ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA'))
     );
 
@@ -268,7 +271,7 @@ const calcularReceitaProdutoLocal = (sale, pctAtingimentoMplay = 0) => {
         pBase.includes('RESIDENCIAL')
     );
 
-    const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE');
+    const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE' || isDirectUpgradeProduct);
 
     if (isMovel) {
         if (
@@ -313,7 +316,7 @@ const calcularReceitaProdutoLocal = (sale, pctAtingimentoMplay = 0) => {
         }
     }
 
-    if (tipoOp === 'UPGRADE') receitaBase *= 0.50;
+    if (tipoOp === 'UPGRADE' && !isDirectUpgradeProduct) receitaBase *= 0.50;
     else if (tipoOp === 'SIDEGRADE') receitaBase *= 0.25;
 
     return Math.max(0, receitaBase);
@@ -615,6 +618,7 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
             const breakdownMap = {
                 pos: { id: 'pos', label: 'Pós-Pago', sublabel: 'Planos Pós Titular / Conta', qtd: 0, bruto: 0, receita: 0, cor: 'bg-rose-500', badge: 'Base + Bônus' },
                 controle: { id: 'controle', label: 'Controle & Flex', sublabel: 'Planos Controle e Flex', qtd: 0, bruto: 0, receita: 0, cor: 'bg-amber-500', badge: 'Base + Bônus' },
+                upgrade: { id: 'upgrade', label: 'Upgrade Móvel', sublabel: 'Receita de Upgrade lançada', qtd: 0, bruto: 0, receita: 0, cor: 'bg-sky-500', badge: '100% Receita' },
                 aparelho: { id: 'aparelho', label: 'Aparelho', sublabel: 'Valor Líquido 5% sobre Pré-Pago', qtd: 0, bruto: 0, receita: 0, cor: 'bg-blue-500', badge: '5% Líq.' },
                 acessorio: { id: 'acessorio', label: 'Acessórios & Película', sublabel: 'Valor Líquido 15% sobre Pré-Pago', qtd: 0, bruto: 0, receita: 0, cor: 'bg-indigo-500', badge: '15% Líq.' },
                 seguro: { id: 'seguro', label: 'Seguro', sublabel: 'Proteção Móvel / Aparelho', qtd: 0, bruto: 0, receita: 0, cor: 'bg-emerald-500', badge: '40% Líq.' },
@@ -636,7 +640,8 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
                 const port = String(sale.portabilidade || '').toUpperCase();
 
                 if (tipoOp === 'DOWNGRADE') return;
-                const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE');
+                const isDirectUpgradeProd = (pBase === 'UPGRADE' || pBase.startsWith('UPGRADE ')) && !pBase.includes('CLARO UP');
+                const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE' || isDirectUpgradeProd);
                 const valorBrutoVenda = Number(sale.valorBruto !== undefined ? sale.valorBruto : sale.receita) || 0;
 
                 if (port === 'SIM' && !isUpgradeOrSidegrade) volPortabilidade += q;
@@ -704,7 +709,8 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
 
                 // Classificação exclusiva para Visão Detalhada de Receita por Indicador
                 let bucketKey = 'outros';
-                if (pBase.includes('APARELHO')) bucketKey = 'aparelho';
+                if (isDirectUpgradeProd || tipoOp === 'UPGRADE') bucketKey = 'upgrade';
+                else if (pBase.includes('APARELHO')) bucketKey = 'aparelho';
                 else if (pBase.includes('ACESSORIO') || pBase.includes('ACESSÓRIO') || pBase.includes('PELICULA') || pBase.includes('PELÍCULA')) bucketKey = 'acessorio';
                 else if (pBase === 'SEGURO' || pBase.startsWith('SEGURO ')) bucketKey = 'seguro';
                 else if (pBase.includes('PME')) bucketKey = 'pme';
@@ -761,9 +767,9 @@ export const FatorRvv = ({ globalUser, salesData = [], goalsDB = {}, usersDB = {
                         const op = String(s.tipoOperacao || s.operacao || '').toUpperCase();
                         const q = Number(s.qtda) || 1;
                         if (op === 'DOWNGRADE') return;
-                        const isUpSide = op === 'UPGRADE' || op === 'SIDEGRADE';
+                        const isUpSide = op === 'UPGRADE' || op === 'SIDEGRADE' || ((p === 'UPGRADE' || p.startsWith('UPGRADE ')) && !p.includes('CLARO UP'));
                         vRec += calcularReceitaProdutoLocal(s, pctAtingimentoMplay);
-                        if ((p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('FLEX') || p.includes('DEP') || p === 'BL') && !p.includes('PME') && !isUpSide) {
+                        if ((p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('FLEX') || p.includes('DEP') || ((p.includes('BANDA LARGA') || p === 'BL') && !p.includes('RESIDENCIAL') && !p.includes('FIXA'))) && !p.includes('PME') && !isUpSide) {
                             vPos += q;
                         }
                         if ((p.includes('FIBRA') || p.includes('VIRTUA') || ((p.includes('TV') || p.includes('SOUNDBOX')) && !p.includes('PONTO ADICIONAL'))) && !isUpSide) {

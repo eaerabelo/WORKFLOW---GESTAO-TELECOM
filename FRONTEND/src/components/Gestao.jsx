@@ -10,7 +10,7 @@ import { fetchSales } from '../services/api.js';
 
 const STORE_ID = import.meta.env.VITE_STORE_ID || 'uniao_osasco';
 
-const safeMetasPadrao = METAS_PADRAO || { receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mesh: 0, trocafy: 0, mplay: 0 };
+const safeMetasPadrao = METAS_PADRAO || { receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mesh: 0, trocafy: 0, mplay: 0 };
 
 export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, currentYYYYMM, salesData = [], usersDB, globalMonth, setGlobalMonth }) => {
     const [selectedGoalMonth, setSelectedGoalMonth] = useState(currentYYYYMM);
@@ -48,10 +48,10 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
 
     useEffect(() => {
         const data = (goalsDB || {})[selectedGoalMonth] || {
-            receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0,
+            receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0,
             fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mesh: 0, trocafy: 0, mplay: 0, desafio: 0, diasUteisMovel: '', diasUteisFibra: ''
         };
-        setGoalForm({ ...data, claroUp: data.claroUp || 0, receita: applyCurrencyMask(data.receita), diasUteisMovel: data.diasUteisMovel || '', diasUteisFibra: data.diasUteisFibra || '' });
+        setGoalForm({ ...data, claroUp: data.claroUp || 0, upgrade: data.upgrade || 0, receita: applyCurrencyMask(data.receita), diasUteisMovel: data.diasUteisMovel || '', diasUteisFibra: data.diasUteisFibra || '' });
     }, [selectedGoalMonth, goalsDB]);
 
     const handleGoalChange = (e) => {
@@ -68,7 +68,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             [selectedGoalMonth]: {
                 ...goalForm,
                 receita: parseCurrencyToFloat(goalForm.receita),
-                posTotal: Number(goalForm.posTotal), posPago: Number(goalForm.posPago), controle: Number(goalForm.controle),
+                posTotal: Number(goalForm.posTotal), posPago: Number(goalForm.posPago), controle: Number(goalForm.controle), upgrade: Number(goalForm.upgrade) || 0,
                 urTotal: Number(goalForm.urTotal), fibra: Number(goalForm.fibra), tv: Number(goalForm.tv), fixo: Number(goalForm.fixo) || 0,
                 aparelho: Number(goalForm.aparelho), claroUp: Number(goalForm.claroUp) || 0, acessorio: Number(goalForm.acessorio), pelicula: Number(goalForm.pelicula),
                 seguro: Number(goalForm.seguro), mesh: Number(goalForm.mesh), mplay: Number(goalForm.mplay), trocafy: Number(goalForm.trocafy),
@@ -219,7 +219,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
 
             if (!metricsByMonth[saleMonth]) {
                 metricsByMonth[saleMonth] = {
-                    receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
+                    receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
                 };
             }
 
@@ -228,6 +228,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             const sub = String(sale.subOption || sale.subtipo || '').toUpperCase();
             const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
             const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            const isUpgradeServico = !isClaroUp && (pBase.includes('UPGRADE') || op.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
             const rec = Number(sale.receita) || 0;
             const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
 
@@ -257,6 +258,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             metricsByMonth[saleMonth].posTotal += (posTt + controle + depPg + depBl + depGratis + migracaoPos + migracaoControle + grossPme + bl + flex);
             metricsByMonth[saleMonth].posPago += (posTt + migracaoPos + depPg + depBl + depGratis);
             metricsByMonth[saleMonth].controle += (controle + migracaoControle);
+            if (isUpgradeServico) metricsByMonth[saleMonth].upgrade += q;
             metricsByMonth[saleMonth].urTotal += (fibra + tv + tvBox + fixo + urPme);
             metricsByMonth[saleMonth].fibra += fibra;
             metricsByMonth[saleMonth].tv += (tv + tvBox);
@@ -304,7 +306,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                 isoStart: toIso(currentStart),
                 isoEnd: toIso(currentEnd),
                 label: `Semana ${weekNum} (${formatDayMonth(currentStart)} a ${formatDayMonth(currentEnd)})`,
-                receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0, fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
+                receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
             });
             
             currentStart.setDate(currentStart.getDate() + 7);
@@ -317,7 +319,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
         const prevWeekIsoEnd = toIso(prevWeekEnd);
 
         const prevWeekData = {
-            receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0, fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
+            receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
         };
 
         const sourceData = allHistoricalSales.length > 0 ? allHistoricalSales : salesData;
@@ -328,6 +330,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             const sub = String(sale.subOption || sale.subtipo || '').toUpperCase();
             const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
             const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            const isUpgradeServico = !isClaroUp && (pBase.includes('UPGRADE') || op.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
             const rec = Number(sale.receita) || 0;
             const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
 
@@ -370,6 +373,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             target.posTotal += (posTt + controle + depPg + depBl + depGratis + migracaoPos + migracaoControle + grossPme + bl + flex);
             target.posPago += (posTt + migracaoPos + depPg + depBl + depGratis);
             target.controle += (controle + migracaoControle);
+            if (isUpgradeServico) target.upgrade += q;
             target.urTotal += (fibra + tv + tvBox + fixo + urPme);
             target.fibra += fibra;
             target.tv += (tv + tvBox);
@@ -407,7 +411,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
         // Cálculo Matemático de Crescimento (Semana Contra Semana)
         for (let i = 0; i < weeks.length; i++) {
             weeks[i].crescimentos = {};
-            ['receita', 'posTotal', 'posPago', 'controle', 'urTotal', 'fibra', 'tv', 'aparelho', 'claroUp', 'acessorio', 'pelicula', 'seguro', 'mplay'].forEach(metric => {
+            ['receita', 'posTotal', 'posPago', 'controle', 'upgrade', 'urTotal', 'fibra', 'tv', 'aparelho', 'claroUp', 'acessorio', 'pelicula', 'seguro', 'mplay'].forEach(metric => {
                 const prev = i === 0 ? prevWeekData[metric] : weeks[i - 1][metric];
                 const curr = weeks[i][metric];
                 if (prev > 0) {
@@ -504,7 +508,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
                                             <div className="bg-white dark:bg-neutral-900 p-6 rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-sm flex flex-col">
                                                 <div className="flex items-center gap-3 mb-6"><div className="p-2 bg-red-50 dark:bg-red-900/20 text-[#E3000F] rounded-lg"><Smartphone size={20} /></div><h4 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm uppercase tracking-wide">Móvel</h4></div>
-                                                <div className="space-y-4"><div className="space-y-1.5"><label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Pós Total</label><input type="text" name="posTotal" value={goalForm.posTotal} onChange={handleGoalChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-4 py-2.5 rounded-xl text-lg font-black outline-none focus:ring-1 focus:ring-[#E3000F]" /></div><div className="grid grid-cols-2 gap-4"><div className="space-y-1.5"><label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Pós-Pago</label><input type="text" name="posPago" value={goalForm.posPago} onChange={handleGoalChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl text-sm font-bold outline-none" /></div><div className="space-y-1.5"><label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Controle</label><input type="text" name="controle" value={goalForm.controle} onChange={handleGoalChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl text-sm font-bold outline-none" /></div></div></div>
+                                                <div className="space-y-4"><div className="space-y-1.5"><label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Pós Total</label><input type="text" name="posTotal" value={goalForm.posTotal} onChange={handleGoalChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-4 py-2.5 rounded-xl text-lg font-black outline-none focus:ring-1 focus:ring-[#E3000F]" /></div><div className="grid grid-cols-3 gap-3"><div className="space-y-1.5"><label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Pós-Pago</label><input type="text" name="posPago" value={goalForm.posPago} onChange={handleGoalChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl text-sm font-bold outline-none" /></div><div className="space-y-1.5"><label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Controle</label><input type="text" name="controle" value={goalForm.controle} onChange={handleGoalChange} className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl text-sm font-bold outline-none" /></div><div className="space-y-1.5"><label className="text-[10px] font-bold text-sky-600 dark:text-sky-400 uppercase">Upgrade</label><input type="text" name="upgrade" value={goalForm.upgrade ?? 0} onChange={handleGoalChange} className="w-full bg-sky-50/60 dark:bg-sky-900/10 border border-sky-200 dark:border-sky-800/40 text-neutral-800 dark:text-neutral-100 px-3 py-2 rounded-xl text-sm font-bold outline-none focus:ring-1 focus:ring-sky-500" /></div></div></div>
                                             </div>
                                             <div className="bg-white dark:bg-neutral-900 p-6 rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-sm flex flex-col">
                                                 <div className="flex items-center gap-3 mb-6"><div className="p-2 bg-neutral-800 dark:bg-neutral-700 text-white rounded-lg"><Home size={20} /></div><h4 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm uppercase tracking-wide">Residencial</h4></div>
@@ -556,13 +560,13 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                 <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm overflow-x-auto">
                                     <table className="w-full text-sm text-left whitespace-nowrap">
                                         <thead className="bg-neutral-800 dark:bg-neutral-950 text-white uppercase text-[10px] tracking-wider">
-                                            <tr><th className="px-6 py-4 rounded-tl-2xl font-bold sticky left-0 z-10 bg-neutral-900 shadow-[2px_0_5px_rgba(0,0,0,0.2)]">Mês de Ref.</th><th className="px-6 py-4 font-bold text-green-400">Receita (R$)</th><th className="px-6 py-4 font-bold">Pós Total</th><th className="px-6 py-4 font-bold text-neutral-400">Pós Pago</th><th className="px-6 py-4 font-bold text-neutral-400">Controle</th><th className="px-6 py-4 font-bold">UR Total</th><th className="px-6 py-4 font-bold text-neutral-400">Fibra</th><th className="px-6 py-4 font-bold text-neutral-400">TV</th><th className="px-6 py-4 font-bold text-neutral-400">Fixo</th><th className="px-6 py-4 font-bold">Aparelhos</th><th className="px-6 py-4 font-bold text-red-400">Claro Up</th><th className="px-6 py-4 font-bold">Acessórios</th><th className="px-6 py-4 font-bold">Películas</th><th className="px-6 py-4 font-bold">Seguro</th><th className="px-6 py-4 font-bold rounded-tr-2xl">M-Play</th></tr>
+                                            <tr><th className="px-6 py-4 rounded-tl-2xl font-bold sticky left-0 z-10 bg-neutral-900 shadow-[2px_0_5px_rgba(0,0,0,0.2)]">Mês de Ref.</th><th className="px-6 py-4 font-bold text-green-400">Receita (R$)</th><th className="px-6 py-4 font-bold">Pós Total</th><th className="px-6 py-4 font-bold text-neutral-400">Pós Pago</th><th className="px-6 py-4 font-bold text-neutral-400">Controle</th><th className="px-6 py-4 font-bold text-sky-400">Upgrade</th><th className="px-6 py-4 font-bold">UR Total</th><th className="px-6 py-4 font-bold text-neutral-400">Fibra</th><th className="px-6 py-4 font-bold text-neutral-400">TV</th><th className="px-6 py-4 font-bold text-neutral-400">Fixo</th><th className="px-6 py-4 font-bold">Aparelhos</th><th className="px-6 py-4 font-bold text-red-400">Claro Up</th><th className="px-6 py-4 font-bold">Acessórios</th><th className="px-6 py-4 font-bold">Películas</th><th className="px-6 py-4 font-bold">Seguro</th><th className="px-6 py-4 font-bold rounded-tr-2xl">M-Play</th></tr>
                                         </thead>
                                         <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                                             {/* LINHA ATRIBUÍDA À SEÇÃO [RESULTADO] NA TABELA DE GESTÃO */}
                                             {(() => {
                                                 const mAtual = (goalsDB || {})[currentYYYYMM] || safeMetasPadrao;
-                                                const realAtual = monthlyMetrics[currentYYYYMM] || { receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0 };
+                                                const realAtual = monthlyMetrics[currentYYYYMM] || { receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0 };
                                                 return (
                                                     <tr
                                                         onClick={() => setMetaActiveSubTab('RESULTADO')}
@@ -582,6 +586,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                                         <td className="px-6 py-3 font-bold text-neutral-800 dark:text-neutral-100 whitespace-nowrap">{renderMxMCell(realAtual.posTotal, mAtual.posTotal)}</td>
                                                         <td className="px-6 py-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{renderMxMCell(realAtual.posPago, mAtual.posPago)}</td>
                                                         <td className="px-6 py-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{renderMxMCell(realAtual.controle, mAtual.controle)}</td>
+                                                        <td className="px-6 py-3 font-bold text-sky-600 dark:text-sky-400 whitespace-nowrap">{renderMxMCell(realAtual.upgrade || 0, mAtual.upgrade || 0)}</td>
                                                         <td className="px-6 py-3 font-bold text-neutral-800 dark:text-neutral-100 whitespace-nowrap">{renderMxMCell(realAtual.urTotal, mAtual.urTotal)}</td>
                                                         <td className="px-6 py-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{renderMxMCell(realAtual.fibra, mAtual.fibra)}</td>
                                                         <td className="px-6 py-3 text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{renderMxMCell(realAtual.tv, mAtual.tv)}</td>
@@ -597,7 +602,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                             })()}
                                             {monthNames.map(month => {
                                                 const m = goalsDB[month];
-                                                const real = monthlyMetrics[month] || { receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0 };
+                                                const real = monthlyMetrics[month] || { receita: 0, posTotal: 0, posPago: 0, controle: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0 };
                                                 const isCurrent = month === currentYYYYMM;
                                                 return (
                                                     <tr key={month} className={`hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors ${isCurrent ? 'bg-red-50/30 dark:bg-red-900/10' : ''}`}>
@@ -608,6 +613,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                                         <td className="px-6 py-3 font-bold text-neutral-800 dark:text-neutral-100 whitespace-nowrap">{renderMxMCell(real.posTotal, m.posTotal)}</td>
                                                         <td className="px-6 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{renderMxMCell(real.posPago, m.posPago)}</td>
                                                         <td className="px-6 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{renderMxMCell(real.controle, m.controle)}</td>
+                                                        <td className="px-6 py-3 font-bold text-sky-600 dark:text-sky-400 whitespace-nowrap">{renderMxMCell(real.upgrade || 0, m.upgrade || 0)}</td>
                                                         <td className="px-6 py-3 font-bold text-neutral-800 dark:text-neutral-100 whitespace-nowrap">{renderMxMCell(real.urTotal, m.urTotal)}</td>
                                                         <td className="px-6 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{renderMxMCell(real.fibra, m.fibra)}</td>
                                                         <td className="px-6 py-3 text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{renderMxMCell(real.tv, m.tv)}</td>
@@ -653,6 +659,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                                 <th className="px-6 py-4 font-bold">Gross Total</th>
                                                 <th className="px-6 py-4 font-bold text-neutral-400">Pós Pago</th>
                                                 <th className="px-6 py-4 font-bold text-neutral-400">Controle</th>
+                                                <th className="px-6 py-4 font-bold text-sky-400">Upgrade</th>
                                                 <th className="px-6 py-4 font-bold">UR Total</th>
                                                 <th className="px-6 py-4 font-bold text-neutral-400">Fibra</th>
                                                 <th className="px-6 py-4 font-bold text-neutral-400">TV</th>
@@ -682,6 +689,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                                         <td className="px-6 py-4 font-bold text-neutral-800 dark:text-neutral-100 whitespace-nowrap">{week.posTotal}{renderCrescimento('posTotal')}</td>
                                                         <td className="px-6 py-4 font-medium text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{week.posPago}{renderCrescimento('posPago')}</td>
                                                         <td className="px-6 py-4 font-medium text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{week.controle}{renderCrescimento('controle')}</td>
+                                                        <td className="px-6 py-4 font-bold text-sky-600 dark:text-sky-400 whitespace-nowrap">{week.upgrade || 0}{renderCrescimento('upgrade')}</td>
                                                         <td className="px-6 py-4 font-bold text-neutral-800 dark:text-neutral-100 whitespace-nowrap">{week.urTotal}{renderCrescimento('urTotal')}</td>
                                                         <td className="px-6 py-4 font-medium text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{week.fibra}{renderCrescimento('fibra')}</td>
                                                         <td className="px-6 py-4 font-medium text-neutral-500 dark:text-neutral-400 whitespace-nowrap">{week.tv}{renderCrescimento('tv')}</td>
@@ -724,6 +732,12 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                                             <div className="flex flex-col">
                                                                 <span>{weeklyMetrics.reduce((acc, w) => acc + w.controle, 0)}</span>
                                                                 <span className="text-[9px] text-neutral-500 dark:text-neutral-400 font-bold mt-0.5">Meta: {currentMonthMeta.controle}</span>
+                                                            </div>
+                                                        </td>
+                                                        <td className="border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-6 py-3 bg-neutral-50 dark:bg-neutral-900 font-black text-sky-600 dark:text-sky-400">
+                                                            <div className="flex flex-col">
+                                                                <span>{weeklyMetrics.reduce((acc, w) => acc + (w.upgrade || 0), 0)}</span>
+                                                                <span className="text-[9px] text-neutral-500 dark:text-neutral-400 font-bold mt-0.5">Meta: {currentMonthMeta.upgrade || 0}</span>
                                                             </div>
                                                         </td>
                                                         <td className="border-t-2 border-b border-neutral-300 dark:border-neutral-700 px-6 py-3 bg-neutral-50 dark:bg-neutral-900 font-black">
@@ -795,7 +809,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
                                                                 </span>
                                                             </div>
                                                         </td>
-                                                        <td colSpan={13} className="border-t border-neutral-300 dark:border-neutral-700 px-6 py-3.5 text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                                                        <td colSpan={14} className="border-t border-neutral-300 dark:border-neutral-700 px-6 py-3.5 text-xs font-bold text-neutral-700 dark:text-neutral-200">
                                                             Clique nesta linha para abrir o Painel Executivo e Tabela Diária de <span className="text-[#E3000F] font-black">RESULTADO</span> ({selectedSxsMonth.split('-').reverse().join('/')})
                                                         </td>
                                                     </tr>

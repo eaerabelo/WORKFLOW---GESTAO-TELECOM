@@ -98,6 +98,7 @@ const buildSellerHighlights = (salesRows = [], sellerName = '', savedProfile = {
         receita: 0,
         posPago: 0,
         controle: 0,
+        upgrades: 0,
         fibra: 0,
         tv: 0,
         devices: 0,
@@ -132,7 +133,7 @@ const buildSellerHighlights = (salesRows = [], sellerName = '', savedProfile = {
 
         if (!byMonth[yyyyMm]) {
             byMonth[yyyyMm] = {
-                receita: 0, posPago: 0, controle: 0, fibra: 0, tv: 0,
+                receita: 0, posPago: 0, controle: 0, upgrades: 0, fibra: 0, tv: 0,
                 devices: 0, adicionais: 0, portabilidade: 0
             };
         }
@@ -140,15 +141,20 @@ const buildSellerHighlights = (salesRows = [], sellerName = '', savedProfile = {
         const q = Number(sale.qtda) || 1;
         const rec = Number(sale.receita) || 0;
         const pBase = String(sale.produtoBase || sale.produto || '').toUpperCase();
-        const op = String(sale.tipoOperacao || '').toUpperCase();
+        const op = String(sale.tipoOperacao || sale.operacao || '').toUpperCase();
         const port = String(sale.portabilidade || '').toUpperCase() === 'SIM';
         const adds = Array.isArray(sale.adicionais) ? sale.adicionais : [];
+        const isClaroUp = pBase.includes('CLARO UP') || adds.some((a) => String(a).toUpperCase().includes('CLARO UP'));
+        const isDirectUpgrade = !isClaroUp && (pBase === 'UPGRADE' || (pBase.includes('UPGRADE') && !pBase.includes('APARELHO')));
+        const isUpgradeOp = !isClaroUp && (isDirectUpgrade || op.includes('UPGRADE'));
 
         totals.totalVendas += q;
         totals.receita += rec;
         byMonth[yyyyMm].receita += rec;
 
-        if (pBase.includes('CONTROLE')) {
+        if (isDirectUpgrade) {
+            // Contabilizado em upgrades e receita sem inflar posPago/controle
+        } else if (pBase.includes('CONTROLE')) {
             totals.controle += q;
             byMonth[yyyyMm].controle += q;
         } else if (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('DEPENDENTE') || pBase.includes('FLEX')) {
@@ -163,6 +169,11 @@ const buildSellerHighlights = (salesRows = [], sellerName = '', savedProfile = {
         } else if (pBase.includes('APARELHO') || pBase.includes('ACESS') || pBase.includes('PELICULA')) {
             totals.devices += q;
             byMonth[yyyyMm].devices += q;
+        }
+
+        if (isUpgradeOp) {
+            totals.upgrades += q;
+            byMonth[yyyyMm].upgrades += q;
         }
 
         if (pBase.includes('SEGURO') || pBase.includes('MESH') || adds.length > 0 || sale.mplay === 'SIM') {

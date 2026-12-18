@@ -129,6 +129,7 @@ export const getColaboradoresDashboard = async (req, res) => {
             receita: (Number(activeMetas.receita) || 0) / numSellers,
             posPago: Math.ceil((Number(activeMetas.posPago) || 0) / numSellers),
             controle: Math.ceil((Number(activeMetas.controle) || 0) / numSellers),
+            upgrade: Math.ceil((Number(activeMetas.upgrade) || 0) / numSellers),
             fibra: Math.ceil((Number(activeMetas.fibra) || 0) / numSellers),
             tv: Math.ceil((Number(activeMetas.tv) || 0) / numSellers),
             aparelho: Math.ceil((Number(activeMetas.aparelho) || 0) / numSellers),
@@ -151,9 +152,9 @@ export const getColaboradoresDashboard = async (req, res) => {
         safeVendedores.forEach(seller => {
             sellerMetricsMap[seller] = {
                 totalReceita: 0, volControle: 0, volPosPago: 0, volPosTotal: 0, 
-                volFibra: 0, volTv: 0, volUrTotal: 0, volAparelho: 0, volClaroUp: 0, volAcessorio: 0, 
+                volFibra: 0, volTv: 0, volUrTotal: 0, volAparelho: 0, volClaroUp: 0, volUpgrade: 0, volAcessorio: 0, 
                 volPelicula: 0, volSeguro: 0, volMesh: 0, volTrocafy: 0, volMPlay: 0, 
-                receitaAparelho: 0, receitaAcessorio: 0,
+                receitaAparelho: 0, receitaAcessorio: 0, receitaUpgrade: 0,
                 volMigracao: 0, volAtivacao: 0, volPortabilidade: 0
             };
             sellerDailyData[seller] = {
@@ -209,31 +210,39 @@ export const getColaboradoresDashboard = async (req, res) => {
                 const port = String(sale.portabilidade || '').toUpperCase();
                 const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
                 const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+                const isUpgrade = !isClaroUp && (op.includes('UPGRADE') || pBase.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
+                const isDirectUpgradeOnly = !isClaroUp && (pBase === 'UPGRADE' || pBase.startsWith('UPGRADE '));
                 const qtda = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
                 const rec = Number(sale.receita) || 0;
 
-                const isMovelLine = p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('DEPENDENTE') || p.includes('BANDA LARGA') || p.includes('FLEX') || pBase.includes('PME');
+                const isMovelLine = !isDirectUpgradeOnly && (p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('DEPENDENTE') || ((p.includes('BANDA LARGA') || pBase === 'BL') && !p.includes('RESIDENCIAL') && !p.includes('FIXA')) || p.includes('FLEX') || (pBase.includes('PME') && !pBase.includes('FIBRA') && !pBase.includes('UR')));
                 const isMigra = op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA');
                 const isPort = port === 'SIM' || op.includes('PORT');
 
-                // Regra de Operações: Ativação não deve entrar Portabilidade, somente ativação pura
-                if (isPort) {
+                // Regra de Operações: Ativação não deve entrar Portabilidade ou Upgrade puro
+                if (isUpgrade) {
+                    metrics.volUpgrade += qtda;
+                    metrics.receitaUpgrade += rec;
+                }
+                if (isPort && !isDirectUpgradeOnly) {
                     metrics.volPortabilidade += qtda;
-                } else if (isMigra) {
+                } else if (isMigra && !isDirectUpgradeOnly) {
                     metrics.volMigracao += qtda;
-                } else if (op.includes('ATIVA') || isMovelLine) {
+                } else if (!isUpgrade && (op.includes('ATIVA') || isMovelLine)) {
                     metrics.volAtivacao += qtda;
                 }
 
-                if (p.includes('CONTROLE') || p.includes('FLEX')) metrics.volControle += qtda;
-                if (p.includes('POS') || p.includes('DEPENDENTE') || p.includes('BANDA LARGA')) metrics.volPosPago += qtda;
-                if (p.includes('POS') || p.includes('CONTROLE') || p.includes('DEPENDENTE') || p.includes('BANDA LARGA') || p.includes('FLEX')) metrics.volPosTotal += qtda;
-                if (p.includes('FIBRA')) metrics.volFibra += qtda;
+                if (!isDirectUpgradeOnly) {
+                    if (p.includes('CONTROLE') || p.includes('FLEX')) metrics.volControle += qtda;
+                    if (p.includes('POS') || p.includes('PÓS') || p.includes('DEPENDENTE') || ((p.includes('BANDA LARGA') || pBase === 'BL') && !p.includes('RESIDENCIAL') && !p.includes('FIXA'))) metrics.volPosPago += qtda;
+                    if (p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('DEPENDENTE') || ((p.includes('BANDA LARGA') || pBase === 'BL') && !p.includes('RESIDENCIAL') && !p.includes('FIXA')) || p.includes('FLEX')) metrics.volPosTotal += qtda;
+                }
+                if (p.includes('FIBRA') || p.includes('BANDA LARGA RESIDENCIAL') || p.includes('BANDA LARGA FIXA') || p.includes('NET VIRTUA')) metrics.volFibra += qtda;
                 if (p.includes('TV')) metrics.volTv += qtda;
                 if (p.includes('APARELHO')) { metrics.volAparelho += qtda; metrics.receitaAparelho += rec; }
                 if (isClaroUp) metrics.volClaroUp += qtda;
-                if (p.includes('ACESSORIO')) { metrics.volAcessorio += qtda; metrics.receitaAcessorio += rec; }
-                if (p.includes('PELICULA')) { metrics.volPelicula += qtda; metrics.receitaAcessorio += rec; }
+                if (p.includes('ACESSORIO') || p.includes('ACESSÓRIO')) { metrics.volAcessorio += qtda; metrics.receitaAcessorio += rec; }
+                if (p.includes('PELICULA') || p.includes('PELÍCULA')) { metrics.volPelicula += qtda; metrics.receitaAcessorio += rec; }
                 if (p.includes('MESH')) metrics.volMesh += qtda;
                 if (p.includes('SEGURO')) metrics.volSeguro += qtda;
                 if (Array.isArray(sale.adicionais) && sale.adicionais.includes('TROCAFY')) metrics.volTrocafy += 1;
@@ -276,7 +285,7 @@ export const getColaboradoresDashboard = async (req, res) => {
             });
 
             const generatedRows = [];
-            const sumTotals = { grossDia: 0, posPagoTotal: 0, controleTotal: 0, urTotal: 0, fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0, receita: 0 };
+            const sumTotals = { grossDia: 0, posPagoTotal: 0, controleTotal: 0, upgrade: 0, urTotal: 0, fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0, receita: 0 };
 
             for (let d = 1; d <= daysInMonth; d++) {
                 const dayStr = String(d).padStart(2, '0');
@@ -285,7 +294,7 @@ export const getColaboradoresDashboard = async (req, res) => {
                 const dailySales = sellerSales.filter(s => s.dateIso === dateIso);
 
                 let posTt = 0, controle = 0, depPg = 0, depBl = 0, depGratis = 0, migracaoPos = 0, migracaoControle = 0, grossPme = 0;
-                let bl = 0, flex = 0, receita = 0, fibra = 0, tv = 0, tvBox = 0, fixo = 0, urPme = 0, aparelho = 0, claroUp = 0;
+                let bl = 0, flex = 0, receita = 0, fibra = 0, tv = 0, tvBox = 0, fixo = 0, urPme = 0, aparelho = 0, claroUp = 0, upgrade = 0;
                 let seguro = 0, acessorio = 0, pelicula = 0, mplay = 0;
 
                 dailySales.forEach(sale => {
@@ -294,11 +303,13 @@ export const getColaboradoresDashboard = async (req, res) => {
                     const sub = String(sale.subOption || sale.subtipo || '').toUpperCase();
                     const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
                     const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+                    const isUpgrade = !isClaroUp && (op.includes('UPGRADE') || pBase.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
                     const rec = Number(sale.comissao !== undefined ? sale.comissao : sale.receita) || 0;
                     const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
 
                     receita += rec;
                     if (isClaroUp) claroUp += q;
+                    if (isUpgrade) upgrade += q;
 
                     if (pBase.includes('PÓS PME') || pBase === 'PME' || pBase.includes('POS PME')) { grossPme += q; }
                     else if (pBase.includes('PÓS') || pBase.includes('POS')) {
@@ -318,11 +329,11 @@ export const getColaboradoresDashboard = async (req, res) => {
                         else if (sub.includes('BANDA-LARGA') || sub.includes('BANDA LARGA') || sub.includes('BL') || pBase.includes('BL')) depBl += q;
                         else depPg += q;
                     }
-                    else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) bl += q;
+                    else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) bl += q;
                     else if (pBase.includes('FIBRA PME') || pBase.includes('UR PME')) urPme += q;
-                    else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) fibra += q;
+                    else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA') || pBase.includes('NET VIRTUA')) fibra += q;
                     else if (pBase.includes('TV-BOX')) tvBox += q;
-                    else if (pBase.includes('TV+')) tv += q;
+                    else if (pBase.includes('TV+') || pBase.includes('TV')) tv += q;
                     else if (pBase.includes('FIXO') || pBase.includes('NET FONE')) fixo += q;
                     else if (pBase.includes('APARELHO')) { aparelho += q; }
                     else if (pBase.includes('SEGURO')) seguro += q;
@@ -337,11 +348,11 @@ export const getColaboradoresDashboard = async (req, res) => {
                 const controleTotal = controle + migracaoControle;
 
                 generatedRows.push({
-                    data: dayStr, grossDia, posPagoTotal, controleTotal, urTotal, fibra: fibra + bl, tv: tv + tvBox, aparelho, claroUp, acessorio, pelicula, seguro, mplay, receita
+                    data: dayStr, grossDia, posPagoTotal, controleTotal, upgrade, urTotal, fibra, tv: tv + tvBox, aparelho, claroUp, acessorio, pelicula, seguro, mplay, receita
                 });
 
-                sumTotals.grossDia += grossDia; sumTotals.posPagoTotal += posPagoTotal; sumTotals.controleTotal += controleTotal;
-                sumTotals.urTotal += urTotal; sumTotals.fibra += (fibra + bl); sumTotals.tv += (tv + tvBox);
+                sumTotals.grossDia += grossDia; sumTotals.posPagoTotal += posPagoTotal; sumTotals.controleTotal += controleTotal; sumTotals.upgrade += upgrade;
+                sumTotals.urTotal += urTotal; sumTotals.fibra += fibra; sumTotals.tv += (tv + tvBox);
                 sumTotals.aparelho += aparelho; sumTotals.claroUp += claroUp; sumTotals.acessorio += acessorio; sumTotals.pelicula += pelicula; sumTotals.seguro += seguro; sumTotals.mplay += mplay; sumTotals.receita += receita;
             }
 

@@ -38,7 +38,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
         });
 
         const sumTotals = { 
-            gross: 0, grossPme: 0, aparelho: 0, receitaAparelho: 0, seguro: 0, acessorio: 0, virtua: 0, virtuaPme: 0, tv: 0, mplay: 0, upgradeUp: 0,
+            gross: 0, grossPme: 0, aparelho: 0, receitaAparelho: 0, seguro: 0, acessorio: 0, virtua: 0, virtuaPme: 0, tv: 0, mplay: 0, upgradeUp: 0, upgrade: 0, receitaUpgrade: 0,
             posTt: 0, depPg: 0, depBl: 0, depGratis: 0, migraPos: 0, controle: 0, migraControle: 0, bl: 0, flex: 0,
             portabilidade: 0, ativacao: 0, migracao: 0, fixo: 0, fibra: 0, tvBox: 0, mesh: 0, pelicula: 0, receitaAcessorio: 0, trocafy: 0,
             grossDia: 0, totalRes: 0, contaTotal: 0, qtdaAcessorioFisico: 0
@@ -75,9 +75,9 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
                 else if (sub.includes('BANDA-LARGA') || sub.includes('BANDA LARGA') || sub.includes('BL') || pBase.includes('BL')) sumTotals.depBl += q;
                 else sumTotals.depPg += q;
             }
-            else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) sumTotals.bl += q;
+            else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) sumTotals.bl += q;
             else if (pBase.includes('FIBRA PME') || pBase.includes('UR PME')) sumTotals.virtuaPme += q;
-            else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) sumTotals.fibra += q;
+            else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA') || pBase.includes('NET VIRTUA')) sumTotals.fibra += q;
             else if (pBase.includes('TV-BOX')) sumTotals.tvBox += q;
             else if (pBase.includes('TV+') || pBase.includes('TV') || pBase.includes('PONTO ADICIONAL')) sumTotals.tv += q;
             else if (pBase.includes('FIXO')) sumTotals.fixo += q;
@@ -88,8 +88,15 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
             if (pBase.includes('PELÍCULA') || pBase.includes('PELICULA')) { sumTotals.pelicula += q; sumTotals.receitaAcessorio += recBruto; sumTotals.qtdaAcessorioFisico += q; }
 
             const addsUpper = Array.isArray(adds) ? adds.map(a => String(a || '').toUpperCase()) : [];
+            const addsStr = addsUpper.join(' ');
+            const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            const isUpgradeServico = !isClaroUp && (pBase.includes('UPGRADE') || op.includes('UPGRADE') || sub.includes('UPGRADE') || addsUpper.includes('UPGRADE'));
             if (addsUpper.includes('TROCAFY')) sumTotals.trocafy += 1;
-            if (addsUpper.includes('CLARO UP') || addsUpper.includes('UPGRADE') || pBase.includes('CLARO UP')) sumTotals.upgradeUp += 1;
+            if (isClaroUp) sumTotals.upgradeUp += q;
+            if (isUpgradeServico) {
+                sumTotals.upgrade += q;
+                sumTotals.receitaUpgrade += rec;
+            }
             if (sale.mplay === 'SIM') sumTotals.mplay += 1;
 
             if (op === 'ATIVAÇÃO' && port !== 'SIM') sumTotals.ativacao += q;
@@ -103,7 +110,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
 
         // Mapeamento compatível para a Parcial Antiga
         sumTotals.gross = sumTotals.grossDia;
-        sumTotals.virtua = sumTotals.fibra + sumTotals.bl;
+        sumTotals.virtua = sumTotals.fibra;
 
         return { totals: sumTotals, dailyGoals: dGoals };
     }, [salesData, globalMonth, goalsDB, todayISO, dateBr, yearStr, monthStr]);
@@ -115,7 +122,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
         metaAparelho: '', feitoAparelho: '', metaSeguro: '', feitoSeguro: '',
         metaAcessorio: '', feitoAcessorio: '', metaVirtua: '', feitoVirtua: '',
         metaVirtuaPme: '', feitoVirtuaPme: '', metaTv: '', feitoTv: '',
-        metaMplay: '', feitoMplay: '', feitoUpgradeUp: ''
+        metaMplay: '', feitoMplay: '', feitoUpgradeUp: '', feitoUpgrade: ''
     });
 
     useEffect(() => {
@@ -126,7 +133,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
             metaAparelho: dailyGoals.aparelho || 0, feitoAparelho: totals.aparelho || 0, metaSeguro: dailyGoals.seguro || 0, feitoSeguro: totals.seguro || 0,
             metaAcessorio: dailyGoals.acessorio || 0, feitoAcessorio: (totals.acessorio + totals.pelicula) || 0, metaVirtua: dailyGoals.virtua || 0, feitoVirtua: totals.virtua || 0,
             metaVirtuaPme: dailyGoals.virtuaPme || 0, feitoVirtuaPme: totals.virtuaPme || 0, metaTv: dailyGoals.tv || 0, feitoTv: (totals.tv + totals.tvBox) || 0,
-            metaMplay: dailyGoals.mplay || 0, feitoMplay: totals.mplay || 0, feitoUpgradeUp: totals.upgradeUp || 0
+            metaMplay: dailyGoals.mplay || 0, feitoMplay: totals.mplay || 0, feitoUpgradeUp: totals.upgradeUp || 0, feitoUpgrade: totals.upgrade || 0
         }));
     }, [totals, dailyGoals]);
 
@@ -148,7 +155,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
     const handleSendWhatsApp = () => {
         const pad = (v) => String(v || 0).padStart(2, '0');
         const lojaFormatted = String(form.loja || '').replace(/SHOPPING/gi, 'LP');
-        const text = `Parcial ${form.hora}H\nÁrea ${form.area}\nLoja: ${lojaFormatted}\n\nSenhas: ${form.senhas || '0'}\nGross: ${pad(form.feitoGross)}\nGross PME: ${pad(form.feitoGrossPme)}\nAparelho: ${pad(form.feitoAparelho)}\nSeguro: ${pad(form.feitoSeguro)}\nAcessórios: ${pad(form.feitoAcessorio)}\nVirtua: ${pad(form.feitoVirtua)}\nVirtua PME: ${pad(form.feitoVirtuaPme)}\nTV: ${pad(form.feitoTv)}\nMplay: ${pad(form.feitoMplay)}\nClaro Up: ${pad(form.feitoUpgradeUp)}`;
+        const text = `Parcial ${form.hora}H\nÁrea ${form.area}\nLoja: ${lojaFormatted}\n\nSenhas: ${form.senhas || '0'}\nGross: ${pad(form.feitoGross)}\nGross PME: ${pad(form.feitoGrossPme)}\nUpgrade: ${pad(form.feitoUpgrade)}\nAparelho: ${pad(form.feitoAparelho)}\nSeguro: ${pad(form.feitoSeguro)}\nAcessórios: ${pad(form.feitoAcessorio)}\nVirtua: ${pad(form.feitoVirtua)}\nVirtua PME: ${pad(form.feitoVirtuaPme)}\nTV: ${pad(form.feitoTv)}\nMplay: ${pad(form.feitoMplay)}\nClaro Up: ${pad(form.feitoUpgradeUp)}`;
         const encodedText = encodeURIComponent(text);
         window.open(`https://wa.me/?text=${encodedText}`, '_blank');
     };
@@ -173,7 +180,8 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
             `Migra pré-controle: ${pad(totals.migraControle)}\n` +
             `Banda larga: ${pad(totals.bl)}\n` +
             `Flex: ${pad(totals.flex)}\n` +
-            `Gross PME: ${pad(totals.grossPme)}\n\n\n` +
+            `Gross PME: ${pad(totals.grossPme)}\n` +
+            `Upgrade: ${pad(totals.upgrade)} (${applyCurrencyMask(totals.receitaUpgrade)})\n\n\n` +
             `Portabilidade: ${pad(totals.portabilidade)}\n` +
             `Ativação/Migrações: ${pad(totals.ativacao)}/${pad(totals.migracao)}\n\n` +
             `GROSS TOTAL: ${pad(totals.grossDia)}\n\n\n` +
@@ -253,6 +261,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
                         <div className="p-3 sm:p-5">
                             <MetricRow label="Gross" nameFeito="feitoGross" />
                             <MetricRow label="Gross PME" nameFeito="feitoGrossPme" />
+                            <MetricRow label="Upgrade Móvel" nameFeito="feitoUpgrade" />
                             <MetricRow label="Aparelho" nameFeito="feitoAparelho" />
                             <MetricRow label="Seguro" nameFeito="feitoSeguro" />
                             <MetricRow label="Acessórios" nameFeito="feitoAcessorio" />
@@ -294,6 +303,7 @@ export function ParcialFechamento({ hasAccess, salesData = [], goalsDB = {}, glo
                                 <StatTextRow label="Banda Larga" value={String(totals.bl).padStart(2, '0')} />
                                 <StatTextRow label="Flex" value={String(totals.flex).padStart(2, '0')} />
                                 <StatTextRow label="Gross PME" value={String(totals.grossPme).padStart(2, '0')} />
+                                <StatTextRow label="Upgrade Móvel" value={`${String(totals.upgrade).padStart(2, '0')} (${applyCurrencyMask(totals.receitaUpgrade)})`} highlight={true} />
                                 <StatTextRow label="M-PLAY" value={String(totals.mplay).padStart(2, '0')} highlight={true} />
                                 <StatTextRow label="Portabilidade" value={String(totals.portabilidade).padStart(2, '0')} highlight={true} />
                                 <StatTextRow label="Ativação / Migrações" value={`${String(totals.ativacao).padStart(2, '0')} / ${String(totals.migracao).padStart(2, '0')}`} highlight={true} />

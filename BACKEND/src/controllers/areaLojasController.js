@@ -51,7 +51,7 @@ export const getAreaLojas = async (req, res) => {
         const metasDoc = configData.goalsDB || {};
         const storeMeta = metasDoc[month] || {};
 
-        let receita = 0, gross = 0, posPago = 0, controle = 0, urTotal = 0;
+        let receita = 0, gross = 0, posPago = 0, controle = 0, upgrade = 0, urTotal = 0;
         let fibraTotal = 0, tvTotal = 0, aparelho = 0, acessorio = 0, pelicula = 0, seguro = 0, mplay = 0;
 
         sales.forEach((sale) => {
@@ -85,12 +85,18 @@ export const getAreaLojas = async (req, res) => {
           let migracaoPos = 0, migracaoControle = 0, grossPme = 0, urPme = 0;
           let fibra = 0, tv = 0, tvBox = 0, fixo = 0, qAparelho = 0, qAcessorio = 0, qPelicula = 0, qSeguro = 0, qMplay = 0;
 
-          const pBase = String(sale.produto || "").toUpperCase();
+          const pBase = String(sale.produtoBase || sale.produto || "").toUpperCase();
           const q = sale.qtda === 0 || sale.qtda === "0" ? 0 : Number(sale.qtda) || 1;
-          const op = String(sale.operacao || "").toUpperCase();
-          const sub = String(sale.subProduto || "").toUpperCase();
+          const op = String(sale.tipoOperacao || sale.operacao || "").toUpperCase();
+          const sub = String(sale.subOption || sale.subProduto || "").toUpperCase();
+          const adds = Array.isArray(sale.adicionais) ? sale.adicionais : [];
+          const isClaroUp = pBase.includes("CLARO UP") || adds.some((a) => String(a).toUpperCase().includes("CLARO UP"));
+          const isDirectUpgrade = !isClaroUp && (pBase === "UPGRADE" || (pBase.includes("UPGRADE") && !pBase.includes("APARELHO")));
+          const qUpgrade = !isClaroUp && (isDirectUpgrade || op.includes("UPGRADE") || sub.includes("UPGRADE")) ? q : 0;
 
-          if (pBase.includes("PME") && !pBase.includes("FIBRA")) {
+          if (isDirectUpgrade) {
+            // Item direto UPGRADE contabiliza em upgrade e receita sem inflar Gross
+          } else if (pBase.includes("PME") && !pBase.includes("FIBRA")) {
             grossPme += q;
           } else if (pBase.includes("PÓS") || pBase.includes("POS")) {
             if (op.includes("MIGRA") || pBase.includes("MIGRA") || sub.includes("MIGRA")) migracaoPos += q;
@@ -105,12 +111,12 @@ export const getAreaLojas = async (req, res) => {
             if (sub.includes("GRATUITO") || sub.includes("GRÁTIS") || sub.includes("GRATIS") || pBase.includes("GRÁTIS")) depGratis += q;
             else if (sub.includes("BANDA-LARGA") || sub.includes("BANDA LARGA")) depBl += q;
             else depPg += q;
-          } else if (pBase.includes("BANDA LARGA") || pBase === "BL" || pBase.includes("NET VIRTUA")) {
-            bl += q;
           } else if (pBase.includes("FIBRA PME") || pBase.includes("UR PME")) {
             urPme += q;
-          } else if (pBase.includes("FIBRA") || pBase.includes("BANDA LARGA RESIDENCIAL")) {
+          } else if (pBase.includes("FIBRA") || pBase.includes("BANDA LARGA RESIDENCIAL") || pBase.includes("NET VIRTUA")) {
             fibra += q;
+          } else if ((pBase.includes("BANDA LARGA") && !pBase.includes("RESIDENCIAL") && !pBase.includes("FIXA")) || pBase === "BL") {
+            bl += q;
           } else if (pBase.includes("TV-BOX")) {
             tvBox += q;
           } else if (pBase.includes("TV+")) {
@@ -133,12 +139,13 @@ export const getAreaLojas = async (req, res) => {
           const salePosTotal = posTt + migracaoPos;
           const saleControle = controleLc + migracaoControle;
           const saleUrTotal = fibra + tv + tvBox + fixo + urPme;
-          const saleFibra = fibra + bl;
+          const saleFibra = fibra;
           const saleTv = tv + tvBox;
 
           gross += saleGross;
           posPago += salePosTotal;
           controle += saleControle;
+          upgrade += qUpgrade;
           urTotal += saleUrTotal;
           fibraTotal += saleFibra;
           tvTotal += saleTv;
@@ -158,7 +165,7 @@ export const getAreaLojas = async (req, res) => {
               id: sellerKey,
               nomeCompleto: v,
               storeName: store.name,
-              receita: 0, gross: 0, posTotal: 0, controleTotal: 0, urTotal: 0,
+              receita: 0, gross: 0, posTotal: 0, controleTotal: 0, upgrade: 0, urTotal: 0,
               fibra: 0, tv: 0, aparelho: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0,
             };
           }
@@ -167,6 +174,7 @@ export const getAreaLojas = async (req, res) => {
           sellerMap[sellerKey].gross += saleGross;
           sellerMap[sellerKey].posTotal += salePosTotal;
           sellerMap[sellerKey].controleTotal += saleControle;
+          sellerMap[sellerKey].upgrade += qUpgrade;
           sellerMap[sellerKey].urTotal += saleUrTotal;
           sellerMap[sellerKey].fibra += saleFibra;
           sellerMap[sellerKey].tv += saleTv;
@@ -184,10 +192,11 @@ export const getAreaLojas = async (req, res) => {
 
         newStoresData.push({
           ...store,
-          receita, gross, posPago, controle, urTotal, fibra: fibraTotal, tv: tvTotal,
+          receita, gross, posPago, controle, upgrade, urTotal, fibra: fibraTotal, tv: tvTotal,
           aparelho, acessorio, pelicula, seguro, mplay, metaReceita, metaGross,
           metaPosPago: Number(storeMeta.posPago) || 0,
           metaControle: Number(storeMeta.controle) || 0,
+          metaUpgrade: Number(storeMeta.upgrade) || 0,
           metaUrTotal: Number(storeMeta.urTotal) || 0,
           metaFibra: Number(storeMeta.fibra) || 0,
           metaTv: Number(storeMeta.tv) || 0,

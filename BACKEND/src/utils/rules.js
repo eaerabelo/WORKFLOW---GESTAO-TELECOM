@@ -96,6 +96,8 @@ export const aplicarRegrasDeProduto = (sale, metricasVendedor = {}) => {
     }
 
     // 2. CLASSIFICAÇÃO MÓVEL vs RESIDENCIAL
+    const isDirectUpgradeProduct = (pBase === 'UPGRADE' || pBase.startsWith('UPGRADE ')) && !pBase.includes('CLARO UP');
+
     const isMovel = (
         pBase.includes('POS') ||
         pBase.includes('PÓS') ||
@@ -103,6 +105,7 @@ export const aplicarRegrasDeProduto = (sale, metricasVendedor = {}) => {
         pBase.includes('FLEX') ||
         pBase.includes('DEPENDENTE') ||
         pBase.includes('DEP') ||
+        isDirectUpgradeProduct ||
         ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA'))
     );
 
@@ -121,7 +124,7 @@ export const aplicarRegrasDeProduto = (sale, metricasVendedor = {}) => {
         pBase.includes('RESIDENCIAL')
     );
 
-    const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE');
+    const isUpgradeOrSidegrade = (tipoOp === 'UPGRADE' || tipoOp === 'SIDEGRADE' || isDirectUpgradeProduct);
 
     if (isMovel) {
         // Dependente gratuito: entra nos indicadores quantitativos (Gross), mas não compõe receita monetária
@@ -178,8 +181,10 @@ export const aplicarRegrasDeProduto = (sale, metricasVendedor = {}) => {
         }
     }
 
-    // 3. MOVIMENTAÇÃO DE PLANOS MÓVEIS E RESIDENCIAIS (Upgrade = 50%, Sidegrade = 25%, Downgrade = 0%)
-    if (tipoOp === 'UPGRADE') {
+    // 3. MOVIMENTAÇÃO DE PLANOS MÓVEIS E RESIDENCIAIS
+    // No produto direto 'UPGRADE', o vendedor já lança o valor líquido da receita de upgrade (espelha 100%).
+    // O redutor de 50% aplica-se apenas a planos cheios lançados com operação UPGRADE.
+    if (tipoOp === 'UPGRADE' && !isDirectUpgradeProduct) {
         receitaBase *= 0.50;
     } else if (tipoOp === 'SIDEGRADE') {
         receitaBase *= 0.25;

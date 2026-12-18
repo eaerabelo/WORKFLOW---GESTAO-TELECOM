@@ -32,7 +32,12 @@ export const parseExcelSales = (file) => {
                     let mappedTipoOp = '';
 
                     // Inteligência de Conversão e Mapeamento de Planilhas Antigas
-                    if (rawProd.includes('VIRTUA') || rawProd.includes('BANDA LARGA') || rawProd.includes('FIBRA') || rawProd.includes('NET')) {
+                    if (rawProd.includes('UPGRADE')) {
+                        mappedProd = 'UPGRADE';
+                        mappedTipoOp = 'UPGRADE';
+                    } else if (rawProd.includes('BANDA LARGA') && (rawProd.includes('MÓVEL') || rawProd.includes('MOVEL'))) {
+                        mappedProd = 'BANDA LARGA MÓVEL';
+                    } else if (rawProd.includes('VIRTUA') || rawProd.includes('BANDA LARGA') || rawProd.includes('FIBRA') || rawProd.includes('NET')) {
                         mappedProd = 'FIBRA';
                         if (receitaVal <= 95) mappedSubOption = '350 MEGA';
                         else if (receitaVal <= 115) mappedSubOption = '500 MEGA';

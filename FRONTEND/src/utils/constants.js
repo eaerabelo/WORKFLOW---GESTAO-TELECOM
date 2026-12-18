@@ -14,14 +14,14 @@ export const PRODUTOS = [
     'PONTO ADICIONAL BOX', 'PONTO ADICIONAL CABO', 'PONTO ADICIONAL SOUND',
     // Outros Serviços & Telefonia
     'FIXO', 'FLEX', 'MESH', 'POS PME', 'FIBRA PME', 'SEGURO',
-    'APARELHO', 'ACESSORIO', 'PELICULA', 'DEPENDENTE', 'BANDA LARGA MÓVEL', 'BANDA LARGA',
+    'APARELHO', 'ACESSORIO', 'PELICULA', 'DEPENDENTE', 'BANDA LARGA MÓVEL', 'BANDA LARGA', 'UPGRADE',
     // Anteriores / Pós mantidos
     'POS 60GB', 'POS 50GB GAMING'
 ];
 
 export const METAS_PADRAO = {
     receita: 0, posTotal: 0, posPago: 0, controle: 0, urTotal: 0,
-    fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0,
+    fibra: 0, tv: 0, fixo: 0, aparelho: 0, claroUp: 0, upgrade: 0, acessorio: 0, pelicula: 0, seguro: 0,
     mesh: 0, trocafy: 0, mplay: 0
 };
 

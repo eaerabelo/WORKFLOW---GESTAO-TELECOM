@@ -10,6 +10,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
         { key: 'gross', label: 'GROSS TOTAL', metaKey: 'posTotal' },
         { key: 'posTotal', label: 'PÓS-PAGO', metaKey: 'posPago' },
         { key: 'controleTotal', label: 'CONTROLE', metaKey: 'controle' },
+        { key: 'upgrade', label: 'UPGRADE', metaKey: 'upgrade' },
         { key: 'urTotal', label: 'UR TOTAL', metaKey: 'urTotal' },
         { key: 'fibra', label: 'FIBRA', metaKey: 'fibra' },
         { key: 'tv', label: 'TV+', metaKey: 'tv' },
@@ -97,6 +98,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
                     gross: 0,
                     posTotal: 0,
                     controleTotal: 0,
+                    upgrade: 0,
                     urTotal: 0,
                     fibra: 0,
                     tv: 0,
@@ -125,21 +127,22 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             let migracaoPos = 0, migracaoControle = 0, grossPme = 0, urPme = 0;
             let fibra = 0, tv = 0, tvBox = 0, fixo = 0, aparelho = 0, acessorio = 0, pelicula = 0, seguro = 0, mplay = 0;
 
-            const pBase = String(sale.produto || '').toUpperCase();
+            const pBase = String(sale.produtoBase || sale.produto || '').toUpperCase();
             const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
-            const op = String(sale.operacao || '').toUpperCase();
-            const sub = String(sale.subProduto || '').toUpperCase();
+            const op = String(sale.tipoOperacao || sale.operacao || '').toUpperCase();
+            const sub = String(sale.subOption || sale.subProduto || '').toUpperCase();
             const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
             const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            const isUpgradeServico = !isClaroUp && (pBase.includes('UPGRADE') || op.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
 
             if (pBase.includes('PME') && !pBase.includes('FIBRA')) { grossPme += q; }
             else if (pBase.includes('PÓS') || pBase.includes('POS')) { if (op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA')) migracaoPos += q; else posTt += q; }
             else if (pBase.includes('CONTROLE')) { if (op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA')) migracaoControle += q; else controle += q; }
             else if (pBase.includes('FLEX')) { if (op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA')) migracaoControle += q; else flex += q; }
             else if (pBase.includes('DEPENDENTE') || pBase.includes('DEP')) { if (sub.includes('GRATUITO') || sub.includes('GRÁTIS') || sub.includes('GRATIS') || pBase.includes('GRÁTIS')) depGratis += q; else if (sub.includes('BANDA-LARGA') || sub.includes('BANDA LARGA')) depBl += q; else depPg += q; }
-            else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) bl += q;
+            else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) bl += q;
             else if (pBase.includes('FIBRA PME') || pBase.includes('UR PME')) urPme += q;
-            else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL')) fibra += q;
+            else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA') || pBase.includes('NET VIRTUA')) fibra += q;
             else if (pBase.includes('TV-BOX')) tvBox += q;
             else if (pBase.includes('TV+') || pBase.includes('TV')) tv += q;
             else if (pBase.includes('FIXO') || pBase.includes('NET FONE')) fixo += q;
@@ -154,7 +157,8 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             sellerMap[v].urTotal += (fibra + tv + tvBox + fixo + urPme);
             sellerMap[v].posTotal += (posTt + migracaoPos);
             sellerMap[v].controleTotal += (controle + migracaoControle);
-            sellerMap[v].fibra += (fibra + bl);
+            if (isUpgradeServico) sellerMap[v].upgrade += q;
+            sellerMap[v].fibra += fibra;
             sellerMap[v].tv += (tv + tvBox);
             sellerMap[v].aparelho += aparelho;
             if (isClaroUp) sellerMap[v].claroUp += q;
@@ -169,7 +173,7 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
 
     const storeMetrics = useMemo(() => {
         const result = {
-            receita: 0, gross: 0, posTotal: 0, controleTotal: 0, urTotal: 0,
+            receita: 0, gross: 0, posTotal: 0, controleTotal: 0, upgrade: 0, urTotal: 0,
             fibra: 0, tv: 0, aparelho: 0, claroUp: 0, acessorio: 0, pelicula: 0, seguro: 0, mplay: 0
         };
         currentMonthSales.forEach(sale => {
@@ -193,6 +197,9 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
             if (isClaroUp) result.claroUp += q;
 
+            const isUpgradeServico = !isClaroUp && (pBase.includes('UPGRADE') || op.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
+            if (isUpgradeServico) result.upgrade += q;
+
             let isGross = false, isPos = false, isControle = false;
 
             if (pBase.includes('PME') && !pBase.includes('FIBRA')) {
@@ -205,11 +212,11 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
                 isControle = true;
             } else if (pBase.includes('DEPENDENTE') || pBase.includes('DEP')) {
                 isGross = true;
-            } else if (pBase.includes('BANDA LARGA') || pBase === 'BL' || pBase.includes('NET VIRTUA')) {
+            } else if ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA')) {
                 isGross = true;
             } else if (pBase.includes('FLEX')) {
                 isGross = true;
-            } else if (pBase.includes('FIBRA')) {
+            } else if (pBase.includes('FIBRA') || pBase.includes('BANDA LARGA RESIDENCIAL') || pBase.includes('BANDA LARGA FIXA') || pBase.includes('NET VIRTUA')) {
                 result.fibra += q;
                 result.urTotal += q;
             } else if (pBase.includes('TV') && !pBase.includes('TV BOX') && !pBase.includes('TV-BOX')) {

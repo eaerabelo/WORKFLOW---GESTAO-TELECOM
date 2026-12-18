@@ -72,15 +72,16 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
     const getSellerMetrics = (sellerName) => {
         const base = sellerMetricsMap[sellerName] || {
             totalReceita: 0, volControle: 0, volPosPago: 0, volPosTotal: 0,
-            volFibra: 0, volTv: 0, volUrTotal: 0, volAparelho: 0, volClaroUp: 0, volAcessorio: 0,
+            volFibra: 0, volTv: 0, volUrTotal: 0, volAparelho: 0, volClaroUp: 0, volUpgrade: 0, volAcessorio: 0,
             volPelicula: 0, volSeguro: 0, volMesh: 0, volTrocafy: 0, volMPlay: 0
         };
 
-        // Garante cálculo em tempo real de Claro Up, Migrações, Ativações e Portabilidade assim que lançado
+        // Garante cálculo em tempo real de Claro Up, Upgrades, Migrações, Ativações e Portabilidade assim que lançado
         let volMigracao = base.volMigracao;
         let volAtivacao = base.volAtivacao;
         let volPortabilidade = base.volPortabilidade;
         let liveClaroUp = 0;
+        let liveUpgrade = 0;
         let hasLiveSalesForSeller = false;
 
         (salesData || []).forEach(sale => {
@@ -95,15 +96,19 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
             if (saleMonth !== monthFilter) return;
             hasLiveSalesForSeller = true;
 
-            const p = String(sale.produto || '').toUpperCase();
             const pBase = String(sale.produtoBase || sale.produto || '').toUpperCase();
+            const op = String(sale.tipoOperacao || sale.operacao || '').toUpperCase();
+            const sub = String(sale.subOption || sale.subtipo || '').toUpperCase();
             const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
             const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+            const isUpgrade = !isClaroUp && (op.includes('UPGRADE') || pBase.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
             const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
             if (isClaroUp) liveClaroUp += q;
+            if (isUpgrade) liveUpgrade += q;
         });
 
         const volClaroUp = Math.max(Number(base.volClaroUp) || 0, hasLiveSalesForSeller ? liveClaroUp : 0);
+        const volUpgrade = Math.max(Number(base.volUpgrade) || 0, hasLiveSalesForSeller ? liveUpgrade : 0);
 
         if (volMigracao === undefined || volAtivacao === undefined || volPortabilidade === undefined) {
             volMigracao = 0;
@@ -125,24 +130,28 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                 const op = String(sale.tipoOperacao || sale.operacao || '').toUpperCase();
                 const sub = String(sale.subOption || sale.subtipo || '').toUpperCase();
                 const port = String(sale.portabilidade || '').toUpperCase();
+                const addsStr = Array.isArray(sale.adicionais) ? sale.adicionais.join(' ').toUpperCase() : String(sale.adicionais || '').toUpperCase();
+                const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
+                const isUpgrade = !isClaroUp && (op.includes('UPGRADE') || pBase.includes('UPGRADE') || sub.includes('UPGRADE') || addsStr.includes('UPGRADE'));
+                const isDirectUpgradeOnly = !isClaroUp && (pBase === 'UPGRADE' || pBase.startsWith('UPGRADE '));
                 const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
 
-                const isMovelLine = p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('DEPENDENTE') || p.includes('BANDA LARGA') || p.includes('FLEX') || pBase.includes('PME');
+                const isMovelLine = !isDirectUpgradeOnly && (p.includes('POS') || p.includes('PÓS') || p.includes('CONTROLE') || p.includes('DEPENDENTE') || p.includes('BANDA LARGA') || p.includes('FLEX') || pBase.includes('PME'));
                 const isMigra = op.includes('MIGRA') || pBase.includes('MIGRA') || sub.includes('MIGRA');
                 const isPort = port === 'SIM' || op.includes('PORT');
 
-                // Regra de Operações: Ativação não deve entrar Portabilidade, somente ativação pura
-                if (isPort) {
+                // Regra de Operações: Ativação não deve entrar Portabilidade ou Upgrade puro
+                if (isPort && !isDirectUpgradeOnly) {
                     volPortabilidade += q;
-                } else if (isMigra) {
+                } else if (isMigra && !isDirectUpgradeOnly) {
                     volMigracao += q;
-                } else if (op.includes('ATIVA') || isMovelLine) {
+                } else if (!isUpgrade && (op.includes('ATIVA') || isMovelLine)) {
                     volAtivacao += q;
                 }
             });
         }
 
-        return { ...base, volClaroUp, volMigracao, volAtivacao, volPortabilidade };
+        return { ...base, volClaroUp, volUpgrade, volMigracao, volAtivacao, volPortabilidade };
     };
 
     const handleSellerClick = (seller) => {
@@ -189,6 +198,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
         { key: 'grossDia', label: 'GROSS DIA', highlight: true },
         { key: 'posPagoTotal', label: 'PÓS-PAGO' },
         { key: 'controleTotal', label: 'CONTROLE' },
+        { key: 'upgrade', label: 'UPGRADE' },
         { key: 'urTotal', label: 'UR TOTAL', highlight: true },
         { key: 'fibra', label: 'FIBRA' },
         { key: 'tv', label: 'TV+' },
@@ -436,6 +446,7 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                             { label: 'Pós Total', meta: individualMetas.posTotal, real: metrics.volPosTotal, isCurrency: false, nec: necPosTotal },
                             { label: 'Pós-Pago', meta: individualMetas.posPago, real: metrics.volPosPago, isCurrency: false, nec: necPosPago },
                             { label: 'Controle', meta: individualMetas.controle, real: metrics.volControle, isCurrency: false, nec: necControle },
+                            { label: 'Upgrade', meta: individualMetas.upgrade || 0, real: metrics.volUpgrade || 0, isCurrency: false, nec: calcNec(individualMetas.upgrade || 0, metrics.volUpgrade || 0, false) },
                             { label: 'UR Total', meta: individualMetas.urTotal, real: metrics.volUrTotal, isCurrency: false, nec: necUrTotal },
                             { label: 'Fibra', meta: individualMetas.fibra, real: metrics.volFibra, isCurrency: false, nec: necFibra },
                             { label: 'TV+ / Box', meta: individualMetas.tv, real: metrics.volTv, isCurrency: false, nec: necTv },
@@ -623,11 +634,13 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                     const qtdAtivacao = Number(m.volAtivacao) || 0;
                                     const qtdMigracao = Number(m.volMigracao) || 0;
                                     const qtdPortabilidade = Number(m.volPortabilidade) || 0;
-                                    const totalOp = (qtdAtivacao + qtdMigracao + qtdPortabilidade) || 0;
+                                    const qtdUpgrade = Number(m.volUpgrade) || 0;
+                                    const totalOp = (qtdAtivacao + qtdMigracao + qtdPortabilidade + qtdUpgrade) || 0;
 
                                     const pctAtivacao = totalOp > 0 ? Math.round((qtdAtivacao / totalOp) * 100) : 0;
                                     const pctMigracao = totalOp > 0 ? Math.round((qtdMigracao / totalOp) * 100) : 0;
                                     const pctPortabilidade = totalOp > 0 ? Math.round((qtdPortabilidade / totalOp) * 100) : 0;
+                                    const pctUpgrade = totalOp > 0 ? Math.round((qtdUpgrade / totalOp) * 100) : 0;
 
                                     const statusItems = [
                                         {
@@ -650,6 +663,13 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                             pct: pctPortabilidade,
                                             barColor: 'bg-emerald-500',
                                             badgeStyle: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                        },
+                                        {
+                                            label: 'UPGRADES',
+                                            qtd: qtdUpgrade,
+                                            pct: pctUpgrade,
+                                            barColor: 'bg-sky-500',
+                                            badgeStyle: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400'
                                         }
                                     ];
 

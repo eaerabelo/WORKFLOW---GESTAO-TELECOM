@@ -18,6 +18,7 @@ const INDICATORS = [
   { key: "gross", label: "GROSS TOTAL" },
   { key: "posTotal", label: "PÓS-PAGO" },
   { key: "controleTotal", label: "CONTROLE" },
+  { key: "upgrade", label: "UPGRADE" },
   { key: "urTotal", label: "UR TOTAL" },
   { key: "fibra", label: "FIBRA" },
   { key: "tv", label: "TV+" },
@@ -147,6 +148,7 @@ export const AreaLojas = ({ globalMonth }) => {
           {renderIndicatorRow("GROSS TOTAL", store.gross, store.metaGross)}
           {renderIndicatorRow("PÓS-PAGO", store.posPago, store.metaPosPago)}
           {renderIndicatorRow("CONTROLE", store.controle, store.metaControle)}
+          {renderIndicatorRow("UPGRADE", store.upgrade || 0, store.metaUpgrade || 0)}
           {renderIndicatorRow("UR TOTAL", store.urTotal, store.metaUrTotal)}
           {renderIndicatorRow("FIBRA", store.fibra, store.metaFibra)}
           {renderIndicatorRow("TV+", store.tv, store.metaTv)}

@@ -104,7 +104,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
         const createEmptyBucket = () => ({
             grossDia: 0, metaDia: 0, total: 0, posTt: 0, controle: 0, controleTotal: 0, posPagoTotal: 0, depPg: 0, depBl: 0, depGratis: 0, migracaoPos: 0, migracaoControle: 0, grossPme: 0,
             portabilidade: 0, portabilidadePos: 0, portabilidadeControle: 0, bl: 0, flex: 0, receita: 0, fibra: 0, tv: 0, tvBox: 0, fixo: 0, mplay: 0, mplayPos: 0, mplayControle: 0, mesh: 0, urPme: 0,
-            totalRes: 0, aparelho: 0, receitaAparelho: 0, receitaAparelhoBruto: 0, seguro: 0, acessorio: 0, trocafy: 0, pelicula: 0, claroUp: 0, upgrade: 0, upgradeUp: 0, receitaAcessorio: 0, receitaAcessorioBruto: 0,
+            totalRes: 0, aparelho: 0, receitaAparelho: 0, receitaAparelhoBruto: 0, seguro: 0, acessorio: 0, trocafy: 0, pelicula: 0, claroUp: 0, upgrade: 0, upgradeUp: 0, receitaUpgrade: 0, receitaAcessorio: 0, receitaAcessorioBruto: 0,
             receitaPos: 0, receitaControle: 0, receitaFibra: 0, receitaFibraPme: 0, receitaFixo: 0, receitaTvBox: 0, receitaMesh: 0, receitaSeguro: 0
         });
 
@@ -136,7 +136,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
             let posTt = 0, controle = 0, depPg = 0, depBl = 0, depGratis = 0, migracaoPos = 0, migracaoControle = 0, grossPme = 0;
             let portabilidade = 0, portabilidadePos = 0, portabilidadeControle = 0;
             let bl = 0, flex = 0, receita = 0, fibra = 0, tv = 0, tvBox = 0, fixo = 0, mplay = 0, mplayPos = 0, mplayControle = 0, mesh = 0, urPme = 0, aparelho = 0;
-            let receitaAparelho = 0, receitaAparelhoBruto = 0, seguro = 0, acessorio = 0, trocafy = 0, pelicula = 0, claroUp = 0, upgrade = 0, upgradeUp = 0, receitaAcessorio = 0, receitaAcessorioBruto = 0;
+            let receitaAparelho = 0, receitaAparelhoBruto = 0, seguro = 0, acessorio = 0, trocafy = 0, pelicula = 0, claroUp = 0, upgrade = 0, upgradeUp = 0, receitaUpgrade = 0, receitaAcessorio = 0, receitaAcessorioBruto = 0;
             let receitaPos = 0, receitaControle = 0, receitaFibra = 0, receitaFibraPme = 0, receitaFixo = 0, receitaTvBox = 0, receitaMesh = 0, receitaSeguro = 0;
 
             dailySales.forEach(sale => {
@@ -192,7 +192,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 else if (pBase.includes('PELÍCULA') || pBase.includes('PELICULA')) { pelicula += q; }
 
                 // RASTREAMENTO ESPECÍFICO DE RECEITAS DE MÓVEL
-                if ((pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('PME') || pBase === 'PME' || ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA'))) && !pBase.includes('APARELHO') && !pBase.includes('FIBRA')) {
+                if ((pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('PME') || pBase === 'PME' || (pBase.includes('UPGRADE') && !pBase.includes('CLARO UP')) || ((pBase.includes('BANDA LARGA') || pBase === 'BL') && !pBase.includes('RESIDENCIAL') && !pBase.includes('FIXA'))) && !pBase.includes('APARELHO') && !pBase.includes('FIBRA')) {
                     receitaPos += rec;
                 } else if (pBase.includes('CONTROLE') || pBase.includes('FLEX')) {
                     receitaControle += rec;
@@ -228,19 +228,24 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 const isClaroUp = addsStr.includes('CLARO UP') || addsStr.includes('CLAROUP') || pBase.includes('CLARO UP');
                 if (isClaroUp) claroUp += 1;
 
-                const isUpgradeServico = (addsStr.includes('UPGRADE') && !isClaroUp) ||
+                const isUpgradeServico = !isClaroUp && (
+                    addsStr.includes('UPGRADE') ||
                     op.includes('UPGRADE') ||
                     sub.includes('UPGRADE') ||
                     pBase.includes('UPGRADE') ||
-                    String(sale.tipoOperacao || '').toUpperCase().includes('UPGRADE');
-                if (isUpgradeServico) upgrade += 1;
+                    String(sale.tipoOperacao || '').toUpperCase().includes('UPGRADE')
+                );
+                if (isUpgradeServico) {
+                    upgrade += q;
+                    receitaUpgrade += rec;
+                }
 
                 upgradeUp = claroUp + upgrade;
 
                 if (sale.mplay === 'SIM') {
                     mplay += 1;
                     if (pBase.includes('CONTROLE') || pBase.includes('FLEX')) mplayControle += 1;
-                    else if (pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('BANDA LARGA')) mplayPos += 1;
+                    else if (pBase.includes('PÓS') || pBase.includes('POS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('BANDA LARGA') || (pBase.includes('UPGRADE') && !isClaroUp)) mplayPos += 1;
                 }
             });
 
@@ -261,7 +266,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 dayNumber: d, data: dayStr, isPastDay, isToday, isFuture, isWorkingDay: workingDaysPattern[d - 1],
                 grossDia, total: isFuture ? null : accumulatedGross, posTt, controle, controleTotal, posPagoTotal, depPg, depBl, depGratis, migracaoPos,
                 migracaoControle, grossPme, portabilidade, portabilidadePos, portabilidadeControle, bl, flex, receita, fibra, tv, tvBox, fixo, mplay, mplayPos, mplayControle, mesh,
-                urPme, totalRes, aparelho, receitaAparelho, receitaAparelhoBruto, seguro, acessorio, trocafy, pelicula, claroUp, upgrade, upgradeUp, receitaAcessorio, receitaAcessorioBruto,
+                urPme, totalRes, aparelho, receitaAparelho, receitaAparelhoBruto, seguro, acessorio, trocafy, pelicula, claroUp, upgrade, upgradeUp, receitaUpgrade, receitaAcessorio, receitaAcessorioBruto,
                 receitaPos, receitaControle, receitaFibra, receitaFibraPme, receitaFixo, receitaTvBox, receitaMesh, receitaSeguro
             };
 
@@ -275,7 +280,7 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                 bucket.bl += bl; bucket.flex += flex; bucket.receita += receita;
                 bucket.fibra += fibra; bucket.tv += tv; bucket.tvBox += tvBox; bucket.fixo += fixo; bucket.mplay += mplay; bucket.mplayPos += mplayPos; bucket.mplayControle += mplayControle; bucket.mesh += mesh;
                 bucket.urPme += urPme; bucket.totalRes += totalRes; bucket.receitaAparelho += receitaAparelho; bucket.receitaAparelhoBruto += receitaAparelhoBruto; bucket.aparelho += aparelho;
-                bucket.seguro += seguro; bucket.acessorio += acessorio; bucket.pelicula += pelicula; bucket.trocafy += trocafy; bucket.claroUp += claroUp; bucket.upgrade += upgrade; bucket.upgradeUp += upgradeUp; bucket.receitaAcessorio += receitaAcessorio; bucket.receitaAcessorioBruto += receitaAcessorioBruto;
+                bucket.seguro += seguro; bucket.acessorio += acessorio; bucket.pelicula += pelicula; bucket.trocafy += trocafy; bucket.claroUp += claroUp; bucket.upgrade += upgrade; bucket.upgradeUp += upgradeUp; bucket.receitaUpgrade += receitaUpgrade; bucket.receitaAcessorio += receitaAcessorio; bucket.receitaAcessorioBruto += receitaAcessorioBruto;
                 bucket.receitaPos += receitaPos; bucket.receitaControle += receitaControle; bucket.receitaFibra += receitaFibra; bucket.receitaFibraPme += receitaFibraPme; bucket.receitaFixo += receitaFixo; bucket.receitaTvBox += receitaTvBox; bucket.receitaMesh += receitaMesh; bucket.receitaSeguro += receitaSeguro;
             };
 
@@ -1567,12 +1572,15 @@ export function Resultado({ salesData, goalsDB, usersDB = {}, globalMonth, setGl
                                         <div className="bg-neutral-50 dark:bg-neutral-800/40 p-2.5 rounded-xl border border-neutral-100 dark:border-neutral-800">
                                             <div className="flex justify-between items-baseline">
                                                 <span className="text-[10px] font-bold text-neutral-400 block uppercase">Upgrade de Serviços</span>
-                                                <span className="text-[9px] font-black text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.2 rounded">MIGRAÇÕES</span>
+                                                <span className="text-[9px] font-black text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.2 rounded">UPGRADE</span>
                                             </div>
-                                            <span className="text-base font-black text-blue-600 dark:text-blue-400 block mt-0.5">{totals.upgrade} un</span>
+                                            <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                                                <span className="text-base font-black text-blue-600 dark:text-blue-400">{totals.upgrade} un</span>
+                                                <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400">{applyCurrencyMask(totals.receitaUpgrade || 0)}</span>
+                                            </div>
                                             <div className="flex items-center justify-between mt-1 text-[9px] text-neutral-400">
-                                                <span>Migrações / Planos</span>
-                                                <span className="font-bold text-neutral-600 dark:text-neutral-300">Proj: {Math.round(calcStoreMetric(totals.upgrade, 0).projecao)} un</span>
+                                                <span>Receita / Planos</span>
+                                                <span className="font-bold text-neutral-600 dark:text-neutral-300">Proj: {Math.round(calcStoreMetric(totals.upgrade, metaLoja.upgrade).projecao)} un</span>
                                             </div>
                                         </div>
 

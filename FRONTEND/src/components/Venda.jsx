@@ -18,7 +18,7 @@ export const PRODUTOS_POR_CATEGORIA = {
     'MÓVEL': [
         'POS 50GB', 'POS 100GB', 'POS 150GB', 'POS 200GB', 'POS 300GB', 'POS 500GB',
         'CONTROLE 40GB', 'CONTROLE 45GB', 'CONTROLE 45GB GAMER',
-        'DEPENDENTE', 'FLEX', 'POS PME', 'BANDA LARGA MÓVEL',
+        'DEPENDENTE', 'FLEX', 'POS PME', 'BANDA LARGA MÓVEL', 'UPGRADE',
         'POS 60GB', 'POS 50GB GAMING'
     ],
     'RESIDENCIAL': [
@@ -33,7 +33,7 @@ export const PRODUTOS_POR_CATEGORIA = {
 
 const detectCategoria = (prod) => {
     const p = String(prod || '').toUpperCase();
-    if (p.includes('MÓVEL') || p.includes('MOVEL') || p === 'BANDA LARGA' || p === 'BL') {
+    if (p.includes('UPGRADE') || p.includes('MÓVEL') || p.includes('MOVEL') || p === 'BANDA LARGA' || p === 'BL') {
         return 'MÓVEL';
     }
     if (p.includes('FIBRA') || p.includes('TV') || p.includes('SOUNDBOX') || p.includes('PONTO ADICIONAL') || p.includes('FIXO') || p.includes('MESH')) {
@@ -142,7 +142,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         if ((prod.includes('BANDA LARGA') || prod === 'BL') && !prod.includes('RESIDENCIAL') && !prod.includes('FIXA')) {
             return true;
         }
-        return ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE'].some(term => prod.includes(term));
+        return ['POS', 'PÓS', 'CONTROLE', 'FLEX', 'PRÉ', 'PRE', 'DEPENDENTE', 'UPGRADE'].some(term => prod.includes(term));
     };
 
     const isTvProduct = (p) => {
@@ -185,8 +185,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
     ];
 
     const calculatePrice = (produto, combo, subOption) => {
-        // Banda Larga Móvel tem receita digitada manualmente pelo vendedor
-        if (produto === 'BANDA LARGA MÓVEL' || produto === 'BANDA LARGA') return null;
+        // Banda Larga Móvel e Upgrade têm receita digitada manualmente pelo vendedor
+        if (produto === 'BANDA LARGA MÓVEL' || produto === 'BANDA LARGA' || produto === 'UPGRADE') return null;
         if (PRICING_MOVEL[produto]) return PRICING_MOVEL[produto][combo] || PRICING_MOVEL[produto]['SINGLE'];
         if (produto === 'FIBRA' && subOption) {
             const fibraOverrides = {
@@ -383,8 +383,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     next.baixaImediata = false;
                     next.dataInstalacao = '';
                     next.agendamento = '';
-                    next.tipoOperacao = '';
-                    next.portabilidade = '';
+                    next.tipoOperacao = value === 'UPGRADE' ? 'UPGRADE' : '';
+                    next.portabilidade = value === 'UPGRADE' ? 'NÃO' : '';
                     next.operadoraOrigem = '';
                     next.mplay = '';
                     next.seguroOption = '';
@@ -403,7 +403,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             }
             if (name === 'tipoOperacao' || name === 'portabilidade') {
                 if (name === 'tipoOperacao') {
-                    if (value === 'MIGRAÇÃO') {
+                    if (value === 'MIGRAÇÃO' || value === 'UPGRADE') {
                         next.portabilidade = 'NÃO';
                     } else {
                         next.portabilidade = '';
@@ -455,15 +455,16 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const effectiveVendedor = isSellerRestricted && loggedName ? loggedName : vendedor;
         const effectiveVendedorUsername = resolveVendedorUsername(effectiveVendedor);
 
-        const finalPortabilidade = isMovel ? (tipoOperacao === 'MIGRAÇÃO' ? 'NÃO' : portabilidade) : 'NÃO';
-        const finalOperadoraOrigem = (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
+        const finalTipoOperacao = produto === 'UPGRADE' ? 'UPGRADE' : tipoOperacao;
+        const finalPortabilidade = isMovel ? ((finalTipoOperacao === 'MIGRAÇÃO' || finalTipoOperacao === 'UPGRADE') ? 'NÃO' : portabilidade) : 'NÃO';
+        const finalOperadoraOrigem = (isMovel && finalPortabilidade === 'SIM' && finalTipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
         const finalMplay = showMplay ? mplay : 'NÃO';
         const validSeguroOption = normalizeSeguroOption(formData.seguroOption);
 
         if (!effectiveVendedor || !data || !qtda || !produto || receita === '' || (isMovel && !finalPortabilidade) || (showMplay && !mplay)) { setFormError('Atenção: Você precisa preencher todas as informações obrigatórias para incluir a venda.'); return; }
-        if (isMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Atenção: Selecione a operadora de origem da portabilidade.'); return; }
+        if (isMovel && finalPortabilidade === 'SIM' && finalTipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Atenção: Selecione a operadora de origem da portabilidade.'); return; }
         if (getSubOptions().length > 0 && !subOption) { setFormError('Atenção: Selecione a especificação (Plano/Velocidade) do produto.'); return; }
-        if (isServico && !tipoOperacao) { setFormError('Atenção: Selecione o Tipo de Operação (Ativação, Upgrade, etc).'); return; }
+        if (isServico && !finalTipoOperacao) { setFormError('Atenção: Selecione o Tipo de Operação (Ativação, Upgrade, etc).'); return; }
         if (produto === 'APARELHO' && !editingId && !formData.seguroOption) { setFormError('Atenção: Selecione se o Aparelho possui Seguro ou Sem Seguro.'); return; }
         const celularDigits = String(formData.celular || '').replace(/\D/g, '');
         if (celularDigits.length < 10) {
@@ -510,6 +511,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const novaVenda = {
             id: editingId || Date.now(),
             ...formData,
+            tipoOperacao: finalTipoOperacao,
             seguroOption: validSeguroOption,
             vendedor: effectiveVendedor,
             ...(effectiveVendedorUsername ? { vendedorUsername: effectiveVendedorUsername } : {}),
@@ -588,8 +590,9 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         const isItemMovel = isMovelProduct(produto);
         const itemShowMplay = (isItemMovel || isResidencialProduct(produto)) && !isMplayAlreadySelectedInCombo;
 
-        const finalPortabilidade = isItemMovel ? (tipoOperacao === 'MIGRAÇÃO' ? 'NÃO' : portabilidade) : 'NÃO';
-        const finalOperadoraOrigem = (isItemMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
+        const finalTipoOperacao = produto === 'UPGRADE' ? 'UPGRADE' : tipoOperacao;
+        const finalPortabilidade = isItemMovel ? ((finalTipoOperacao === 'MIGRAÇÃO' || finalTipoOperacao === 'UPGRADE') ? 'NÃO' : portabilidade) : 'NÃO';
+        const finalOperadoraOrigem = (isItemMovel && finalPortabilidade === 'SIM' && finalTipoOperacao === 'ATIVAÇÃO') ? formData.operadoraOrigem : '';
         const finalMplay = itemShowMplay ? mplay : 'NÃO';
         const validSeguroOption = normalizeSeguroOption(formData.seguroOption);
 
@@ -597,9 +600,9 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             setFormError('Preencha os campos obrigatórios do produto para adicioná-lo ao combo.');
             return;
         }
-        if (isItemMovel && finalPortabilidade === 'SIM' && tipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Selecione a operadora de origem da portabilidade.'); return; }
+        if (isItemMovel && finalPortabilidade === 'SIM' && finalTipoOperacao === 'ATIVAÇÃO' && !formData.operadoraOrigem) { setFormError('Selecione a operadora de origem da portabilidade.'); return; }
         if (getSubOptions().length > 0 && !subOption) { setFormError('Selecione a especificação do produto.'); return; }
-        if (isItemMovel && !tipoOperacao) { setFormError('Selecione o Tipo de Operação.'); return; }
+        if (isItemMovel && !finalTipoOperacao) { setFormError('Selecione o Tipo de Operação.'); return; }
         if (produto === 'APARELHO' && !formData.seguroOption) { setFormError('Selecione se o Aparelho possui Seguro ou Sem Seguro.'); return; }
 
         const itemIsRes = isResidencialProduct(produto);
@@ -628,7 +631,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
 
         setComboItems(prev => [...prev, {
             vendedor: effectiveVendedor, data, qtda, portabilidade: finalPortabilidade, operadoraOrigem: finalOperadoraOrigem, combo: formData.combo,
-            produtoBase: produto, subOption, produto, receita, mplay: finalMplay, tipoOperacao, seguroOption: validSeguroOption,
+            produtoBase: produto, subOption, produto, receita, mplay: finalMplay, tipoOperacao: finalTipoOperacao, seguroOption: validSeguroOption,
             celular: itemCelular,
             dataInstalacao: itemDataInstalacao,
             agendamento: itemAgendamento,
@@ -684,7 +687,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             const isItemResidential = isResidencialProduct(item.produtoBase || item.produto);
             const finalBaixaImediata = isTvProduct(item.produtoBase || item.produto) && Boolean(item.baixaImediata);
             const pBase = String(item.produtoBase || item.produto || '').toUpperCase();
-            const isTitularCandidate = !mainTitularFound && (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('CONTROLE') || pBase.includes('BANDA LARGA')) && !pBase.includes('DEPENDENTE') && !pBase.includes('DEP');
+            const isTitularCandidate = !mainTitularFound && (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('CONTROLE') || pBase.includes('BANDA LARGA') || pBase.includes('UPGRADE')) && !pBase.includes('DEPENDENTE') && !pBase.includes('DEP');
 
             let itemAdicionais = [];
             if (isTitularCandidate) {
@@ -792,12 +795,13 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         return matchDate && matchSearch;
     });
 
-    const summaryCount = { pos: 0, ctrl: 0, apa: 0, ace: 0, fib: 0, tv: 0, seg: 0, mplay: 0, receita: 0 };
+    const summaryCount = { pos: 0, ctrl: 0, upg: 0, apa: 0, ace: 0, fib: 0, tv: 0, seg: 0, mplay: 0, receita: 0 };
     filteredSales.forEach(sale => {
         const pBase = String(sale.produtoBase || sale.produto || '').toUpperCase();
         const q = sale.qtda === 0 || sale.qtda === '0' ? 0 : (Number(sale.qtda) || 1);
 
         if (pBase.includes('CONTROLE')) summaryCount.ctrl += q;
+        else if (pBase.includes('UPGRADE') && !pBase.includes('CLARO UP')) summaryCount.upg += q;
         else if (pBase.includes('POS') || pBase.includes('PÓS') || pBase.includes('DEPENDENTE') || pBase.includes('DEP') || pBase.includes('FLEX') || pBase.includes('BANDA LARGA') || pBase === 'PME' || pBase === 'BL') summaryCount.pos += q;
         else if (pBase.includes('APARELHO')) summaryCount.apa += q;
         else if (pBase.includes('ACESS') || pBase.includes('PELICULA') || pBase.includes('PELÍCULA')) summaryCount.ace += q;
@@ -900,14 +904,16 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         (formData.isReceitaReadonly || parseCurrencyToFloat(formData.receita) > 0)
     );
 
-    const showStepTipoOperacao = stepReceitaDone && isServico;
-    const stepTipoOperacaoDone = isEditUnlocked || (stepReceitaDone && (!isServico || Boolean(formData.tipoOperacao)));
+    const isDirectUpgradeItem = formData.produto === 'UPGRADE';
 
-    const needsPortabilidade = isMovel && formData.tipoOperacao !== 'MIGRAÇÃO';
+    const showStepTipoOperacao = stepReceitaDone && isServico && !isDirectUpgradeItem;
+    const stepTipoOperacaoDone = isEditUnlocked || (stepReceitaDone && (!isServico || isDirectUpgradeItem || Boolean(formData.tipoOperacao)));
+
+    const needsPortabilidade = isMovel && !isDirectUpgradeItem && formData.tipoOperacao !== 'MIGRAÇÃO' && formData.tipoOperacao !== 'UPGRADE';
     const showStepPortabilidade = stepTipoOperacaoDone && needsPortabilidade;
     const stepPortabilidadeDone = isEditUnlocked || (stepTipoOperacaoDone && (!needsPortabilidade || Boolean(formData.portabilidade)));
 
-    const needsOperadora = isMovel && formData.tipoOperacao === 'ATIVAÇÃO' && formData.portabilidade === 'SIM';
+    const needsOperadora = isMovel && !isDirectUpgradeItem && formData.tipoOperacao === 'ATIVAÇÃO' && formData.portabilidade === 'SIM';
     const showStepOperadora = stepPortabilidadeDone && needsOperadora;
     const stepOperadoraDone = isEditUnlocked || (stepPortabilidadeDone && (!needsOperadora || Boolean(formData.operadoraOrigem)));
 
@@ -959,8 +965,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     : 'Informe a Receita (R$) do produto para liberar o próximo campo.'
             };
         }
-        if (isServico && !formData.tipoOperacao) {
-            return { ready: false, text: 'Agora selecione o Tipo de Operação (Ativação ou Migração).' };
+        if (isServico && !isDirectUpgradeItem && !formData.tipoOperacao) {
+            return { ready: false, text: 'Agora selecione o Tipo de Operação (Ativação, Migração ou Upgrade).' };
         }
         if (needsPortabilidade && !formData.portabilidade) {
             return { ready: false, text: 'Informe se há Portabilidade (SIM ou NÃO).' };
@@ -1265,6 +1271,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                 <option className="bg-white dark:bg-neutral-900 text-neutral-500" value="">Selecione...</option>
                                 <option className="bg-white dark:bg-neutral-900" value="ATIVAÇÃO">ATIVAÇÃO</option>
                                 <option className="bg-white dark:bg-neutral-900" value="MIGRAÇÃO">MIGRAÇÃO</option>
+                                <option className="bg-white dark:bg-neutral-900" value="UPGRADE">UPGRADE</option>
                             </select>
                         </div>
                     )}
@@ -1640,7 +1647,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                             <span className="px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 flex w-fit mx-auto">NÃO</span>
                                         )}
                                     </td>
-                                    <td className="px-6 py-3 text-center"><span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${sale.tipoOperacao === 'ATIVAÇÃO' ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400' : sale.tipoOperacao === 'MIGRAÇÃO' ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400' : 'text-neutral-400'}`}>{sale.tipoOperacao || '-'}</span></td>
+                                    <td className="px-6 py-3 text-center"><span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${sale.tipoOperacao === 'ATIVAÇÃO' ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400' : sale.tipoOperacao === 'MIGRAÇÃO' ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400' : sale.tipoOperacao === 'UPGRADE' ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400' : 'text-neutral-400'}`}>{sale.tipoOperacao || '-'}</span></td>
                                     <td className="px-6 py-3 font-medium text-neutral-800 dark:text-neutral-200">{applyCurrencyMask(sale.receita)}</td>
                                     <td className="px-6 py-3 font-mono text-xs">
                                         {(sale.celular || (sale.contrato && sale.contrato !== '-')) ? (
@@ -1684,6 +1691,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 md:gap-4 font-bold uppercase tracking-wider text-[10px] md:text-xs">
                         {summaryCount.pos > 0 && <span>PÓS: <span className="text-neutral-800 dark:text-neutral-200">{summaryCount.pos}</span></span>}
                         {summaryCount.ctrl > 0 && <span>CTRL: <span className="text-neutral-800 dark:text-neutral-200">{summaryCount.ctrl}</span></span>}
+                        {summaryCount.upg > 0 && <span>UPG: <span className="text-neutral-800 dark:text-neutral-200">{summaryCount.upg}</span></span>}
                         {summaryCount.apa > 0 && <span>APA: <span className="text-neutral-800 dark:text-neutral-200">{summaryCount.apa}</span></span>}
                         {summaryCount.ace > 0 && <span>ACE: <span className="text-neutral-800 dark:text-neutral-200">{summaryCount.ace}</span></span>}
                         {summaryCount.fib > 0 && <span>FIB: <span className="text-neutral-800 dark:text-neutral-200">{summaryCount.fib}</span></span>}
