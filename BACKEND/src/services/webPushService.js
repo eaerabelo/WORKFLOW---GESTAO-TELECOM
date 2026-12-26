@@ -204,7 +204,7 @@ export const sanitizePushPayload = (raw = {}) => {
         tag: safeTag,
         url: safeUrl,
         targetTab: safeTab,
-        requireInteraction: Boolean(raw.requireInteraction),
+        requireInteraction: raw.requireInteraction !== false,
         timestamp: Date.now()
     };
 };

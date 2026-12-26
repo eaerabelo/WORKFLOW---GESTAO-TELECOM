@@ -1,7 +1,7 @@
 // Service Worker Oficial — WorkFlow Gestão Telecom
 // Suporte para instalação PWA (Desktop, Android e iOS/iPhone) e Notificações Nativas em Segundo Plano
 
-const CACHE_NAME = 'workflow-pwa-v4';
+const CACHE_NAME = 'workflow-pwa-v5';
 const PENDING_NOTIFS_QUEUE = [];
 
 let isUpgradeInstall = false;
@@ -44,7 +44,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Função central para exibir notificação nativa do sistema operacional em 1º ou 2º plano (com imagem do sistema)
+// Função central para exibir notificação pop-up nativa do sistema operacional em 1º ou 2º plano (com imagem do sistema)
 const showNativeOsNotification = (data = {}) => {
   const title = data.title || 'WorkFlow — Gestão Telecom';
   const rawImage = typeof data.image === 'string' && data.image.startsWith('/') ? data.image : '/workflow-notif-banner.jpg';
@@ -55,9 +55,10 @@ const showNativeOsNotification = (data = {}) => {
     image: rawImage,
     tag: data.tag || `wf-notif-${Date.now()}`,
     renotify: true,
-    requireInteraction: Boolean(data.requireInteraction),
-    vibrate: [200, 100, 200],
+    requireInteraction: data.requireInteraction !== false,
+    vibrate: [220, 100, 220],
     silent: false,
+    actions: [{ action: 'open', title: 'Abrir WorkFlow' }],
     data: {
       url: (typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')) ? data.url : '/',
       targetTab: data.targetTab || null
@@ -71,9 +72,9 @@ self.addEventListener('message', (event) => {
   if (!event.data) return;
 
   if (event.data.type === 'SHOW_NOTIFICATION') {
-    const { title, body, tag, url, targetTab, requireInteraction } = event.data.payload || {};
+    const { title, body, tag, url, targetTab, requireInteraction, image } = event.data.payload || {};
     event.waitUntil(
-      showNativeOsNotification({ title, body, tag, url, targetTab, requireInteraction })
+      showNativeOsNotification({ title, body, tag, url, targetTab, requireInteraction, image })
     );
   }
 
@@ -96,7 +97,7 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Suporte a Web Push API (para alertas mesmo com a aba minimizada ou no iOS 16.4+ / Android / Desktop)
+// Suporte a Web Push API (dispara pop-up nativo mesmo com a janela fechada e sem login no dia)
 self.addEventListener('push', (event) => {
   let payload = {};
   try {
@@ -107,7 +108,18 @@ self.addEventListener('push', (event) => {
       body: event.data ? event.data.text() : 'Novo alerta importante no sistema WorkFlow.'
     };
   }
-  event.waitUntil(showNativeOsNotification(payload));
+  event.waitUntil(
+    (async () => {
+      await showNativeOsNotification(payload);
+      // Também envia para janelas abertas exibirem pop-up visual na tela do sistema
+      try {
+        const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        clientList.forEach((client) => {
+          client.postMessage({ type: 'WORKFLOW_PUSH_POPUP', payload });
+        });
+      } catch (_) {}
+    })()
+  );
 });
 
 // Suporte a Background Sync e Periodic Background Sync

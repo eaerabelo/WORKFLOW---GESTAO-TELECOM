@@ -69,6 +69,12 @@ export const requestBackgroundExecutionPermission = async (registrationParam) =>
     if (!reg) return false;
 
     try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        try {
+          await navigator.storage.persist();
+        } catch (e) {}
+      }
+
       if ('periodicSync' in reg && reg.periodicSync?.register) {
         try {
           await reg.periodicSync.register('workflow-periodic-check', {
