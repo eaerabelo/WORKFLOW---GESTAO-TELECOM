@@ -2015,7 +2015,7 @@ export default function App() {
           ) : (activeTab === "SIMCARD'S" || activeTab === 'CONTROLE-SIMCARD') ? (
             <ControleSimcard simcardsData={simcardsData} setSimcardsData={handleSetSimcardsData} canModifySimcard={canModifySimcard} globalUser={globalUser} setAuthModal={setAuthModal} usersDB={usersDB} simcardSellerTabs={simcardSellerTabs} setSimcardSellerTabs={setSimcardSellerTabs} />
           ) : (activeTab === 'VISÃO 360°' || activeTab === 'VISÃO 360' || activeTab === 'COLABORADORES') ? (
-            <Colaboradores selectedSeller={selectedSeller} setSelectedSeller={setSelectedSeller} isVendedor={isVendedor} globalUser={globalUser} salesData={salesData} goalsDB={goalsDB} usersDB={usersDB} setAuthModal={setAuthModal} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
+            <Colaboradores selectedSeller={selectedSeller} setSelectedSeller={setSelectedSeller} isVendedor={isVendedor} globalUser={globalUser} salesData={salesData} setSalesData={handleSetSalesData} goalsDB={goalsDB} usersDB={usersDB} setAuthModal={setAuthModal} globalMonth={globalMonth} setGlobalMonth={setGlobalMonth} />
           ) : activeTab === 'ESCALA DE TRABALHO' ? (
             <EscalaTrabalho canEditSchedule={canEditSchedule} scheduleData={scheduleData} setScheduleData={setScheduleData} monthlyOverrides={monthlyOverrides} setMonthlyOverrides={setMonthlyOverrides} hasAccess={hasScheduleAccess} setAuthModal={setAuthModal} usersDB={usersDB} />
           ) : activeTab === 'SISTEMAS' ? (

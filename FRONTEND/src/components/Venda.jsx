@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getFirstName, getFirstAndLastName } from '../utils/nameFormatter.js';
-import { Plus, MonitorPlay, AlertCircle, X, Check, Lock, Briefcase, Trash2, Edit3, Calendar, Clock, Search, Upload, FileDown, FileText, ArrowRight } from 'lucide-react';
+import { Plus, MonitorPlay, AlertCircle, X, Check, Lock, Briefcase, Trash2, Edit3, Calendar, Clock, Search, Upload, FileDown, FileText, ArrowRight, Sun } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { PRODUTOS_CONTRATO_OBRIGATORIO, PRODUTOS, DEFAULT_SEGURO_OPTIONS, DEFAULT_DEPENDENTE_OPTIONS } from '../utils/constants';
@@ -110,7 +110,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
         vendedor: '', data: getTodaySP(), qtda: 1, portabilidade: '', operadoraOrigem: '',
         combo: 'SINGLE', categoriaVenda: 'MÓVEL', produto: '', subOption: '', receita: '', isReceitaReadonly: false,
         celular: '', cpf: '', contrato: '', mplay: '', adicionais: [], tipoOperacao: '', seguroOption: '',
-        dataInstalacao: '', agendamento: '', baixaImediata: false
+        dataInstalacao: '', agendamento: '', baixaImediata: false, sistemaSolar: ''
     });
 
     useEffect(() => {
@@ -315,7 +315,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             seguroOption: '',
             dataInstalacao: '',
             agendamento: '',
-            baixaImediata: false
+            baixaImediata: false,
+            sistemaSolar: ''
         });
         setIsModalOpen(true);
     };
@@ -351,7 +352,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             seguroOption: prodBase === 'APARELHO' ? 'SEM_SEGURO' : '',
             dataInstalacao: sale.dataInstalacao || '',
             agendamento: sale.agendamento || '',
-            baixaImediata: Boolean(sale.baixaImediata)
+            baixaImediata: Boolean(sale.baixaImediata),
+            sistemaSolar: sale.sistemaSolar || ''
         });
         setIsModalOpen(true);
     };
@@ -532,6 +534,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             dataInstalacao: finalDataInstalacao,
             agendamento: finalAgendamento,
             baixaImediata: finalBaixaImediata,
+            sistemaSolar: formData.sistemaSolar || 'NÃO',
             ...(finalBaixaImediata ? { statusUr: 'CONECTADO', obsUr: 'BAIXA IMEDIATA' } : {}),
             ...(cidadeAuto && !editingId ? { cidade: cidadeAuto } : {})
         };
@@ -565,7 +568,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     adicionais: [],
                     qtda: 1,
                     combo: 'SINGLE',
-                    tipoOperacao: ''
+                    tipoOperacao: '',
+                    sistemaSolar: formData.sistemaSolar || 'NÃO'
                 };
                 novasVendas.unshift(vendaSeguro);
             }
@@ -721,6 +725,7 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                 dataInstalacao: finalItemDataInstalacao,
                 agendamento: (isItemResidential && !finalBaixaImediata) ? (item.agendamento || '') : '',
                 baixaImediata: finalBaixaImediata,
+                sistemaSolar: formData.sistemaSolar || 'NÃO',
                 ...(finalBaixaImediata ? { statusUr: 'CONECTADO', obsUr: 'BAIXA IMEDIATA' } : {}),
                 ...(cidadeAuto && isItemResidential ? { cidade: cidadeAuto } : {})
             });
@@ -734,7 +739,8 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                     data: convertToBRDate(item.data), qtda: 1, portabilidade: 'NÃO', operadoraOrigem: '', combo: 'SINGLE', produtoBase: 'SEGURO',
                     subOption: validItemSeguro, produto: `SEGURO (${validItemSeguro})`, receita: precoSeguro, comissao: precoSeguro, valorBruto: brutoSeguro,
                     celular: itemCelular, cpf: '',
-                    contrato: '-', mplay: 'NÃO', adicionais: [], tipoOperacao: ''
+                    contrato: '-', mplay: 'NÃO', adicionais: [], tipoOperacao: '',
+                    sistemaSolar: formData.sistemaSolar || 'NÃO'
                 });
             }
         });
@@ -1670,7 +1676,20 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                         )}
                                     </td>
                                     <td className="px-6 py-3"><span className={`flex items-center gap-1.5 text-xs font-medium ${sale.mplay === 'SIM' ? 'text-[#E3000F]' : 'text-neutral-400 dark:text-neutral-500'}`}>{sale.mplay === 'SIM' ? <MonitorPlay size={14} /> : <div className="w-3.5 h-3.5 rounded-full border border-neutral-300 dark:border-neutral-600"></div>}{sale.mplay}</span></td>
-                                    <td className="px-6 py-3 text-center">{Array.isArray(sale.adicionais) && sale.adicionais.length > 0 ? (<div className="flex justify-center gap-1.5 flex-wrap">{sale.adicionais.map(ad => (<span key={ad} className="bg-[#E3000F]/10 text-[#E3000F] px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">{ad}</span>))}</div>) : <span className="text-neutral-300 text-xs">-</span>}</td>
+                                    <td className="px-6 py-3 text-center">
+                                        {(Array.isArray(sale.adicionais) && sale.adicionais.length > 0) || sale.sistemaSolar === 'SIM' ? (
+                                            <div className="flex justify-center gap-1.5 flex-wrap">
+                                                {sale.sistemaSolar === 'SIM' && (
+                                                    <span className="bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider whitespace-nowrap inline-flex items-center gap-1" title="Venda realizada pelo sistema SOLAR">
+                                                        <Sun size={10} /> SOLAR
+                                                    </span>
+                                                )}
+                                                {(Array.isArray(sale.adicionais) ? sale.adicionais : []).map(ad => (
+                                                    <span key={ad} className="bg-[#E3000F]/10 text-[#E3000F] px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">{ad}</span>
+                                                ))}
+                                            </div>
+                                        ) : <span className="text-neutral-300 text-xs">-</span>}
+                                    </td>
                                     <td className="px-6 py-3 text-center">
                                         {(canViewAllSales || belongsToLoggedSeller(sale)) ? (
                                             <div className="flex items-center justify-center gap-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
@@ -1706,13 +1725,33 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-4 no-print">
                     <div className="flex min-h-full items-center justify-center">
-                        <div className={`bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-full ${!editingId && vendaMode === 'COMBO' ? 'max-w-6xl' : 'max-w-4xl'} animate-fade-in transition-all duration-300`}>
+                        <div className={`bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl w-full ${!editingId && !formData.sistemaSolar ? 'max-w-lg' : (!editingId && vendaMode === 'COMBO' ? 'max-w-6xl' : 'max-w-4xl')} animate-fade-in transition-all duration-300`}>
                             <div className="sticky top-0 bg-white dark:bg-neutral-900 border-b border-neutral-100 dark:border-neutral-800 z-10 rounded-t-2xl flex flex-col">
-                                <div className="p-6 flex justify-between items-center">
-                                    <div><h2 className="text-xl font-bold text-neutral-800 dark:text-neutral-100">{editingId ? 'Editar Venda' : 'Registrar Nova Venda'}</h2><p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Regras automáticas e cálculos de comissão ativados.</p></div>
-                                    <button onClick={() => setIsModalOpen(false)} className="w-8 h-8 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-400 rounded-full transition-colors"><X size={18} /></button>
+                                <div className="p-6 flex justify-between items-center gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                            <h2 className="text-xl font-bold text-neutral-800 dark:text-neutral-100">{editingId ? 'Editar Venda' : 'Registrar Nova Venda'}</h2>
+                                            {(formData.sistemaSolar || editingId) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData(prev => ({ ...prev, sistemaSolar: prev.sistemaSolar === 'SIM' ? 'NÃO' : 'SIM' }))}
+                                                    title="Clique para alternar Sistema SOLAR (SIM / NÃO)"
+                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border transition-colors ${
+                                                        formData.sistemaSolar === 'SIM'
+                                                            ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100'
+                                                            : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:bg-neutral-200'
+                                                    }`}
+                                                >
+                                                    <Sun size={12} />
+                                                    SOLAR: {formData.sistemaSolar || 'NÃO'}
+                                                </button>
+                                            )}
+                                        </div>
+                                        <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Regras automáticas e cálculos de comissão ativados.</p>
+                                    </div>
+                                    <button onClick={() => setIsModalOpen(false)} className="w-8 h-8 flex items-center justify-center bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-400 rounded-full transition-colors shrink-0"><X size={18} /></button>
                                 </div>
-                                {!editingId && (
+                                {!editingId && formData.sistemaSolar && (
                                     <div className="flex gap-6 px-6 pt-0">
                                         <button type="button" onClick={() => { setVendaMode('INDIVIDUAL'); setFormError(''); }} className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 transition-colors ${vendaMode === 'INDIVIDUAL' ? 'border-[#E3000F] text-[#E3000F]' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}>Venda Individual</button>
                                         <button type="button" onClick={() => { setVendaMode('COMBO'); setFormError(''); }} className={`pb-3 text-sm font-bold uppercase tracking-wider border-b-2 transition-colors ${vendaMode === 'COMBO' ? 'border-[#E3000F] text-[#E3000F]' : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'}`}>Venda Conjunta</button>
@@ -1720,7 +1759,44 @@ export const Venda = ({ salesData, setSalesData, isVendedor, globalUser, usersDB
                                 )}
                             </div>
 
-                            {vendaMode === 'INDIVIDUAL' || editingId ? (
+                            {!editingId && !formData.sistemaSolar ? (
+                                <div className="p-6 sm:p-8 flex flex-col items-center text-center animate-fade-in">
+                                    <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center text-amber-500 mb-4 shadow-sm">
+                                        <Sun size={32} />
+                                    </div>
+                                    <span className="text-[11px] font-black uppercase tracking-widest text-[#E3000F] mb-1.5">Antes de começar</span>
+                                    <h3 className="text-lg sm:text-xl font-extrabold text-neutral-900 dark:text-neutral-100">
+                                        Venda realizada por sistema SOLAR?
+                                    </h3>
+                                    <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1.5 max-w-sm">
+                                        Selecione uma opção para prosseguir para o lançamento da venda.
+                                    </p>
+                                    <div className="grid grid-cols-2 gap-3 sm:gap-4 w-full mt-6">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData(prev => ({ ...prev, sistemaSolar: 'SIM' }))}
+                                            className="py-4 px-5 rounded-2xl border-2 border-amber-400/70 bg-amber-50/80 dark:bg-amber-900/20 hover:bg-amber-500 hover:border-amber-500 hover:text-white text-amber-700 dark:text-amber-300 font-black text-base uppercase tracking-wider transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-2 group"
+                                        >
+                                            <Sun size={18} className="group-hover:scale-110 transition-transform" />
+                                            SIM
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData(prev => ({ ...prev, sistemaSolar: 'NÃO' }))}
+                                            className="py-4 px-5 rounded-2xl border-2 border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/70 hover:bg-neutral-800 hover:border-neutral-800 dark:hover:bg-neutral-700 hover:text-white text-neutral-700 dark:text-neutral-200 font-black text-base uppercase tracking-wider transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-2"
+                                        >
+                                            NÃO
+                                        </button>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsModalOpen(false)}
+                                        className="mt-5 text-xs font-bold text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors"
+                                    >
+                                        Cancelar
+                                    </button>
+                                </div>
+                            ) : vendaMode === 'INDIVIDUAL' || editingId ? (
                                 <form onSubmit={handleSubmitSale} className="p-4 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
                                     {formError && (
                                         <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[#E3000F] px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium animate-fade-in">

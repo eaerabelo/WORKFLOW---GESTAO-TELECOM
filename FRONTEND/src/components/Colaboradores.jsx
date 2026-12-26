@@ -1,13 +1,26 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Smartphone, Home, Watch, ShieldCheck, Zap, MonitorPlay, Calendar, Lock, Users, Crown, Medal, FileText, Target, Activity } from 'lucide-react';
+import { ArrowLeft, Smartphone, Home, Watch, ShieldCheck, Zap, MonitorPlay, Calendar, Lock, Users, Crown, Medal, FileText, Target, Activity, ClipboardCheck, Search, Save, CheckCircle2, Copy, Sun, TrendingUp, StickyNote, Tag } from 'lucide-react';
 import { applyCurrencyMask, getTodaySP } from '../utils/masks';
 import { ProgressBar } from './ProgressBar.jsx';
 import toast from 'react-hot-toast';
 import { METAS_PADRAO } from '../utils/constants';
 import { fetchColaboradoresDashboard } from '../services/api';
 
-export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, globalUser, salesData = [], goalsDB = {}, setAuthModal, globalMonth, setGlobalMonth, usersDB = {} }) => {
+const FAIXAS_NECESSIDADE = [
+    { id: 'FAIXA_1', pct: 80, nome: 'Faixa 1', desc: 'Gatilho RV • 4,5%' },
+    { id: 'FAIXA_2', pct: 100, nome: 'Faixa 2', desc: 'Meta Cheia • 7,0%' },
+    { id: 'FAIXA_3', pct: 120, nome: 'Faixa 3', desc: 'Superação • 9,0%' },
+    { id: 'FAIXA_4', pct: 150, nome: 'Faixa 4', desc: 'Faixa Máxima • 11,0%' },
+    { id: 'FAIXA_SUPER', pct: 160, nome: 'Super Multi', desc: 'Acelerador • 1.8x' }
+];
+
+export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, globalUser, salesData = [], setSalesData, goalsDB = {}, setAuthModal, globalMonth, setGlobalMonth, usersDB = {} }) => {
     const [activeSubTab, setActiveSubTab] = useState('DESEMPENHO');
+    const [targetFaixaPct, setTargetFaixaPct] = useState(100);
+    const [auditSearch, setAuditSearch] = useState('');
+    const [auditFilterGed, setAuditFilterGed] = useState('TODOS'); // 'TODOS' | 'COM_GED' | 'SEM_GED'
+    const [auditOnlyWithSales, setAuditOnlyWithSales] = useState(false);
+    const [auditDrafts, setAuditDrafts] = useState({});
     const monthFilter = globalMonth;
     const setMonthFilter = setGlobalMonth;
 
@@ -391,101 +404,597 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-3 sm:flex overflow-x-auto scrollbar-hide bg-neutral-200/70 dark:bg-neutral-900 sm:bg-transparent p-1 sm:p-0 rounded-xl sm:rounded-none sm:border-b border-neutral-200 dark:border-neutral-800 mb-4 sm:mb-6 shrink-0 gap-1 sm:gap-0" onWheel={(e) => e.currentTarget.scrollLeft += e.deltaY}>
+                    <div className="grid grid-cols-2 sm:flex overflow-x-auto scrollbar-hide bg-neutral-200/70 dark:bg-neutral-900 sm:bg-transparent p-1 sm:p-0 rounded-xl sm:rounded-none sm:border-b border-neutral-200 dark:border-neutral-800 mb-4 sm:mb-6 shrink-0 gap-1 sm:gap-0" onWheel={(e) => e.currentTarget.scrollLeft += e.deltaY}>
                         <button onClick={() => setActiveSubTab('DESEMPENHO')} className={`px-2 sm:px-6 py-2 sm:py-3 text-[10px] sm:text-sm font-black sm:font-bold uppercase tracking-tight sm:tracking-wider transition-all rounded-lg sm:rounded-none sm:border-b-2 truncate ${activeSubTab === 'DESEMPENHO' ? 'bg-white dark:bg-neutral-800 sm:bg-white sm:dark:bg-neutral-900 text-[#E3000F] shadow-sm sm:shadow-none sm:border-[#E3000F]' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>DASHBOARD</button>
                         <button onClick={() => setActiveSubTab('DIARIO')} className={`px-2 sm:px-6 py-2 sm:py-3 text-[10px] sm:text-sm font-black sm:font-bold uppercase tracking-tight sm:tracking-wider transition-all rounded-lg sm:rounded-none sm:border-b-2 truncate ${activeSubTab === 'DIARIO' ? 'bg-white dark:bg-neutral-800 sm:bg-white sm:dark:bg-neutral-900 text-[#E3000F] shadow-sm sm:shadow-none sm:border-[#E3000F]' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Resultado Diário</button>
                         <button onClick={() => setActiveSubTab('NECESSIDADE_DIARIA')} className={`px-2 sm:px-6 py-2 sm:py-3 text-[10px] sm:text-sm font-black sm:font-bold uppercase tracking-tight sm:tracking-wider transition-all rounded-lg sm:rounded-none sm:border-b-2 truncate ${activeSubTab === 'NECESSIDADE_DIARIA' ? 'bg-white dark:bg-neutral-800 sm:bg-white sm:dark:bg-neutral-900 text-[#E3000F] shadow-sm sm:shadow-none sm:border-[#E3000F]' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Necessidade Diária</button>
+                        <button onClick={() => setActiveSubTab('AUDITAR_VENDAS')} className={`px-2 sm:px-6 py-2 sm:py-3 text-[10px] sm:text-sm font-black sm:font-bold uppercase tracking-tight sm:tracking-wider transition-all rounded-lg sm:rounded-none sm:border-b-2 truncate flex items-center justify-center gap-1.5 ${activeSubTab === 'AUDITAR_VENDAS' ? 'bg-white dark:bg-neutral-800 sm:bg-white sm:dark:bg-neutral-900 text-[#E3000F] shadow-sm sm:shadow-none sm:border-[#E3000F]' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>
+                            <ClipboardCheck size={14} className="shrink-0 hidden sm:inline" />
+                            Auditar Vendas
+                        </button>
                     </div>
 
                     {activeSubTab === 'NECESSIDADE_DIARIA' ? (() => {
-                        // Cálculos Extratos para Necessidade Diária
+                        // Cálculos Extratos para Necessidade Diária por Faixa de Atingimento
                         let remainingDays = 0;
                         const [yearStr, monthStr] = (monthFilter || '').split('-');
                         if (yearStr && monthStr) {
                             const year = parseInt(yearStr, 10);
                             const month = parseInt(monthStr, 10);
                             const daysInMonth = new Date(year, month, 0).getDate();
-                            const today = new Date();
-                            const currentY = today.getFullYear();
-                            const currentM = today.getMonth() + 1;
-                            const currentD = today.getDate();
+                            const todayStr = getTodaySP();
+                            const [cyStr, cmStr, cdStr] = todayStr.split('-');
+                            const currentY = parseInt(cyStr, 10);
+                            const currentM = parseInt(cmStr, 10);
+                            const currentD = parseInt(cdStr, 10);
                             if (year > currentY || (year === currentY && month > currentM)) remainingDays = daysInMonth;
                             else if (year === currentY && month === currentM) remainingDays = Math.max(1, daysInMonth - currentD + 1);
                         }
 
-                        const calcNec = (meta, real, isCurrency) => {
-                            const diff = meta - real;
-                            if (diff <= 0) return { faltam: 0, porDia: 0, isBatida: true };
-                            if (remainingDays === 0) return { faltam: diff, porDia: 0, isEncerrado: true };
-                            const pd = isCurrency ? (diff / remainingDays) : Math.ceil(diff / remainingDays);
-                            return { faltam: diff, porDia: pd, isBatida: false };
+                        const safePct = Math.max(1, Math.min(500, Number(targetFaixaPct) || 100));
+                        const faixaMult = safePct / 100;
+                        const activeFaixaObj = FAIXAS_NECESSIDADE.find(f => f.pct === safePct);
+
+                        const buildIndicator = (label, baseMeta, real, isCurrency) => {
+                            const metaBase = Number(baseMeta) || 0;
+                            const metaAlvo = isCurrency ? (metaBase * faixaMult) : Math.ceil(metaBase * faixaMult);
+                            const diff = metaAlvo - real;
+                            const atingidoBasePct = metaBase > 0 ? Math.round((real / metaBase) * 100) : 0;
+                            const progressoAlvoPct = metaAlvo > 0 ? Math.min(100, Math.round((real / metaAlvo) * 100)) : (real > 0 ? 100 : 0);
+
+                            let nec;
+                            if (metaAlvo <= 0) {
+                                nec = { faltam: 0, porDia: 0, isBatida: false, isSemMeta: true };
+                            } else if (diff <= 0) {
+                                nec = { faltam: 0, porDia: 0, isBatida: true };
+                            } else if (remainingDays === 0) {
+                                nec = { faltam: diff, porDia: 0, isEncerrado: true };
+                            } else {
+                                const pd = isCurrency ? (diff / remainingDays) : Math.ceil(diff / remainingDays);
+                                nec = { faltam: diff, porDia: pd, isBatida: false };
+                            }
+                            return { label, metaBase, metaAlvo, real, isCurrency, atingidoBasePct, progressoAlvoPct, nec };
                         };
 
                         const metrics = getSellerMetrics(selectedSeller);
 
-                        const necPosPago = calcNec(individualMetas.posPago, metrics.volPosPago, false);
-                        const necControle = calcNec(individualMetas.controle, metrics.volControle, false);
-                        const necPosTotal = {
-                            faltam: necPosPago.faltam + necControle.faltam,
-                            porDia: necPosPago.porDia + necControle.porDia,
-                            isBatida: (necPosPago.faltam + necControle.faltam) <= 0,
-                            isEncerrado: remainingDays === 0
-                        };
-
-                        const necFibra = calcNec(individualMetas.fibra, metrics.volFibra, false);
-                        const necTv = calcNec(individualMetas.tv, metrics.volTv, false);
-                        const necUrTotal = {
-                            faltam: necFibra.faltam + necTv.faltam,
-                            porDia: necFibra.porDia + necTv.porDia,
-                            isBatida: (necFibra.faltam + necTv.faltam) <= 0,
-                            isEncerrado: remainingDays === 0
-                        };
-
                         const necessidadeData = [
-                            { label: 'Receita (R$)', meta: individualMetas.receita, real: metrics.totalReceita, isCurrency: true, nec: calcNec(individualMetas.receita, metrics.totalReceita, true) },
-                            { label: 'Pós Total', meta: individualMetas.posTotal, real: metrics.volPosTotal, isCurrency: false, nec: necPosTotal },
-                            { label: 'Pós-Pago', meta: individualMetas.posPago, real: metrics.volPosPago, isCurrency: false, nec: necPosPago },
-                            { label: 'Controle', meta: individualMetas.controle, real: metrics.volControle, isCurrency: false, nec: necControle },
-                            { label: 'Upgrade', meta: individualMetas.upgrade || 0, real: metrics.volUpgrade || 0, isCurrency: false, nec: calcNec(individualMetas.upgrade || 0, metrics.volUpgrade || 0, false) },
-                            { label: 'UR Total', meta: individualMetas.urTotal, real: metrics.volUrTotal, isCurrency: false, nec: necUrTotal },
-                            { label: 'Fibra', meta: individualMetas.fibra, real: metrics.volFibra, isCurrency: false, nec: necFibra },
-                            { label: 'TV+ / Box', meta: individualMetas.tv, real: metrics.volTv, isCurrency: false, nec: necTv },
-                            { label: 'Aparelhos', meta: individualMetas.aparelho, real: metrics.volAparelho, isCurrency: false, nec: calcNec(individualMetas.aparelho, metrics.volAparelho, false) },
-                            { label: 'Claro Up', meta: individualMetas.claroUp || 0, real: metrics.volClaroUp || 0, isCurrency: false, nec: calcNec(individualMetas.claroUp || 0, metrics.volClaroUp || 0, false) },
-                            { label: 'Acessórios', meta: individualMetas.acessorio, real: metrics.volAcessorio, isCurrency: false, nec: calcNec(individualMetas.acessorio, metrics.volAcessorio, false) },
-                            { label: 'Películas', meta: individualMetas.pelicula, real: metrics.volPelicula, isCurrency: false, nec: calcNec(individualMetas.pelicula, metrics.volPelicula, false) },
-                            { label: 'Seguro', meta: individualMetas.seguro, real: metrics.volSeguro, isCurrency: false, nec: calcNec(individualMetas.seguro, metrics.volSeguro, false) },
-                            { label: 'M-Play', meta: individualMetas.mplay, real: metrics.volMPlay, isCurrency: false, nec: calcNec(individualMetas.mplay, metrics.volMPlay, false) },
-                            { label: 'Trocafy', meta: individualMetas.trocafy, real: metrics.volTrocafy, isCurrency: false, nec: calcNec(individualMetas.trocafy, metrics.volTrocafy, false) },
-                            { label: 'Mesh', meta: individualMetas.mesh, real: metrics.volMesh, isCurrency: false, nec: calcNec(individualMetas.mesh, metrics.volMesh, false) }
+                            buildIndicator('Receita (R$)', individualMetas.receita, metrics.totalReceita, true),
+                            buildIndicator('Pós Total', individualMetas.posTotal, metrics.volPosTotal, false),
+                            buildIndicator('Pós-Pago', individualMetas.posPago, metrics.volPosPago, false),
+                            buildIndicator('Controle', individualMetas.controle, metrics.volControle, false),
+                            buildIndicator('Upgrade', individualMetas.upgrade || 0, metrics.volUpgrade || 0, false),
+                            buildIndicator('UR Total', individualMetas.urTotal, metrics.volUrTotal, false),
+                            buildIndicator('Fibra', individualMetas.fibra, metrics.volFibra, false),
+                            buildIndicator('TV+ / Box', individualMetas.tv, metrics.volTv, false),
+                            buildIndicator('Aparelhos', individualMetas.aparelho, metrics.volAparelho, false),
+                            buildIndicator('Claro Up', individualMetas.claroUp || 0, metrics.volClaroUp || 0, false),
+                            buildIndicator('Acessórios', individualMetas.acessorio, metrics.volAcessorio, false),
+                            buildIndicator('Películas', individualMetas.pelicula, metrics.volPelicula, false),
+                            buildIndicator('Seguro', individualMetas.seguro, metrics.volSeguro, false),
+                            buildIndicator('M-Play', individualMetas.mplay, metrics.volMPlay, false),
+                            buildIndicator('Trocafy', individualMetas.trocafy, metrics.volTrocafy, false),
+                            buildIndicator('Mesh', individualMetas.mesh, metrics.volMesh, false)
                         ];
+
+                        const comMeta = necessidadeData.filter(d => !d.nec.isSemMeta);
+                        const batidosNaFaixa = comMeta.filter(d => d.nec.isBatida).length;
 
                         return (
                             <div className="flex-1 pb-6 space-y-4 sm:space-y-6 overflow-y-auto scrollbar-thin">
                                 <div className="bg-white dark:bg-neutral-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm flex flex-col relative overflow-hidden">
-                                    <div className="flex items-center gap-2 mb-3 sm:mb-6">
-                                        <div className="p-2 bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] rounded-lg"><Target size={18} /></div>
-                                        <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm sm:text-lg uppercase tracking-wide">Necessidade Diária</h3>
+                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="p-2 bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] rounded-lg shrink-0"><Target size={18} /></div>
+                                            <div>
+                                                <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm sm:text-lg uppercase tracking-wide flex items-center gap-2 flex-wrap">
+                                                    Necessidade Diária
+                                                    <span className="text-[10px] sm:text-xs font-black px-2.5 py-0.5 rounded-full bg-[#E3000F]/10 text-[#E3000F] border border-[#E3000F]/20">
+                                                        Alvo: {safePct}% {activeFaixaObj ? `(${activeFaixaObj.nome})` : '(Personalizado)'}
+                                                    </span>
+                                                </h3>
+                                                <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                                                    Selecione a faixa de atingimento que você busca alcançar para recalcular a necessidade diária de todos os indicadores (ex: 150% de Fibra, Receita, Pós...).
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                            <span className="px-3 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
+                                                {remainingDays > 0 ? `${remainingDays} dia${remainingDays > 1 ? 's' : ''} restante${remainingDays > 1 ? 's' : ''}` : 'Mês encerrado'}
+                                            </span>
+                                            <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-black">
+                                                {batidosNaFaixa}/{comMeta.length} na faixa {safePct}%
+                                            </span>
+                                        </div>
                                     </div>
-                                    <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mb-4 sm:mb-6">
-                                        Acompanhe quanto você precisa vender diariamente para atingir as metas do mês atual. O cálculo divide o saldo restante pelos dias que faltam para o mês acabar.
-                                    </p>
+
+                                    {/* SELETOR DE FAIXA DE ATINGIMENTO */}
+                                    <div className="mb-5 p-3 sm:p-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80">
+                                        <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+                                            <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-neutral-600 dark:text-neutral-300 flex items-center gap-1.5">
+                                                <TrendingUp size={14} className="text-[#E3000F]" />
+                                                Selecione sua Faixa Alvo de Atingimento
+                                            </span>
+                                            <div className="flex items-center gap-1.5 bg-white dark:bg-neutral-900 px-2.5 py-1 rounded-xl border border-neutral-200 dark:border-neutral-700">
+                                                <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Outra %:</span>
+                                                <input
+                                                    type="number"
+                                                    min={50}
+                                                    max={300}
+                                                    step={5}
+                                                    value={targetFaixaPct}
+                                                    onChange={(e) => {
+                                                        const v = parseInt(e.target.value, 10);
+                                                        setTargetFaixaPct(Number.isNaN(v) ? 100 : v);
+                                                    }}
+                                                    className="w-14 text-center text-xs font-black text-[#E3000F] bg-transparent outline-none"
+                                                    title="Digite qualquer percentual alvo (ex: 115, 130, 150, 200)"
+                                                />
+                                                <span className="text-xs font-black text-neutral-400">%</span>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                                            {FAIXAS_NECESSIDADE.map((faixa) => {
+                                                const isSelected = safePct === faixa.pct;
+                                                return (
+                                                    <button
+                                                        key={faixa.id}
+                                                        type="button"
+                                                        onClick={() => setTargetFaixaPct(faixa.pct)}
+                                                        className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                                                            isSelected
+                                                                ? 'bg-[#E3000F] border-[#E3000F] text-white shadow-md shadow-red-500/20'
+                                                                : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:border-[#E3000F]/50'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span className={`text-[10px] font-black uppercase tracking-wider ${isSelected ? 'text-red-100' : 'text-neutral-500 dark:text-neutral-400'}`}>
+                                                                {faixa.nome}
+                                                            </span>
+                                                            <span className={`text-sm font-black ${isSelected ? 'text-white' : 'text-[#E3000F]'}`}>
+                                                                {faixa.pct}%
+                                                            </span>
+                                                        </div>
+                                                        <span className={`text-[10px] font-semibold mt-1 truncate ${isSelected ? 'text-white/90' : 'text-neutral-400 dark:text-neutral-500'}`}>
+                                                            {faixa.desc}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
 
                                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4">
                                         {necessidadeData.map((ind, i) => (
-                                            <div key={i} className="bg-neutral-50 dark:bg-neutral-800/50 p-3 sm:p-4 rounded-xl border border-neutral-200 dark:border-neutral-700 hover:border-[#E3000F]/30 transition-colors min-w-0">
-                                                <div className="text-[9px] sm:text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider sm:tracking-widest mb-1 truncate">{ind.label}</div>
-                                                <div className={`text-sm sm:text-xl font-black truncate ${ind.label === 'Receita (R$)' ? 'text-[#E3000F]' : 'text-neutral-800 dark:text-neutral-100'}`}>
-                                                    {ind.nec.isBatida ? <span className="text-xs sm:text-sm font-bold text-green-500">Meta Batida 🎉</span> :
-                                                        ind.nec.isEncerrado ? <span className="text-xs sm:text-sm font-bold text-neutral-400">Mês encerrado</span> :
-                                                            (ind.isCurrency ? applyCurrencyMask(ind.nec.porDia) + ' /dia' : Math.ceil(ind.nec.porDia) + ' /dia')}
+                                            <div key={i} className={`p-3 sm:p-4 rounded-xl border transition-colors min-w-0 flex flex-col justify-between ${
+                                                ind.nec.isBatida
+                                                    ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
+                                                    : 'bg-neutral-50 dark:bg-neutral-800/50 border-neutral-200 dark:border-neutral-700 hover:border-[#E3000F]/30'
+                                            }`}>
+                                                <div>
+                                                    <div className="flex items-center justify-between gap-1 mb-1">
+                                                        <span className="text-[9px] sm:text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider truncate">{ind.label}</span>
+                                                        {!ind.nec.isSemMeta && (
+                                                            <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${
+                                                                ind.atingidoBasePct >= safePct
+                                                                    ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400'
+                                                                    : ind.atingidoBasePct >= 100
+                                                                        ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400'
+                                                                        : 'bg-neutral-200/80 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300'
+                                                            }`}>
+                                                                {ind.atingidoBasePct}%
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className={`text-sm sm:text-xl font-black truncate ${ind.label === 'Receita (R$)' ? 'text-[#E3000F]' : 'text-neutral-800 dark:text-neutral-100'}`}>
+                                                        {ind.nec.isSemMeta ? <span className="text-xs font-bold text-neutral-400">Sem meta</span> :
+                                                            ind.nec.isBatida ? <span className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">Faixa {safePct}% Batida 🎉</span> :
+                                                                ind.nec.isEncerrado ? <span className="text-xs sm:text-sm font-bold text-neutral-400">Mês encerrado</span> :
+                                                                    (ind.isCurrency ? applyCurrencyMask(ind.nec.porDia) + ' /dia' : Math.ceil(ind.nec.porDia) + ' /dia')}
+                                                    </div>
                                                 </div>
-                                                <div className="text-[8.5px] sm:text-[9px] text-neutral-400 dark:text-neutral-500 mt-1.5 sm:mt-2 font-bold truncate">
-                                                    Faltam: {ind.isCurrency ? applyCurrencyMask(ind.nec.faltam) : ind.nec.faltam.toFixed(0)}
+
+                                                <div className="mt-2.5">
+                                                    {!ind.nec.isSemMeta && (
+                                                        <div className="w-full h-1.5 bg-neutral-200 dark:bg-neutral-700 rounded-full overflow-hidden mb-1.5">
+                                                            <div
+                                                                className={`h-full rounded-full transition-all duration-500 ${ind.nec.isBatida ? 'bg-emerald-500' : 'bg-[#E3000F]'}`}
+                                                                style={{ width: `${ind.progressoAlvoPct}%` }}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <div className="flex items-center justify-between gap-1 text-[8.5px] sm:text-[9px] text-neutral-500 dark:text-neutral-400 font-bold">
+                                                        <span className="truncate">
+                                                            Real: {ind.isCurrency ? applyCurrencyMask(ind.real) : ind.real}
+                                                        </span>
+                                                        <span className="truncate text-right">
+                                                            Alvo ({safePct}%): {ind.isCurrency ? applyCurrencyMask(ind.metaAlvo) : ind.metaAlvo}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-[8.5px] sm:text-[9px] text-neutral-400 dark:text-neutral-500 mt-0.5 font-bold truncate">
+                                                        Faltam: {ind.isCurrency ? applyCurrencyMask(ind.nec.faltam) : Math.ceil(ind.nec.faltam)}
+                                                    </div>
                                                 </div>
                                             </div>
                                         ))}
                                     </div>
+                                </div>
+                            </div>
+                        );
+                    })() : activeSubTab === 'AUDITAR_VENDAS' ? (() => {
+                        const [yearStr, monthStr] = (monthFilter || '').split('-');
+                        const year = parseInt(yearStr, 10) || new Date().getFullYear();
+                        const month = parseInt(monthStr, 10) || (new Date().getMonth() + 1);
+                        const daysInMonth = new Date(year, month, 0).getDate();
+                        const targetSellerUpper = String(selectedSeller || '').trim().toUpperCase();
+
+                        const sellerMonthSales = (salesData || []).filter((sale) => {
+                            if (!sale || !sale.data) return false;
+                            if (String(sale.vendedor || '').trim().toUpperCase() !== targetSellerUpper) return false;
+                            const d = String(sale.data).trim();
+                            let saleMonth = '';
+                            if (d.includes('/')) {
+                                const parts = d.split('/');
+                                if (parts.length === 3) saleMonth = `${parts[2].slice(0, 4)}-${parts[1].padStart(2, '0')}`;
+                            } else if (d.includes('-')) {
+                                saleMonth = d.slice(0, 7);
+                            }
+                            return saleMonth === monthFilter;
+                        });
+
+                        const extractDayNum = (dateStr) => {
+                            const d = String(dateStr || '').trim();
+                            if (d.includes('/')) return parseInt(d.split('/')[0], 10) || 0;
+                            if (d.includes('-')) return parseInt(d.slice(8, 10), 10) || 0;
+                            return 0;
+                        };
+
+                        const searchLower = auditSearch.trim().toLowerCase();
+                        const filteredAuditSales = sellerMonthSales.filter((sale) => {
+                            const hasGed = Boolean(String(sale.ged || '').trim());
+                            if (auditFilterGed === 'COM_GED' && !hasGed) return false;
+                            if (auditFilterGed === 'SEM_GED' && hasGed) return false;
+                            if (!searchLower) return true;
+                            const hay = [
+                                sale.produto,
+                                sale.produtoBase,
+                                sale.ged,
+                                sale.infoPessoal,
+                                sale.acessorioGestao,
+                                sale.celular,
+                                sale.contrato,
+                                sale.tipoOperacao,
+                                sale.data
+                            ].map(v => String(v || '').toLowerCase()).join(' ');
+                            return hay.includes(searchLower);
+                        });
+
+                        const salesByDay = {};
+                        filteredAuditSales.forEach((sale) => {
+                            const dayNum = extractDayNum(sale.data);
+                            if (dayNum >= 1 && dayNum <= daysInMonth) {
+                                if (!salesByDay[dayNum]) salesByDay[dayNum] = [];
+                                salesByDay[dayNum].push(sale);
+                            }
+                        });
+
+                        const totalVendasMes = sellerMonthSales.length;
+                        const totalComGed = sellerMonthSales.filter(s => Boolean(String(s.ged || '').trim())).length;
+                        const totalSemGed = totalVendasMes - totalComGed;
+                        const totalReceitaAudit = filteredAuditSales.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+
+                        const getDraft = (sale) => {
+                            const d = auditDrafts[sale.id];
+                            return {
+                                ged: d?.ged !== undefined ? d.ged : (sale.ged || ''),
+                                infoPessoal: d?.infoPessoal !== undefined ? d.infoPessoal : (sale.infoPessoal || ''),
+                                acessorioGestao: d?.acessorioGestao !== undefined ? d.acessorioGestao : (sale.acessorioGestao || '')
+                            };
+                        };
+
+                        const updateDraft = (saleId, field, value) => {
+                            setAuditDrafts(prev => ({
+                                ...prev,
+                                [saleId]: {
+                                    ...(prev[saleId] || {}),
+                                    [field]: value
+                                }
+                            }));
+                        };
+
+                        const saveAuditSale = (sale) => {
+                            if (typeof setSalesData !== 'function') {
+                                toast.error('Não foi possível salvar a auditoria no momento.');
+                                return;
+                            }
+                            const draft = getDraft(sale);
+                            const gedTrim = String(draft.ged || '').trim();
+                            const infoTrim = String(draft.infoPessoal || '').trim();
+                            const acessTrim = String(draft.acessorioGestao || '').trim();
+
+                            setSalesData(prev => (prev || []).map(s =>
+                                s.id === sale.id
+                                    ? { ...s, ged: gedTrim, infoPessoal: infoTrim, acessorioGestao: acessTrim }
+                                    : s
+                            ));
+                            setAuditDrafts(prev => {
+                                const next = { ...prev };
+                                delete next[sale.id];
+                                return next;
+                            });
+                            toast.success('Auditoria da venda salva com sucesso!');
+                        };
+
+                        const isDirtySale = (sale) => {
+                            const d = auditDrafts[sale.id];
+                            if (!d) return false;
+                            const gedCur = d.ged !== undefined ? d.ged : (sale.ged || '');
+                            const infoCur = d.infoPessoal !== undefined ? d.infoPessoal : (sale.infoPessoal || '');
+                            const acessCur = d.acessorioGestao !== undefined ? d.acessorioGestao : (sale.acessorioGestao || '');
+                            return gedCur !== (sale.ged || '') || infoCur !== (sale.infoPessoal || '') || acessCur !== (sale.acessorioGestao || '');
+                        };
+
+                        const daysArray = Array.from({ length: daysInMonth }, (_, idx) => idx + 1);
+                        const hasActiveFilter = Boolean(searchLower) || auditFilterGed !== 'TODOS' || auditOnlyWithSales;
+                        const visibleDays = hasActiveFilter ? daysArray.filter(d => (salesByDay[d] || []).length > 0) : daysArray;
+
+                        const weekDayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+                        return (
+                            <div className="flex-1 pb-6 space-y-4 overflow-y-auto scrollbar-thin">
+                                <div className="bg-white dark:bg-neutral-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm">
+                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="p-2 bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] rounded-lg shrink-0"><ClipboardCheck size={18} /></div>
+                                            <div>
+                                                <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm sm:text-lg uppercase tracking-wide">Auditar Vendas — GED° & Controle Pessoal</h3>
+                                                <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400">
+                                                    Visualize suas vendas lançadas do dia 01 ao dia {daysInMonth} e registre o ID <strong>GED°</strong>, informação pessoal e acessórios de gestão para conferência futura.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
+                                                Vendas: {totalVendasMes}
+                                            </span>
+                                            <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-black">
+                                                Com GED°: {totalComGed}
+                                            </span>
+                                            <span className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/50 text-[11px] font-black">
+                                                Sem GED°: {totalSemGed}
+                                            </span>
+                                            <span className="px-2.5 py-1 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] text-[11px] font-black">
+                                                {applyCurrencyMask(totalReceitaAudit)}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* BARRA DE FILTROS DA AUDITORIA */}
+                                    <div className="flex flex-col sm:flex-row gap-2.5 mb-5 p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80">
+                                        <div className="relative flex-1">
+                                            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+                                            <input
+                                                type="text"
+                                                value={auditSearch}
+                                                onChange={(e) => setAuditSearch(e.target.value)}
+                                                placeholder="Buscar por GED°, produto, celular, contrato ou anotação..."
+                                                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
+                                            />
+                                        </div>
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            {[
+                                                { id: 'TODOS', label: 'Todas' },
+                                                { id: 'COM_GED', label: 'Com GED°' },
+                                                { id: 'SEM_GED', label: 'Sem GED°' }
+                                            ].map(opt => (
+                                                <button
+                                                    key={opt.id}
+                                                    type="button"
+                                                    onClick={() => setAuditFilterGed(opt.id)}
+                                                    className={`px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors ${
+                                                        auditFilterGed === opt.id
+                                                            ? 'bg-[#E3000F] text-white shadow-sm'
+                                                            : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700 hover:border-[#E3000F]/40'
+                                                    }`}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            ))}
+                                            <button
+                                                type="button"
+                                                onClick={() => setAuditOnlyWithSales(prev => !prev)}
+                                                className={`px-3 py-2 rounded-xl text-[11px] font-bold transition-colors border ${
+                                                    auditOnlyWithSales
+                                                        ? 'bg-neutral-800 dark:bg-neutral-100 text-white dark:text-neutral-900 border-neutral-800 dark:border-neutral-100'
+                                                        : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
+                                                }`}
+                                            >
+                                                {auditOnlyWithSales ? 'Somente dias c/ venda' : `Dias 01 a ${daysInMonth}`}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* LISTA VERTICAL DIA 01 AO DIA 30/31 */}
+                                    {visibleDays.length === 0 ? (
+                                        <div className="text-center py-10 text-neutral-400 dark:text-neutral-500">
+                                            <ClipboardCheck size={32} className="mx-auto mb-2 opacity-40" />
+                                            <p className="text-sm font-bold">Nenhuma venda encontrada para os filtros selecionados.</p>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-2.5">
+                                            {visibleDays.map((dayNum) => {
+                                                const daySales = salesByDay[dayNum] || [];
+                                                const dayPadded = String(dayNum).padStart(2, '0');
+                                                const monthPadded = String(month).padStart(2, '0');
+                                                const dateObj = new Date(year, month - 1, dayNum);
+                                                const weekDay = weekDayNames[dateObj.getDay()];
+                                                const dayReceita = daySales.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+
+                                                if (daySales.length === 0) {
+                                                    return (
+                                                        <div key={dayNum} className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-neutral-50/70 dark:bg-neutral-800/30 border border-neutral-100 dark:border-neutral-800/80 text-neutral-400 dark:text-neutral-500 text-xs">
+                                                            <span className="font-bold">Dia {dayPadded}/{monthPadded} <span className="font-normal">({weekDay})</span></span>
+                                                            <span className="text-[11px] italic">Sem vendas lançadas</span>
+                                                        </div>
+                                                    );
+                                                }
+
+                                                return (
+                                                    <div key={dayNum} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden bg-white dark:bg-neutral-900 shadow-sm">
+                                                        <div className="px-4 py-2.5 bg-neutral-100/90 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700/80 flex items-center justify-between gap-2 flex-wrap">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="px-2 py-0.5 rounded-lg bg-[#E3000F] text-white text-xs font-black">
+                                                                    Dia {dayPadded}/{monthPadded}
+                                                                </span>
+                                                                <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">({weekDay})</span>
+                                                                <span className="text-xs font-extrabold text-neutral-700 dark:text-neutral-200">
+                                                                    • {daySales.length} venda{daySales.length > 1 ? 's' : ''}
+                                                                </span>
+                                                            </div>
+                                                            <span className="text-xs font-black text-neutral-800 dark:text-neutral-100">
+                                                                {applyCurrencyMask(dayReceita)}
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                                                            {daySales.map((sale) => {
+                                                                const draft = getDraft(sale);
+                                                                const dirty = isDirtySale(sale);
+                                                                const hasSavedGed = Boolean(String(sale.ged || '').trim());
+
+                                                                return (
+                                                                    <div key={sale.id} className="p-3.5 sm:p-4 hover:bg-neutral-50/50 dark:hover:bg-neutral-800/20 transition-colors">
+                                                                        {/* CABEÇALHO DA VENDA */}
+                                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                                                                            <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                                                                <span className="font-black text-xs sm:text-sm text-neutral-900 dark:text-neutral-100">
+                                                                                    {sale.produto || sale.produtoBase || 'Venda'}
+                                                                                </span>
+                                                                                <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[10px] font-bold text-neutral-600 dark:text-neutral-300">
+                                                                                    Qtd: {sale.qtda || 1}
+                                                                                </span>
+                                                                                {sale.tipoOperacao && (
+                                                                                    <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 text-[10px] font-bold uppercase">
+                                                                                        {sale.tipoOperacao}
+                                                                                    </span>
+                                                                                )}
+                                                                                {sale.portabilidade === 'SIM' && (
+                                                                                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold uppercase">
+                                                                                        PORT{sale.operadoraOrigem ? ` • ${sale.operadoraOrigem}` : ''}
+                                                                                    </span>
+                                                                                )}
+                                                                                {sale.sistemaSolar === 'SIM' && (
+                                                                                    <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase inline-flex items-center gap-1">
+                                                                                        <Sun size={10} /> SOLAR
+                                                                                    </span>
+                                                                                )}
+                                                                                {sale.celular && (
+                                                                                    <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+                                                                                        CEL: {sale.celular}
+                                                                                    </span>
+                                                                                )}
+                                                                                {sale.contrato && sale.contrato !== '-' && (
+                                                                                    <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+                                                                                        CTR: {sale.contrato}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                                {hasSavedGed && !dirty && (
+                                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-black">
+                                                                                        <CheckCircle2 size={11} /> GED° OK
+                                                                                    </span>
+                                                                                )}
+                                                                                <span className="text-sm font-black text-[#E3000F]">
+                                                                                    {applyCurrencyMask(sale.receita || 0)}
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        {/* CAMPOS EXCLUSIVOS DA VISÃO 360: GED°, INFORMAÇÃO PESSOAL E ACESSÓRIOS DE GESTÃO */}
+                                                                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                                                                            <div className="md:col-span-3">
+                                                                                <label className="text-[10px] font-black uppercase tracking-wider text-[#E3000F] mb-1 flex items-center gap-1">
+                                                                                    <Tag size={11} /> GED°:
+                                                                                </label>
+                                                                                <div className="relative flex items-center">
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        value={draft.ged}
+                                                                                        onChange={(e) => updateDraft(sale.id, 'ged', e.target.value)}
+                                                                                        onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
+                                                                                        placeholder="Ex: GED-123456"
+                                                                                        className="w-full px-3 py-2 pr-8 text-xs font-mono font-bold bg-red-50/40 dark:bg-[#E3000F]/5 border border-[#E3000F]/30 dark:border-[#E3000F]/40 rounded-xl outline-none focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/15 text-neutral-900 dark:text-neutral-100"
+                                                                                    />
+                                                                                    {draft.ged && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => {
+                                                                                                navigator.clipboard?.writeText(draft.ged);
+                                                                                                toast.success('GED° copiado!');
+                                                                                            }}
+                                                                                            title="Copiar GED°"
+                                                                                            className="absolute right-2 text-neutral-400 hover:text-[#E3000F] transition-colors"
+                                                                                        >
+                                                                                            <Copy size={13} />
+                                                                                        </button>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="md:col-span-4">
+                                                                                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1 flex items-center gap-1">
+                                                                                    <StickyNote size={11} /> Informação Pessoal
+                                                                                </label>
+                                                                                <input
+                                                                                    type="text"
+                                                                                    value={draft.infoPessoal}
+                                                                                    onChange={(e) => updateDraft(sale.id, 'infoPessoal', e.target.value)}
+                                                                                    onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
+                                                                                    placeholder="Anotação pessoal desta venda..."
+                                                                                    className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
+                                                                                />
+                                                                            </div>
+
+                                                                            <div className="md:col-span-3">
+                                                                                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1 block">
+                                                                                    Acessórios de Gestão
+                                                                                </label>
+                                                                                <input
+                                                                                    type="text"
+                                                                                    value={draft.acessorioGestao}
+                                                                                    onChange={(e) => updateDraft(sale.id, 'acessorioGestao', e.target.value)}
+                                                                                    onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
+                                                                                    placeholder="Ex: Creditado, Conferir, Pendência..."
+                                                                                    className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
+                                                                                />
+                                                                            </div>
+
+                                                                            <div className="md:col-span-2">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => saveAuditSale(sale)}
+                                                                                    disabled={!dirty}
+                                                                                    className={`w-full py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
+                                                                                        dirty
+                                                                                            ? 'bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-500/30 cursor-pointer'
+                                                                                            : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-500 cursor-default'
+                                                                                    }`}
+                                                                                >
+                                                                                    <Save size={13} />
+                                                                                    {dirty ? 'Salvar' : 'Salvo'}
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         );
