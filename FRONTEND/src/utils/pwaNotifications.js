@@ -176,6 +176,7 @@ export const dispatchNativeNotification = async (notif, force = false) => {
         body: payload.body,
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
+        image: notif.image || '/workflow-notif-banner.jpg',
         tag: payload.tag,
         renotify: true,
         requireInteraction: payload.requireInteraction,
@@ -186,7 +187,7 @@ export const dispatchNativeNotification = async (notif, force = false) => {
     }
 
     if (reg && reg.active) {
-      reg.active.postMessage({ type: 'SHOW_NOTIFICATION', payload });
+      reg.active.postMessage({ type: 'SHOW_NOTIFICATION', payload: { ...payload, image: notif.image || '/workflow-notif-banner.jpg' } });
       return true;
     }
 
@@ -194,6 +195,7 @@ export const dispatchNativeNotification = async (notif, force = false) => {
     new Notification(payload.title, {
       body: payload.body,
       icon: '/pwa-192x192.png',
+      image: notif.image || '/workflow-notif-banner.jpg',
       tag: payload.tag
     });
     return true;
@@ -210,3 +212,83 @@ export const dispatchNativeNotification = async (notif, force = false) => {
     }
   }
 };
+
+export const detectDeviceType = () => {
+  if (typeof navigator === 'undefined') return 'DESKTOP';
+  if (isIosDevice()) return 'IOS';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'ANDROID';
+  if (/Mobi|Tablet|Mobile/i.test(ua)) return 'MOBILE';
+  return 'DESKTOP';
+};
+
+export const urlBase64ToUint8Array = (base64String) => {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+};
+
+/**
+ * Inscreve o dispositivo (Desktop ou Mobile) no Web Push VAPID do backend para receber
+ * notificações mesmo com a janela fechada e sem ter aberto/logado no sistema no dia.
+ */
+export const subscribeDeviceToWebPush = async ({ fetchVapidKey, sendSubscriptionToBackend }) => {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return { ok: false, reason: 'unsupported' };
+  }
+  if (Notification.permission !== 'granted') {
+    return { ok: false, reason: 'permission_not_granted' };
+  }
+
+  try {
+    await registerWorkflowServiceWorker();
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg || !reg.pushManager) return { ok: false, reason: 'no_push_manager' };
+
+    const keyRes = await fetchVapidKey();
+    const publicKey = keyRes?.publicKey;
+    if (!publicKey) return { ok: false, reason: 'missing_vapid_key' };
+
+    const appServerKey = urlBase64ToUint8Array(publicKey);
+    let sub = await reg.pushManager.getSubscription();
+
+    // Se já existir inscrição mas a chave VAPID do servidor mudou, renova automaticamente
+    if (sub) {
+      try {
+        const savedKey = localStorage.getItem('wf_vapid_pub_key');
+        if (savedKey && savedKey !== publicKey) {
+          await sub.unsubscribe().catch(() => {});
+          sub = null;
+        }
+      } catch (_) {}
+    }
+
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey
+      });
+    }
+
+    const subJson = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+    const deviceType = detectDeviceType();
+    await sendSubscriptionToBackend(subJson, deviceType);
+
+    try {
+      localStorage.setItem('wf_vapid_pub_key', publicKey);
+      localStorage.setItem('wf_push_active', '1');
+    } catch (_) {}
+
+    await requestBackgroundExecutionPermission(reg);
+    return { ok: true, deviceType };
+  } catch (err) {
+    console.warn('⚠️ Falha ao inscrever dispositivo no Web Push:', err?.message || err);
+    return { ok: false, reason: err?.message || 'subscribe_failed' };
+  }
+};
+

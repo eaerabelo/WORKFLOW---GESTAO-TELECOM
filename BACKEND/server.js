@@ -22,8 +22,11 @@ import sistemasRoutes from './src/routes/sistemasRoutes.js';
 import colaboradoresRoutes from './src/routes/colaboradoresRoutes.js';
 import devRoutes from './src/routes/devRoutes.js';
 import inicioRoutes from './src/routes/inicioRoutes.js';
+import pushRoutes from './src/routes/pushRoutes.js';
 import profileRoutes from './src/controllers/profile.js';
 import helpRoutes from './src/controllers/help.js';
+import { SYSTEM_VERSION } from './src/controllers/updatesController.js';
+import { ensureVapidKeys, announceNewVersionIfNeeded } from './src/services/webPushService.js';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { requireAuth } from './src/middlewares/authMiddleware.js';
@@ -287,6 +290,7 @@ app.use('/api/config', requireAuth, configRoutes);
 app.use('/api/calcular', requireAuth, calcRoutes);
 app.use('/api/area-lojas', requireAuth, areaLojasRoutes);
 app.use('/api/updates', updatesRoutes); // Rotas de atualizacoes (A autenticacao ja esta na rota se necessario)
+app.use('/api/push', pushRoutes); // Notificações Web Push em 2º plano & Consentimento de Cookies
 app.use('/api/sistemas', sistemasRoutes);
 app.use('/api/colaboradores', requireAuth, colaboradoresRoutes);
 app.use('/api/dev', requireAuth, devRoutes);
@@ -311,7 +315,9 @@ httpServer.listen(PORT, () => {
     console.log(`👉 Teste acessando: http://localhost:${PORT}/api/status`);
     initOraclePool()
         .then(() => runDatabaseIntegritySync())
+        .then(() => ensureVapidKeys())
+        .then(() => announceNewVersionIfNeeded(SYSTEM_VERSION))
         .catch((err) => {
-            console.error('⚠️ Falha no pré-aquecimento do Pool Oracle (tentará sob demanda):', err?.message || err);
+            console.error('⚠️ Falha no pré-aquecimento do Pool Oracle / Web Push (tentará sob demanda):', err?.message || err);
         });
 });

@@ -53,6 +53,7 @@ import { FatorRvv } from './components/FatorRvv.jsx';
 import { Campanha, checkHasNewCampanha } from './components/Campanha.jsx';
 import { Tutorial } from './components/Tutorial.jsx';
 import { Atualizacoes, CURRENT_WELCOME_VERSION } from './components/Atualizacoes.jsx';
+import { ConsentAndPushPrompt } from './components/ConsentAndPushPrompt.jsx';
 import { AreaLojas } from './components/AreaLojas.jsx';
 import { Retencao } from './components/Retencao.jsx';
 import { Profile } from './components/profile.jsx';
@@ -1635,6 +1636,7 @@ export default function App() {
             }, 1200);
           }} 
         />
+        <ConsentAndPushPrompt globalUser={null} />
       </>
     );
   }
@@ -2186,6 +2188,9 @@ export default function App() {
 
       {/* MODAL DE ATUALIZAÇÕES (NOVIDADES) EXTRAÍDO */}
       <Atualizacoes globalUser={globalUser} updateUserProfile={updateUserProfile} usersDB={usersDB} isBackendReady={isBackendReady} manualOpenCounter={manualUpdatesCounter} />
+
+      {/* SOLICITAÇÃO DE COOKIES E PERMISSÃO DE NOTIFICAÇÕES EM 2º PLANO (DESKTOP & MOBILE) */}
+      <ConsentAndPushPrompt globalUser={globalUser} />
 
       {/* MODAL DE INSTALAÇÃO DO APP NO iOS / iPHONE / SAFARI */}
       {isIosInstallModalOpen && (

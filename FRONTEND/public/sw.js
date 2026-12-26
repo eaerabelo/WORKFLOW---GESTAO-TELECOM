@@ -1,7 +1,7 @@
 // Service Worker Oficial — WorkFlow Gestão Telecom
 // Suporte para instalação PWA (Desktop, Android e iOS/iPhone) e Notificações Nativas em Segundo Plano
 
-const CACHE_NAME = 'workflow-pwa-v3';
+const CACHE_NAME = 'workflow-pwa-v4';
 const PENDING_NOTIFS_QUEUE = [];
 
 let isUpgradeInstall = false;
@@ -44,20 +44,22 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Função central para exibir notificação nativa do sistema operacional em 1º ou 2º plano
+// Função central para exibir notificação nativa do sistema operacional em 1º ou 2º plano (com imagem do sistema)
 const showNativeOsNotification = (data = {}) => {
   const title = data.title || 'WorkFlow — Gestão Telecom';
+  const rawImage = typeof data.image === 'string' && data.image.startsWith('/') ? data.image : '/workflow-notif-banner.jpg';
   const options = {
     body: data.body || 'Você tem uma nova atualização no sistema.',
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
+    image: rawImage,
     tag: data.tag || `wf-notif-${Date.now()}`,
     renotify: true,
     requireInteraction: Boolean(data.requireInteraction),
     vibrate: [200, 100, 200],
     silent: false,
     data: {
-      url: data.url || '/',
+      url: (typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')) ? data.url : '/',
       targetTab: data.targetTab || null
     }
   };

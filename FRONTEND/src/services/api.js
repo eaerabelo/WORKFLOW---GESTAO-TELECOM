@@ -439,3 +439,52 @@ export const toggleInicioFavoritoAPI = async (tab) => {
     return handleResponse(res);
 };
 
+// ============================================================================
+// WEB PUSH EM SEGUNDO PLANO & CONSENTIMENTO DE COOKIES
+// ============================================================================
+export const fetchVapidPublicKeyAPI = async () => {
+    const res = await fetch(`${API_URL}/api/push/vapid-public-key`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};
+
+export const registerCookieConsentAPI = async (accepted = true) => {
+    const res = await fetch(`${API_URL}/api/push/consent`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ accepted: Boolean(accepted) })
+    });
+    return handleResponse(res);
+};
+
+export const subscribeWebPushAPI = async (subscription, deviceType = 'DESKTOP') => {
+    const res = await authFetch(`${API_URL}/api/push/subscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ subscription, deviceType })
+    });
+    return handleResponse(res);
+};
+
+export const unsubscribeWebPushAPI = async (endpoint) => {
+    const res = await authFetch(`${API_URL}/api/push/unsubscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ endpoint })
+    });
+    return handleResponse(res);
+};
+
+export const sendSelfTestPushAPI = async () => {
+    const res = await authFetch(`${API_URL}/api/push/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};
+
+
