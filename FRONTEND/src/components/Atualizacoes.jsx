@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { getLatestUpdateAPI } from '../services/api.js';
 import imgBoasVindas from '../assets/tutoriais/work_boasvindas.jpeg';
+import imgAtualizacao from '../assets/atualizacao_v280.png';
 import '../styles/Atualizacoes/Atualizacoes.css';
 
 const ICON_MAP = {
@@ -15,39 +16,39 @@ const ICON_MAP = {
 };
 
 // Versão da recepção de Boas-Vindas e Atualizações (exibida para novos usuários e novas versões)
-export const CURRENT_WELCOME_VERSION = 'v2.7.0';
+export const CURRENT_WELCOME_VERSION = 'v2.8.0';
 
 const DEFAULT_WELCOME_UPDATES = {
     version: CURRENT_WELCOME_VERSION,
-    title: 'NOVIDADES DO WORKFLOW • v2.7.0',
-    subtitle: 'Confira as novas funcionalidades e melhorias liberadas para a sua loja.',
+    title: 'NOVIDADES DO WORKFLOW • v2.8.0',
+    subtitle: 'Atualização já pronta e rodando! Confira as novas ferramentas liberadas para a sua operação.',
     features: [
         {
-            icon: 'Home',
+            icon: 'LineChart',
             color: 'text-[#E3000F]',
-            title: 'Nova Seção Principal: INÍCIO (Acesso Rápido, Meta Diária & Aniversariantes)',
-            desc: 'Nova tela principal de abertura fixada no topo da aba lateral! Conta com identificação do colaborador e login, Barra de Ritmo da Meta Diária (Receita, Gross Móvel e Residencial), Aniversariantes do Mês na unidade e caixinhas de acesso rápido via JWT com favoritos fixáveis (★).',
+            title: 'Gestão — Novo Painel Analítico de Indicadores (Torre & Pizza)',
+            desc: 'A aba [Indicadores] agora abre em 1º lugar na seção Gestão! Traz KPIs executivos, gráfico Torre (Atingimento % e Real x Meta), gráfico Pizza (Mix de Categorias e Equipe), Diagnóstico Automático de destaques/gaps e tabela completa com clique para ranking.',
             roles: ['ALL']
         },
         {
-            icon: 'Globe',
-            color: 'text-emerald-500',
-            title: 'Fibra PME Atualizada na Seção [Venda]',
-            desc: 'Novas especificações e preenchimento automático de receita para Fibra PME (Individual e Conjunta): 400 MEGA (R$ 79,90 Multi | R$ 99,90 Single), 600 MEGA (R$ 79,90 Multi | R$ 99,90 Single), 800 MEGA (R$ 109,90 Multi | R$ 149,90 Single) e 1 GIGA (R$ 199,90 Multi | R$ 299,90 Single).',
-            roles: ['ALL']
-        },
-        {
-            icon: 'Calculator',
-            color: 'text-blue-500',
-            title: 'Fator RV: Meta por Faixa (1 a 4) & Receita por Indicador',
-            desc: 'Acompanhe em tempo real o valor restante em R$ para atingir as Faixas 1, 2, 3 e 4 de remuneração variável, além da visão detalhada da receita por indicador.',
-            roles: ['ALL']
-        },
-        {
-            icon: 'Sparkles',
+            icon: 'Zap',
             color: 'text-amber-500',
-            title: 'Melhorias em Campanhas, Geek & Scripts',
-            desc: 'Colunas fixas na rolagem lateral e Modo Balão em [Campanhas], controle automático de vigência em Bundles/Acessórios/Flyers no [Geek] e novo script de Solicitação de Contestação.',
+            title: 'Seção Venda — Pergunta Sistema SOLAR, Fluxo Guiado & Item UPGRADE',
+            desc: 'Ao abrir [Nova Venda], o sistema pergunta primeiro se a venda foi realizada pelo Sistema SOLAR (SIM/NÃO). Além do preenchimento sequencial guiado (Individual e Conjunta), agora existe a opção UPGRADE em Móvel com receita manual espelhada em todas as seções.',
+            roles: ['ALL']
+        },
+        {
+            icon: 'Target',
+            color: 'text-emerald-500',
+            title: 'Visão 360° — Faixas na Necessidade Diária & Nova Aba Auditar Vendas (GED°)',
+            desc: 'Escolha sua faixa alvo (80%, 100%, 120%, 150%, 160% ou % personalizada) para recalcular a necessidade diária de todos os indicadores. Na nova aba [Auditar Vendas], confira suas vendas do dia 01 ao 30/31 e registre o ID GED°, Informação Pessoal e Acessórios de Gestão.',
+            roles: ['ALL']
+        },
+        {
+            icon: 'ShieldCheck',
+            color: 'text-blue-500',
+            title: 'Simcards em Lote & Mais Estabilidade no Navegador',
+            desc: 'Novo seletor para exclusão em lote de Chips na aba [Simcards] e proteção reforçada contra erros de armazenamento local (IndexedDB), garantindo operação mais rápida e estável.',
             roles: ['ALL']
         }
     ]
@@ -59,7 +60,7 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBa
     const [hasBeenClosedInSession, setHasBeenClosedInSession] = useState(false);
     const [systemUpdates, setSystemUpdates] = useState(DEFAULT_WELCOME_UPDATES);
     const [activeView, setActiveView] = useState('NOVIDADES'); // 'BOAS_VINDAS' | 'NOVIDADES'
-    const [isZoomOpen, setIsZoomOpen] = useState(false);
+    const [zoomImageSrc, setZoomImageSrc] = useState(null);
     const checkedUserRef = React.useRef(null);
 
     const loggedUsernameKey = String(globalUser?.username || '').trim().toUpperCase();
@@ -202,19 +203,19 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBa
                         </div>
                     </div>
 
-                    {/* CORPO: IMAGEM OFICIAL WORK_BOASVINDAS OU LISTA DE RECURSOS */}
-                    <div className="flex-1 overflow-y-auto p-3 sm:p-5 bg-neutral-100 dark:bg-neutral-950 flex flex-col items-center justify-center">
+                    {/* CORPO: IMAGEM OFICIAL WORK_BOASVINDAS OU BANNER + LISTA DE NOVIDADES */}
+                    <div className="flex-1 overflow-y-auto p-3 sm:p-5 bg-neutral-100 dark:bg-neutral-950 flex flex-col items-center">
                         {activeView === 'BOAS_VINDAS' ? (
-                            <div className="relative group w-full rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-lg bg-neutral-950">
+                            <div className="relative group w-full rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-lg bg-neutral-950 my-auto">
                                 <img
                                     src={imgBoasVindas}
                                     alt="Bem-vindo ao WorkFlow — Entenda o Sistema"
-                                    onClick={() => setIsZoomOpen(true)}
+                                    onClick={() => setZoomImageSrc(imgBoasVindas)}
                                     className="w-full h-auto max-h-[65vh] object-contain mx-auto cursor-zoom-in block"
                                 />
                                 <button
                                     type="button"
-                                    onClick={() => setIsZoomOpen(true)}
+                                    onClick={() => setZoomImageSrc(imgBoasVindas)}
                                     className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-black/70 hover:bg-black/90 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-md border border-white/15 transition-all cursor-pointer"
                                 >
                                     <ZoomIn size={14} />
@@ -222,7 +223,25 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBa
                                 </button>
                             </div>
                         ) : (
-                            <div className="w-full space-y-3.5 p-2">
+                            <div className="w-full space-y-4 p-1 sm:p-2">
+                                {/* BANNER OFICIAL DA ATUALIZAÇÃO */}
+                                <div className="relative group w-full rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-lg bg-neutral-950">
+                                    <img
+                                        src={imgAtualizacao}
+                                        alt={`WorkFlow ${systemUpdates.version} — Atualização pronta e rodando`}
+                                        onClick={() => setZoomImageSrc(imgAtualizacao)}
+                                        className="w-full h-auto max-h-[38vh] object-cover mx-auto cursor-zoom-in block"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setZoomImageSrc(imgAtualizacao)}
+                                        className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-black/75 hover:bg-black/90 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-md border border-white/15 transition-all cursor-pointer"
+                                    >
+                                        <ZoomIn size={14} />
+                                        <span>Ampliar</span>
+                                    </button>
+                                </div>
+
                                 {(systemUpdates.features || []).map((feature, idx) => {
                                     if (
                                         Array.isArray(feature.roles) &&
@@ -283,22 +302,22 @@ export function Atualizacoes({ globalUser, updateUserProfile, usersDB = {}, isBa
                 </div>
             </div>
 
-            {/* LIGHTBOX DE ZOOM EM TELA CHEIA DA IMAGEM WORK_BOASVINDAS */}
-            {isZoomOpen && (
+            {/* LIGHTBOX DE ZOOM EM TELA CHEIA */}
+            {zoomImageSrc && (
                 <div
                     className="fixed inset-0 z-[80] bg-black/90 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center animate-fade-in cursor-zoom-out"
-                    onClick={() => setIsZoomOpen(false)}
+                    onClick={() => setZoomImageSrc(null)}
                 >
                     <button
                         type="button"
-                        onClick={() => setIsZoomOpen(false)}
+                        onClick={() => setZoomImageSrc(null)}
                         className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
                     >
                         <X size={22} />
                     </button>
                     <img
-                        src={imgBoasVindas}
-                        alt="Bem-vindo ao WorkFlow Ampliado"
+                        src={zoomImageSrc}
+                        alt="WorkFlow Ampliado"
                         className="max-w-full max-h-full object-contain rounded-2xl shadow-2xl"
                     />
                 </div>
