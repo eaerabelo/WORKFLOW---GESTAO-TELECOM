@@ -5,6 +5,7 @@ import {
     broadcastPush,
     getPushStatsForUser
 } from '../services/webPushService.js';
+import { recordInfraError } from '../services/devErrorLogger.js';
 
 const LEADERSHIP_ROLES = new Set([
     'GERENTE',
@@ -40,6 +41,14 @@ export const getVapidPublicKeyController = async (req, res) => {
         res.status(200).json({ publicKey });
     } catch (error) {
         console.error('Erro ao obter chave pública VAPID:', error);
+        recordInfraError({
+            origin: 'BACKEND',
+            level: 'ERROR',
+            route: 'GET /api/push/vapid-public-key',
+            statusCode: 500,
+            message: error?.message || String(error),
+            stack: error?.stack || ''
+        });
         res.status(500).json({ error: 'Serviço de notificações em segundo plano temporariamente indisponível.' });
     }
 };

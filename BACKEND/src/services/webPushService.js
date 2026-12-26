@@ -65,13 +65,13 @@ const writeConfigDoc = async (storeIdKey, docObj) => {
         const docStr = JSON.stringify(docObj);
         await conn.execute(
             `MERGE INTO CONFIGURACOES c
-             USING (SELECT :storeId AS STORE_ID FROM DUAL) src
-             ON (c.STORE_ID = src.STORE_ID)
+             USING (SELECT 'config' AS ID, :storeId AS STORE_ID FROM DUAL) src
+             ON (c.ID = src.ID AND c.STORE_ID = src.STORE_ID)
              WHEN MATCHED THEN
                  UPDATE SET DOCUMENT_DATA = :docUpdate
              WHEN NOT MATCHED THEN
-                 INSERT (STORE_ID, DOCUMENT_DATA)
-                 VALUES (:storeId, :docInsert)`,
+                 INSERT (ID, STORE_ID, DOCUMENT_DATA)
+                 VALUES ('config', :storeId, :docInsert)`,
             {
                 storeId: storeIdKey,
                 docUpdate: { val: docStr, type: oracledb.CLOB },
