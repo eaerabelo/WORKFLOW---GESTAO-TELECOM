@@ -423,6 +423,24 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
 
     const donutArcs = useMemo(() => buildDonutArcs(pieSlices.items), [pieSlices]);
 
+    // Dados para o Gráfico Torre (mantidos antes de qualquer early return para respeitar Rules of Hooks)
+    const towerItems = useMemo(() => {
+        if (towerMode === 'VOLUME') {
+            return analyticsRows.filter(r => !r.isCurrency);
+        }
+        return analyticsRows;
+    }, [analyticsRows, towerMode]);
+
+    const maxTowerVolume = useMemo(() => {
+        const vals = towerItems.flatMap(i => [i.realizado || 0, i.meta || 0]);
+        return Math.max(1, ...vals);
+    }, [towerItems]);
+
+    const maxTowerPct = useMemo(() => {
+        const vals = towerItems.map(i => Math.min(200, i.atingimento || 0));
+        return Math.max(120, Math.ceil(Math.max(...vals, 100) / 20) * 20);
+    }, [towerItems]);
+
     const statusBadge = (status) => {
         switch (status) {
             case 'BATIDA':
@@ -622,24 +640,6 @@ export const Indicadores = ({ salesData = [], usersDB = {}, globalMonth, goalsDB
             </div>
         );
     }
-
-    // Dados para o Gráfico Torre
-    const towerItems = useMemo(() => {
-        if (towerMode === 'VOLUME') {
-            return analyticsRows.filter(r => !r.isCurrency);
-        }
-        return analyticsRows;
-    }, [analyticsRows, towerMode]);
-
-    const maxTowerVolume = useMemo(() => {
-        const vals = towerItems.flatMap(i => [i.realizado || 0, i.meta || 0]);
-        return Math.max(1, ...vals);
-    }, [towerItems]);
-
-    const maxTowerPct = useMemo(() => {
-        const vals = towerItems.map(i => Math.min(200, i.atingimento || 0));
-        return Math.max(120, Math.ceil(Math.max(...vals, 100) / 20) * 20);
-    }, [towerItems]);
 
     const hoveredTowerObj = hoveredTowerKey
         ? analyticsRows.find(r => r.key === hoveredTowerKey)
