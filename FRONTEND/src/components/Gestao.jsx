@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Target, Lock, Check, History, MonitorPlay, Smartphone, Home, Watch, ShieldCheck, Save, LineChart, Loader2, ClipboardList, Sparkles, TrendingDown, TrendingUp, Presentation, FileDown, BarChart3, ArrowUpRight } from 'lucide-react';
+import { Target, Lock, Check, History, MonitorPlay, Smartphone, Home, Watch, ShieldCheck, Save, LineChart, Loader2, ClipboardList, Sparkles, TrendingDown, TrendingUp, Presentation, FileDown, BarChart3, ArrowUpRight, PieChart } from 'lucide-react';
 import { METAS_PADRAO } from '../utils/constants';
 import { applyCurrencyMask, parseCurrencyToFloat } from '../utils/masks';
 import * as XLSX from 'xlsx';
@@ -16,7 +16,7 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
     const [selectedGoalMonth, setSelectedGoalMonth] = useState(currentYYYYMM);
     const [goalForm, setGoalForm] = useState({ ...safeMetasPadrao, receita: applyCurrencyMask(safeMetasPadrao.receita) });
     const [showGoalSuccess, setShowGoalSuccess] = useState(false);
-    const [metaActiveSubTab, setMetaActiveSubTab] = useState('DEFINIR');
+    const [metaActiveSubTab, setMetaActiveSubTab] = useState('INDICADORES');
     const [selectedSxsMonth, setSelectedSxsMonth] = useState(globalMonth || currentYYYYMM);
     const [diagnostics, setDiagnostics] = useState({});
 
@@ -464,12 +464,12 @@ export const Gestao = ({ hasAccess, canEdit, setAuthModal, goalsDB, setGoalsDB, 
             ) : (
                 <div className="flex flex-col flex-1 h-full min-h-[680px] bg-white dark:bg-neutral-900 rounded-3xl shadow-sm border border-neutral-200 dark:border-neutral-800 overflow-hidden">
                     <div className="flex border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 shrink-0 overflow-x-auto scrollbar-hide" onWheel={(e) => e.currentTarget.scrollLeft += e.deltaY}>
+                        <button onClick={() => setMetaActiveSubTab('INDICADORES')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-2 ${metaActiveSubTab === 'INDICADORES' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}><PieChart size={16} /> Indicadores</button>
                         <button onClick={() => setMetaActiveSubTab('DEFINIR')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${metaActiveSubTab === 'DEFINIR' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Definir Metas</button>
                         <button onClick={() => setMetaActiveSubTab('RESULTADO')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-2 ${metaActiveSubTab === 'RESULTADO' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}><BarChart3 size={16} /> Resultado</button>
                         <button onClick={() => setMetaActiveSubTab('COMPARATIVO')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${metaActiveSubTab === 'COMPARATIVO' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Histórico MxM</button>
                         <button onClick={() => setMetaActiveSubTab('SEMANAL')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${metaActiveSubTab === 'SEMANAL' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Histórico SXS</button>
                         <button onClick={() => setMetaActiveSubTab('DIAGNOSTICO')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${metaActiveSubTab === 'DIAGNOSTICO' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Diagnóstico Semanal</button>
-                        <button onClick={() => setMetaActiveSubTab('INDICADORES')} className={`whitespace-nowrap px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors border-b-2 ${metaActiveSubTab === 'INDICADORES' ? 'border-[#E3000F] text-[#E3000F] bg-white dark:bg-neutral-900' : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200'}`}>Indicadores</button>
                     </div>
 
                     {metaActiveSubTab === 'DEFINIR' && (
