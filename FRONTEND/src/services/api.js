@@ -139,14 +139,13 @@ export const resetarSenhaAPI = async (username, email, codigo, newPass, recovery
     return handleResponse(res);
 };
 
-export const solicitarCadastroAPI = async (username, email, nome, storeCode, setupKey, pass, birthDate, phone, storeId = null, storeSap = null) => {
-    console.log(`FETCHING TO: ${API_URL}/api/auth/cadastro/solicitar`);
+export const solicitarCadastroAPI = async (username, email, nome, storeCode, inviteCode, pass, birthDate, phone, storeId = null, storeSap = null) => {
     try {
         const res = await safeFetch(`${API_URL}/api/auth/cadastro/solicitar`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ username, email, nome, storeCode, storeId, storeSap, setupKey, pass, birthDate, phone })
+            body: JSON.stringify({ username, email, nome, storeCode, storeId, storeSap, inviteCode, pass, birthDate, phone })
         });
         return await handleResponse(res);
     } catch (error) {

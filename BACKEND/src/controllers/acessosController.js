@@ -1,5 +1,16 @@
 import { getOracleConnection } from '../config/oracle.js';
 import jwt from 'jsonwebtoken';
+import {
+    createStoreInvite,
+    listStoreInvites,
+    revokeStoreInvite,
+    listPendingUsers,
+    approvePendingUser,
+    rejectPendingUser,
+    listSecurityLogs,
+    logSecurityEvent
+} from '../services/securityShieldService.js';
+import { extractClientIp } from '../services/termsService.js';
 
 export const saveUser = async (req, res) => {
     let conn;
@@ -224,5 +235,197 @@ export const unlockCofre = async (req, res) => {
         res.status(500).json({ error: error.message });
     } finally {
         if (conn) await conn.close();
+    }
+};
+
+// ============================================================================
+// 🛡️ BLINDAGEM DA LOJA: CONVITES TEMPORÁRIOS, APROVAÇÃO PENDENTE & LOGS
+// ============================================================================
+const isLeadershipRole = (role) => {
+    const r = String(role || '').trim().toUpperCase();
+    return ['GERENTE', 'COORDENADOR', 'DIRETOR', 'DESENVOLVEDOR', 'ADM', 'ADMINISTRAÇÃO', 'LIDER', 'LÍDER', 'SENIOR'].some(
+        (allowed) => r === allowed || r.includes(allowed)
+    );
+};
+
+const isGlobalLeadershipRole = (role) => {
+    const r = String(role || '').trim().toUpperCase();
+    return r === 'DESENVOLVEDOR' || r.includes('DIRETOR') || r.includes('COORDENADOR');
+};
+
+export const getSecurityDashboard = async (req, res) => {
+    try {
+        if (!isLeadershipRole(req.user?.role)) {
+            return res.status(403).json({ error: 'Acesso restrito à Liderança da loja.' });
+        }
+        const storeId = req.storeId;
+        const isGlobal = isGlobalLeadershipRole(req.user?.role) && String(storeId || '').toUpperCase() === 'DEFAULT';
+        const [invites, pendingUsers, securityLogs] = await Promise.all([
+            listStoreInvites(storeId, isGlobal),
+            listPendingUsers(storeId, isGlobal),
+            listSecurityLogs(storeId, isGlobal, 30)
+        ]);
+        res.json({ success: true, invites, pendingUsers, securityLogs });
+    } catch (error) {
+        console.error('Erro ao carregar painel de blindagem:', error);
+        res.status(500).json({ error: error.message || 'Erro ao carregar dados de segurança.' });
+    }
+};
+
+export const createInviteCode = async (req, res) => {
+    try {
+        if (!isLeadershipRole(req.user?.role)) {
+            return res.status(403).json({ error: 'Apenas a Liderança pode gerar códigos de convite.' });
+        }
+        const storeId = req.storeId;
+        if (!storeId || String(storeId).toUpperCase() === 'DEFAULT') {
+            return res.status(400).json({ error: 'Selecione uma loja específica para gerar o código de convite.' });
+        }
+        const { hoursValid = 24, maxUses = 1 } = req.body || {};
+        const invite = await createStoreInvite({
+            storeId,
+            createdBy: req.user?.username || 'LIDERANCA',
+            hoursValid,
+            maxUses
+        });
+        logSecurityEvent({
+            storeId,
+            evento: 'CONVITE_GERADO',
+            username: req.user?.username || '',
+            ipAddress: extractClientIp(req),
+            userAgent: req.headers['user-agent'] || '',
+            detalhes: `Convite ${invite.code} gerado (validade ${hoursValid}h, máx ${invite.maxUses} uso(s)).`
+        }).catch(() => {});
+        res.status(201).json({ success: true, invite });
+    } catch (error) {
+        console.error('Erro ao gerar convite da loja:', error);
+        res.status(500).json({ error: error.message || 'Erro ao gerar código de convite.' });
+    }
+};
+
+export const revokeInviteCode = async (req, res) => {
+    try {
+        if (!isLeadershipRole(req.user?.role)) {
+            return res.status(403).json({ error: 'Apenas a Liderança pode revogar códigos de convite.' });
+        }
+        const { code } = req.params;
+        const isGlobal = isGlobalLeadershipRole(req.user?.role);
+        const result = await revokeStoreInvite({ code, storeId: req.storeId, isGlobal });
+        if (!result.revoked) {
+            return res.status(404).json({ error: 'Código de convite não encontrado para esta loja.' });
+        }
+        logSecurityEvent({
+            storeId: req.storeId,
+            evento: 'CONVITE_REVOGADO',
+            username: req.user?.username || '',
+            ipAddress: extractClientIp(req),
+            userAgent: req.headers['user-agent'] || '',
+            detalhes: `Convite ${String(code || '').toUpperCase()} revogado por ${req.user?.username || 'LIDERANCA'}.`
+        }).catch(() => {});
+        res.json({ success: true, message: 'Código de convite revogado com sucesso.' });
+    } catch (error) {
+        console.error('Erro ao revogar convite:', error);
+        res.status(500).json({ error: error.message || 'Erro ao revogar convite.' });
+    }
+};
+
+export const approvePendingRegistration = async (req, res) => {
+    let conn;
+    try {
+        if (!isLeadershipRole(req.user?.role)) {
+            return res.status(403).json({ error: 'Apenas a Liderança pode aprovar cadastros.' });
+        }
+        const { username } = req.params;
+        const { roleOverride } = req.body || {};
+        if (roleOverride && String(roleOverride).trim().toUpperCase() === 'DESENVOLVEDOR') {
+            return res.status(403).json({ error: 'Perfil DESENVOLVEDOR é reservado do sistema.' });
+        }
+
+        const isGlobal = isGlobalLeadershipRole(req.user?.role);
+        const approved = await approvePendingUser({
+            username,
+            approverUsername: req.user?.username || 'GERENTE',
+            storeId: req.storeId,
+            isGlobal,
+            roleOverride: roleOverride || null
+        });
+
+        logSecurityEvent({
+            storeId: approved.storeId,
+            evento: 'CADASTRO_APROVADO',
+            username: approved.username,
+            ipAddress: extractClientIp(req),
+            userAgent: req.headers['user-agent'] || '',
+            detalhes: `Cadastro de ${approved.name} (${approved.username}) aprovado por ${req.user?.username || 'GERENTE'} com cargo ${approved.role}.`
+        }).catch(() => {});
+
+        // Retorna usersDB atualizado para refletir na tela imediatamente
+        conn = await getOracleConnection();
+        const usersResult = await conn.execute(
+            `SELECT * FROM USUARIOS WHERE (STORE_ID = :storeId OR STORE_ID = 'DEFAULT') AND UPPER(NVL(ROLE, ' ')) != 'DESENVOLVEDOR' AND UPPER(USERNAME) != 'DESENVOLVEDOR'`,
+            { storeId: approved.storeId }
+        );
+        const usersDB = {};
+        for (const row of usersResult.rows || []) {
+            usersDB[row.USERNAME] = {
+                username: row.USERNAME,
+                name: row.NAME,
+                role: row.ROLE,
+                pass: row.PASS,
+                phone: row.PHONE,
+                email: row.EMAIL,
+                birthDate: row.BIRTH_DATE,
+                vacationStart: row.VACATION_START,
+                vacationEnd: row.VACATION_END
+            };
+        }
+
+        const io = req.app.get('io');
+        if (io) io.emit('config-atualizada', approved.storeId);
+
+        res.json({
+            success: true,
+            message: `Cadastro de ${approved.name} (${approved.username}) aprovado com sucesso!`,
+            approved,
+            usersDB
+        });
+    } catch (error) {
+        console.error('Erro ao aprovar cadastro pendente:', error);
+        res.status(400).json({ error: error.message || 'Erro ao aprovar cadastro.' });
+    } finally {
+        if (conn) { try { await conn.close(); } catch (_) {} }
+    }
+};
+
+export const rejectPendingRegistration = async (req, res) => {
+    try {
+        if (!isLeadershipRole(req.user?.role)) {
+            return res.status(403).json({ error: 'Apenas a Liderança pode recusar cadastros.' });
+        }
+        const { username } = req.params;
+        const isGlobal = isGlobalLeadershipRole(req.user?.role);
+        const result = await rejectPendingUser({
+            username,
+            approverUsername: req.user?.username || 'GERENTE',
+            storeId: req.storeId,
+            isGlobal
+        });
+        if (!result.rejected) {
+            return res.status(404).json({ error: 'Pedido de cadastro pendente não encontrado.' });
+        }
+
+        logSecurityEvent({
+            storeId: req.storeId,
+            evento: 'CADASTRO_RECUSADO',
+            username: String(username || '').toUpperCase(),
+            ipAddress: extractClientIp(req),
+            userAgent: req.headers['user-agent'] || '',
+            detalhes: `Cadastro de ${String(username || '').toUpperCase()} recusado por ${req.user?.username || 'GERENTE'}.`
+        }).catch(() => {});
+
+        res.json({ success: true, message: `Cadastro de ${String(username || '').toUpperCase()} recusado.` });
+    } catch (error) {
+        console.error('Erro ao recusar cadastro pendente:', error);
+        res.status(500).json({ error: error.message || 'Erro ao recusar cadastro.' });
     }
 };

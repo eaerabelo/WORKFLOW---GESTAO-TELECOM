@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User, Lock, ArrowLeft, Key, Mail, Calendar, Smartphone, Store, Activity, ShieldCheck, FileText, CheckCircle, Sun, Moon, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { findStore } from '../utils/stores.js';
+import { findStore, findStoreByExactCode } from '../utils/stores.js';
 import { loginAPI, solicitarRecuperacaoAPI, resetarSenhaAPI, solicitarCadastroAPI, efetivarCadastroAPI, consultarPreCadastroAPI, fetchStatus } from '../services/api.js';
 import wfLogo from '../assets/logo_WF.png';
 import desktopBg from '../assets/DESKTOP_PAGE.jpeg';
@@ -395,16 +395,20 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
             }
         }).catch(err => console.error("Erro ao carregar mensagem de feriado:", err));
 
-        // Inicialização de Loja por URL (?store=... ou ?loja=...) aceitando ID, SAP ou Alias
+        // Inicialização de Loja por URL (?store=... ou ?loja=...) e convite (?convite=...)
         const urlParams = new URLSearchParams(window.location.search);
         const storeParam = urlParams.get('store') || urlParams.get('loja');
+        const conviteParam = urlParams.get('convite') || urlParams.get('invite');
         if (storeParam) {
-            const found = findStore(storeParam);
-            if (found) {
+            const found = findStoreByExactCode(storeParam) || findStore(storeParam);
+            if (found && found.id !== 'DEFAULT') {
                 localStorage.setItem('storeId', found.id);
                 setSelectedStore(found.id);
                 setRegStoreCode(found.code);
             }
+        }
+        if (conviteParam) {
+            setRegInviteCode(String(conviteParam).trim().toUpperCase());
         }
 
         return () => window.removeEventListener('resize', handleResize);
@@ -414,6 +418,7 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
     const [loginUser, setLoginUser] = useState('');
     const [loginPass, setLoginPass] = useState('');
     const [selectedStore, setSelectedStore] = useState(localStorage.getItem('storeId') || 'uniao_osasco');
+    const [pendingNotice, setPendingNotice] = useState('');
 
     // Registration States
     const [regStep, setRegStep] = useState(1);
@@ -427,6 +432,7 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
     const [regBirthDate, setRegBirthDate] = useState('');
     const [regConfirmPass, setRegConfirmPass] = useState('');
     const [regStoreCode, setRegStoreCode] = useState('');
+    const [regInviteCode, setRegInviteCode] = useState('');
     const [detectedCargo, setDetectedCargo] = useState(null);
 
     // Consulta pré-cadastro em tempo real ao digitar Nome ou Celular
@@ -639,24 +645,27 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
             return;
         }
 
-        const urlParams = new URLSearchParams(window.location.search);
-        const setupKey = urlParams.get('setup');
-
         const userUpper = regUser.toUpperCase();
         const emailClean = regEmail.trim().replace(/\.$/, '');
         const nameUpper = regName.toUpperCase();
+        const inviteClean = regInviteCode.trim().toUpperCase();
 
-        const matchedStore = findStore(regStoreCode);
-        if (!matchedStore && setupKey !== 'lideranca2026') {
-            toast.error('Loja não encontrada. Digite o código ID (ex: LB31, K7W8) ou SAP (ex: 1119, 1146) da sua loja.');
+        const matchedStore = findStoreByExactCode(regStoreCode);
+        if (!matchedStore) {
+            toast.error('Código da loja inválido. Informe o Código ID exato (ex: AT1M, LB31) ou SAP exato (ex: 1150, 1119). Nomes de shopping não são aceitos.');
             return;
         }
 
-        const resolvedStoreCode = matchedStore ? matchedStore.code : regStoreCode;
-        const resolvedStoreId = matchedStore ? matchedStore.id : null;
-        const resolvedStoreSap = matchedStore ? matchedStore.sap : null;
+        if (!inviteClean || inviteClean.length < 6) {
+            toast.error('Informe o Código de Convite da loja (ex: WF-XXXX-XXXX). Solicite ao Gerente na aba Acessos.');
+            return;
+        }
 
-        toast.loading('Validando no banco de dados e enviando e-mail...', { id: 'regEmailToast' });
+        const resolvedStoreCode = matchedStore.code;
+        const resolvedStoreId = matchedStore.id;
+        const resolvedStoreSap = matchedStore.sap;
+
+        toast.loading('Validando código de convite e enviando e-mail...', { id: 'regEmailToast' });
 
         try {
             const res = await solicitarCadastroAPI(
@@ -664,20 +673,17 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                 emailClean,
                 nameUpper,
                 resolvedStoreCode,
-                setupKey,
+                inviteClean,
                 regPass,
                 regBirthDate,
                 regPhone,
                 resolvedStoreId,
                 resolvedStoreSap
             );
-            if (matchedStore) {
-                localStorage.setItem('storeId', matchedStore.id);
-            }
+            localStorage.setItem('storeId', matchedStore.id);
             setTempRegData({
                 registrationToken: res.registrationToken,
                 email: emailClean,
-                setupKey,
                 userUpper,
                 cargoAtribuido: res.cargoAtribuido,
                 storeId: res.storeId || resolvedStoreId,
@@ -694,13 +700,13 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
 
     const handleRegisterCodeVerify = async (e) => {
         e.preventDefault();
-        const { registrationToken, email, setupKey, userUpper, cargoAtribuido, storeId, storeName } = tempRegData;
+        const { registrationToken, email, userUpper, cargoAtribuido, storeId, storeName } = tempRegData;
 
         try {
             const resEfetivar = await efetivarCadastroAPI(email, regCurrentCode, registrationToken);
             const finalStoreId = resEfetivar?.storeId || storeId;
             const finalStoreName = resEfetivar?.storeName || storeName || '';
-            const finalRole = resEfetivar?.roleAtribuido || cargoAtribuido || (setupKey === 'lideranca2026' ? 'GERENTE' : 'VENDEDOR');
+            const finalRole = resEfetivar?.roleAtribuido || cargoAtribuido || 'VENDEDOR';
 
             if (finalStoreId) {
                 localStorage.setItem('storeId', finalStoreId);
@@ -710,10 +716,16 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                 localStorage.setItem(`wf_seen_welcome_${String(userUpper).toUpperCase()}`, 'v2.8.0');
             }
 
-            toast.success(
-                `CADASTRO REALIZADO COM SUCESSO! Cargo: ${finalRole}${finalStoreName ? ` • ${finalStoreName}` : ''}. Faça seu login!`,
-                { duration: 6000 }
-            );
+            if (resEfetivar?.pendingApproval) {
+                const msg = `Pedido enviado para ${finalStoreName || 'sua loja'}! Aguarde a aprovação do Gerente na aba Acessos para liberar seu login.`;
+                setPendingNotice(msg);
+                toast.success(msg, { duration: 9000 });
+            } else {
+                toast.success(
+                    `CADASTRO REALIZADO COM SUCESSO! Cargo: ${finalRole}${finalStoreName ? ` • ${finalStoreName}` : ''}. Faça seu login!`,
+                    { duration: 6000 }
+                );
+            }
         } catch (error) {
             toast.error(formatErrorMsg(error, 'Código inválido ou incorreto. Verifique seu e-mail novamente.'));
             return;
@@ -734,6 +746,7 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
         setRegBirthDate('');
         setRegConfirmPass('');
         setRegStoreCode('');
+        setRegInviteCode('');
         setAcceptedTerms(false);
     };
 
@@ -851,6 +864,11 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                         <div className="animate-fade-in transition-all duration-300">
                             <form onSubmit={handleLogin} className="space-y-4">
                                 <h3 className="font-bold text-sm text-neutral-600 dark:text-neutral-300 mb-3 text-center uppercase tracking-wider">Acesso ao Painel</h3>
+                                {pendingNotice && (
+                                    <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-xs text-amber-800 dark:text-amber-200 font-semibold leading-relaxed animate-fade-in">
+                                        🛡️ {pendingNotice}
+                                    </div>
+                                )}
                                 <div className="relative group">
                                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-[#E3000F] transition-colors" size={18} />
                                     <input type="text" value={loginUser} onChange={e => setLoginUser(e.target.value)} placeholder="Usuário ( Login )" required className="w-full pl-10 pr-4 py-3 bg-neutral-50 dark:bg-white/[0.04] hover:bg-neutral-100/70 dark:hover:bg-white/[0.07] border border-neutral-300/80 dark:border-white/10 focus:border-[#E3000F] dark:focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/20 focus:bg-white dark:focus:bg-white/[0.06] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 rounded-xl outline-none uppercase text-sm font-medium transition-all shadow-sm" />
@@ -1001,26 +1019,43 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                                         <div>
                                             <div className="flex items-center justify-between ml-1">
                                                 <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-300">Código da Loja (ID ou SAP) <span className="text-[#E3000F]">*</span></label>
-                                                {regStoreCode && findStore(regStoreCode) && (
+                                                {regStoreCode && findStoreByExactCode(regStoreCode) && (
                                                     <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-black uppercase flex items-center gap-1">
-                                                        <CheckCircle size={12} /> Loja Identificada
+                                                        <CheckCircle size={12} /> Loja Validada
                                                     </span>
                                                 )}
                                             </div>
                                             <div className="relative mt-0.5 group">
                                                 <Store className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-[#E3000F] transition-colors" size={17} />
-                                                <input type="text" value={regStoreCode} onChange={e => setRegStoreCode(e.target.value.toUpperCase())} placeholder="Digite ID (ex: K7W8) ou SAP (ex: 1146)" required className="w-full pl-10 pr-4 py-2.5 bg-neutral-50 dark:bg-white/[0.04] hover:bg-neutral-100/70 dark:hover:bg-white/[0.07] border border-neutral-300/80 dark:border-white/10 focus:border-[#E3000F] dark:focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/20 focus:bg-white dark:focus:bg-white/[0.06] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 rounded-xl outline-none text-sm font-mono uppercase transition-all shadow-sm" />
+                                                <input type="text" value={regStoreCode} onChange={e => setRegStoreCode(e.target.value.toUpperCase())} placeholder="Código ID exato (ex: AT1M) ou SAP (ex: 1150)" required className="w-full pl-10 pr-4 py-2.5 bg-neutral-50 dark:bg-white/[0.04] hover:bg-neutral-100/70 dark:hover:bg-white/[0.07] border border-neutral-300/80 dark:border-white/10 focus:border-[#E3000F] dark:focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/20 focus:bg-white dark:focus:bg-white/[0.06] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 rounded-xl outline-none text-sm font-mono uppercase transition-all shadow-sm" />
                                             </div>
-                                            {regStoreCode && findStore(regStoreCode) ? (
+                                            {regStoreCode && findStoreByExactCode(regStoreCode) ? (
                                                 <div className="mt-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 rounded-lg text-[11px] text-emerald-700 dark:text-emerald-400 font-bold flex items-center justify-between animate-fade-in shadow-sm">
-                                                    <span>🏬 {findStore(regStoreCode).name}</span>
-                                                    <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-300 font-extrabold">ID: {findStore(regStoreCode).code} | SAP: {findStore(regStoreCode).sap}</span>
+                                                    <span>🏬 {findStoreByExactCode(regStoreCode).name}</span>
+                                                    <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-300 font-extrabold">ID: {findStoreByExactCode(regStoreCode).code} | SAP: {findStoreByExactCode(regStoreCode).sap}</span>
                                                 </div>
                                             ) : regStoreCode && regStoreCode.trim().length >= 2 ? (
                                                 <div className="mt-1 px-1 text-[10.5px] text-amber-600 dark:text-amber-400 font-medium animate-fade-in">
-                                                    Digite o código ID (ex: K7W8), SAP (ex: 1146) ou nome da loja para vincular
+                                                    Informe apenas o Código ID exato (ex: AT1M, LB31) ou SAP exato (ex: 1150, 1119). Nomes de shopping não são aceitos.
                                                 </div>
                                             ) : null}
+                                        </div>
+                                        <div>
+                                            <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-300 ml-1">Código de Convite da Loja <span className="text-[#E3000F]">*</span></label>
+                                            <div className="relative mt-0.5 group">
+                                                <Key className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-[#E3000F] transition-colors" size={17} />
+                                                <input
+                                                    type="text"
+                                                    value={regInviteCode}
+                                                    onChange={e => setRegInviteCode(e.target.value.toUpperCase())}
+                                                    placeholder="Ex: WF-XXXX-XXXX (solicite ao Gerente)"
+                                                    required
+                                                    className="w-full pl-10 pr-4 py-2.5 bg-neutral-50 dark:bg-white/[0.04] hover:bg-neutral-100/70 dark:hover:bg-white/[0.07] border border-neutral-300/80 dark:border-white/10 focus:border-[#E3000F] dark:focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/20 focus:bg-white dark:focus:bg-white/[0.06] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 rounded-xl outline-none text-sm font-mono uppercase tracking-wider transition-all shadow-sm"
+                                                />
+                                            </div>
+                                            <p className="mt-1 px-1 text-[10px] text-neutral-500 dark:text-neutral-400">
+                                                🛡️ Código temporário gerado pelo Gerente na aba <strong>Acessos → Blindagem &amp; Convites</strong>. Após confirmar seu e-mail, o acesso aguarda aprovação da Liderança.
+                                            </p>
                                         </div>
                                         <div>
                                             <label className="text-[11px] font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-300 ml-1">Senha <span className="text-[#E3000F]">*</span></label>

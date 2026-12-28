@@ -177,3 +177,19 @@ export const getCurrentStoreCode = () => {
 export const getCurrentStoreSap = () => {
   return getCurrentStore().sap || '';
 };
+
+/**
+ * Busca loja EXCLUSIVAMENTE por Código ID exato (ex: AT1M, LB31, K7W8) ou Código SAP exato (ex: 1150, 1119).
+ * Bloqueia descoberta por nome de shopping ou apelido no cadastro.
+ */
+export const findStoreByExactCode = (input) => {
+  if (!input) return null;
+  const clean = String(input).trim().toUpperCase();
+  if (!clean || clean.length < 3 || clean === 'DEV' || clean === '0000' || clean === 'DEFAULT') return null;
+  return STORES.find((store) => {
+    if (store.id === 'DEFAULT') return false;
+    const code = String(store.code || '').trim().toUpperCase();
+    const sap = String(store.sap || '').trim().toUpperCase();
+    return (code && code === clean) || (sap && sap === clean);
+  }) || null;
+};

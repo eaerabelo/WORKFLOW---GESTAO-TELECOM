@@ -12,6 +12,14 @@ import {
     listTermsAcceptances,
     extractClientIp
 } from '../services/termsService.js';
+import {
+    findStoreByExactCode,
+    validateStoreInvite,
+    consumeStoreInvite,
+    createPendingUser,
+    getPendingUser,
+    logSecurityEvent
+} from '../services/securityShieldService.js';
 
 const validarSenha = (password) => {
     if (password.length < 8) return 'A senha deve ter no mínimo 8 caracteres.';
@@ -141,6 +149,23 @@ export const login = async (req, res) => {
         const user = await getUserFromDB(userUpper);
 
         if (!user) {
+            try {
+                const pendingUser = await getPendingUser(userUpper);
+                if (pendingUser && String(pendingUser.STATUS || '').toUpperCase() === 'PENDENTE') {
+                    return res.status(403).json({
+                        error: 'Seu cadastro foi enviado e está aguardando aprovação da Liderança da loja. Assim que o Gerente aprovar na aba Acessos, seu login será liberado.',
+                        pendingApproval: true
+                    });
+                }
+                if (pendingUser && String(pendingUser.STATUS || '').toUpperCase() === 'RECUSADO') {
+                    return res.status(403).json({
+                        error: 'Seu pedido de cadastro foi recusado pela Liderança da loja. Procure o Gerente da sua unidade.'
+                    });
+                }
+            } catch (pendingErr) {
+                console.warn('⚠️ Aviso ao consultar fila de pendentes no login:', pendingErr?.message || pendingErr);
+            }
+
             const failed = registerFailedLoginAttempt(userUpper);
             import('fs').then(fs => fs.appendFileSync('requests.log', `FALHA LOGIN (Invalido ${failed.count}/${MAX_LOGIN_ATTEMPTS}): ${userUpper}\n`)).catch(()=>{});
             if (failed.lockedUntil > Date.now()) {
@@ -410,18 +435,18 @@ export const resetarSenha = async (req, res) => {
 
 export const solicitarCadastro = async (req, res) => {
     try {
-        const { username, email: rawEmail, nome, storeCode, setupKey, pass, birthDate, phone } = req.body;
-        console.log("REQ.BODY CADASTRO:", req.body);
-        if (!username || !rawEmail || !storeCode || !pass || !birthDate) {
-            return res.status(400).json({ error: "Dados incompletos para o cadastro." });
+        const { username, email: rawEmail, nome, storeCode, inviteCode, pass, birthDate, phone } = req.body;
+        if (!username || !rawEmail || !storeCode || !inviteCode || !pass || !birthDate) {
+            return res.status(400).json({ error: "Dados incompletos para o cadastro. Informe também o Código de Convite da loja." });
         }
 
         const email = rawEmail.trim().replace(/\.$/, '');
-        const isManagerSetup = setupKey === 'lideranca2026';
+        const clientIp = extractClientIp(req);
+        const userAgent = req.headers['user-agent'] || '';
 
-        // Validação do Prefixo
+        // Validação do Prefixo (sem backdoor de setupKey)
         const userUpper = username.toUpperCase().trim();
-        if (!isManagerSetup && !userUpper.startsWith('9') && !userUpper.startsWith('F') && !userUpper.startsWith('T') && !userUpper.startsWith('Z')) {
+        if (!userUpper.startsWith('9') && !userUpper.startsWith('F') && !userUpper.startsWith('T') && !userUpper.startsWith('Z')) {
             return res.status(400).json({ error: "O Login deve iniciar com 9, F, T ou Z." });
         }
 
@@ -448,41 +473,67 @@ export const solicitarCadastro = async (req, res) => {
             return res.status(400).json({ error: passError });
         }
 
-        // 1. Mapeamento da Loja (Aceita Código ID ex: LB31/K7W8, Código SAP ex: 1119/1146, Nome ou Alias)
-        const matchedStore = findStore(storeCode) || findStore(req.body.storeId) || findStore(req.body.storeSap);
-        if (!matchedStore && !isManagerSetup) {
-            return res.status(400).json({ error: "Código da loja não identificado. Informe o ID (ex: LB31, K7W8) ou SAP (ex: 1119, 1146) válido da sua loja." });
+        // 1. Blindagem (Opção 4): Aceita APENAS Código ID exato (ex: AT1M, LB31, K7W8) ou SAP exato (ex: 1150, 1119)
+        const matchedStore = findStoreByExactCode(storeCode);
+        if (!matchedStore) {
+            logSecurityEvent({
+                storeId: 'DEFAULT',
+                evento: 'LOJA_INVALIDA',
+                username: userUpper,
+                ipAddress: clientIp,
+                userAgent,
+                detalhes: `Tentativa de cadastro com código de loja inválido: "${String(storeCode || '').slice(0, 40)}"`
+            }).catch(() => {});
+            return res.status(400).json({
+                error: "Código da loja inválido. Informe o Código ID exato (ex: AT1M, LB31) ou SAP exato (ex: 1150, 1119). Nomes de shopping não são aceitos."
+            });
         }
 
-        const storeId = matchedStore ? matchedStore.id : 'DEFAULT';
+        const storeId = matchedStore.id;
 
-        if (matchedStore) {
-            console.log(`🏬 [CADASTRO] Loja identificada: ${matchedStore.name} (ID: ${matchedStore.code} | SAP: ${matchedStore.sap}) -> storeId: ${matchedStore.id}`);
-            // Garante que o espaço da loja seja imediatamente reservado no banco de dados Oracle
-            await ensureStoreSpaceInDB(matchedStore);
+        // 2. Blindagem (Opção 2): Validação obrigatória do Código de Convite rotativo da loja
+        const inviteCheck = await validateStoreInvite({ code: inviteCode, storeId });
+        if (!inviteCheck.valid) {
+            logSecurityEvent({
+                storeId,
+                evento: 'CONVITE_INVALIDO',
+                username: userUpper,
+                ipAddress: clientIp,
+                userAgent,
+                detalhes: `${inviteCheck.error} (Convite informado: ${String(inviteCode || '').trim().toUpperCase().slice(0, 24)})`,
+                notifyLeaders: true,
+                io: req.app.get('io'),
+                alertTitle: 'Tentativa de Cadastro Bloqueada 🔒',
+                alertBody: `Tentativa bloqueada na loja ${matchedStore.name} (usuário ${userUpper}): ${inviteCheck.error}`
+            }).catch(() => {});
+            return res.status(403).json({ error: inviteCheck.error });
         }
 
-        // 2. Busca se o colaborador possui cargo pré-cadastrado na base (por Nome Completo, Primeiro+Último Nome ou por Celular)
+        console.log(`🏬 [CADASTRO] Loja validada: ${matchedStore.name} (ID: ${matchedStore.code} | SAP: ${matchedStore.sap}) -> storeId: ${storeId}`);
+        await ensureStoreSpaceInDB(matchedStore);
+
+        // 3. Busca se o colaborador possui cargo pré-cadastrado na base (para reconhecimento automático de cargo)
         const colabPre = await findColaboradorPreCadastro({ nome, phone, email });
-        
         let role = 'VENDEDOR';
-        if (colabPre) {
+        if (colabPre && colabPre.role) {
             role = colabPre.role;
-            console.log(`✅ [CADASTRO] Colaborador Pré-Cadastrado Reconhecido: ${colabPre.nome} -> Cargo: ${colabPre.cargo} (Role: ${role})`);
-        } else if (isManagerSetup) {
-            role = 'GERENTE';
+            console.log(`✅ [CADASTRO] Colaborador reconhecido na base: ${colabPre.nome} -> Cargo: ${colabPre.cargo} (Role: ${role})`);
         }
 
-        // Verifica se o usuário já existe globalmente
+        // Verifica se o usuário já existe globalmente ou já está na fila de aprovação
         const user = await getUserFromDB(userUpper);
         if (user) {
             return res.status(400).json({ error: "Este nome de usuário já está em uso no sistema." });
+        }
+        const pendingExisting = await getPendingUser(userUpper);
+        if (pendingExisting && String(pendingExisting.STATUS || '').toUpperCase() === 'PENDENTE') {
+            return res.status(400).json({ error: "Já existe um pedido de cadastro aguardando aprovação da Liderança para este login." });
         }
 
         const codigo = Math.floor(1000 + Math.random() * 9000).toString();
         const otpHash = bcrypt.hashSync(codigo, 10);
         const hashedPass = bcrypt.hashSync(pass, 10);
-        
+
         const tokenPayload = {
             email: email.toLowerCase(),
             otpHash,
@@ -494,7 +545,8 @@ export const solicitarCadastro = async (req, res) => {
                 birthDate,
                 role,
                 storeId,
-                colaboradorId: colabPre ? colabPre.id : null
+                colaboradorId: colabPre ? colabPre.id : null,
+                inviteCode: inviteCheck.code
             }
         };
 
@@ -522,10 +574,11 @@ export const solicitarCadastro = async (req, res) => {
 export const efetivarCadastro = async (req, res) => {
     try {
         const { email: rawEmail, codigo, registrationToken } = req.body;
-        console.log("REQ.BODY EFETIVAR:", req.body);
         if (!rawEmail || !codigo || !registrationToken) return res.status(400).json({ error: "Dados incompletos." });
 
         const email = rawEmail.trim().replace(/\.$/, '');
+        const clientIp = extractClientIp(req);
+        const userAgent = req.headers['user-agent'] || '';
 
         let decoded;
         try {
@@ -542,7 +595,16 @@ export const efetivarCadastro = async (req, res) => {
             return res.status(400).json({ error: "Código inválido." });
         }
 
-        const { username, storeId, role: initialRole, name, pass, phone, birthDate, colaboradorId } = decoded.userData;
+        const { username, storeId, role: initialRole, name, pass, phone, birthDate, colaboradorId, inviteCode } = decoded.userData;
+
+        // Revalida o Código de Convite no momento da efetivação (evita uso de convite revogado/esgotado)
+        const matchedStore = await ensureStoreSpaceInDB(storeId);
+        const resolvedStoreId = matchedStore ? matchedStore.id : (storeId || 'uniao_osasco');
+
+        const inviteRecheck = await validateStoreInvite({ code: inviteCode, storeId: resolvedStoreId });
+        if (!inviteRecheck.valid) {
+            return res.status(403).json({ error: inviteRecheck.error });
+        }
 
         // Confirma novamente se o colaborador consta na base para garantir atribuição do cargo
         let finalRole = initialRole || 'VENDEDOR';
@@ -555,74 +617,24 @@ export const efetivarCadastro = async (req, res) => {
             }
         }
 
-        // Reserva e garante o espaço da loja no banco de dados Oracle (CONFIGURACOES e LOJAS_SISTEMA)
-        const matchedStore = await ensureStoreSpaceInDB(storeId);
-        const resolvedStoreId = matchedStore ? matchedStore.id : (storeId || 'uniao_osasco');
+        // Consome 1 uso do convite
+        await consumeStoreInvite(inviteRecheck.code);
 
-        const conn = await getOracleConnection();
-        try {
-            const existing = await conn.execute(`SELECT STORE_ID FROM USUARIOS WHERE USERNAME = :username`, { username });
-            if (existing.rows && existing.rows.length > 0) {
-                await conn.execute(`DELETE FROM USUARIOS WHERE USERNAME = :username`, { username });
-            }
-            await conn.execute(
-                `INSERT INTO USUARIOS (USERNAME, STORE_ID, ROLE, NAME, PASS, EMAIL, PHONE, BIRTH_DATE)
-                 VALUES (:username, :storeId, :role, :name, :pass, :email, :phone, :birthDate)`,
-                {
-                    username,
-                    storeId: resolvedStoreId,
-                    role: finalRole,
-                    name,
-                    pass,
-                    email: decoded.email,
-                    phone: phone || null,
-                    birthDate: birthDate || null
-                },
-                { autoCommit: true }
-            );
-
-            // Registra versão atual já vista para o novo usuário não cair na tela de Atualizações ao entrar
-            try {
-                const cfgRes = await conn.execute(
-                    `SELECT DOCUMENT_DATA FROM CONFIGURACOES WHERE STORE_ID = :storeId`,
-                    { storeId: resolvedStoreId }
-                );
-                if (cfgRes.rows && cfgRes.rows.length > 0 && cfgRes.rows[0].DOCUMENT_DATA) {
-                    const cfgDoc = JSON.parse(cfgRes.rows[0].DOCUMENT_DATA);
-                    cfgDoc.userPreferences = cfgDoc.userPreferences || {};
-                    const upperUserKey = String(username || '').toUpperCase();
-                    cfgDoc.userPreferences[upperUserKey] = {
-                        ...(cfgDoc.userPreferences[upperUserKey] || {}),
-                        lastSeenUpdateVersion: 'v2.8.0'
-                    };
-                    const updatedDocStr = JSON.stringify(cfgDoc);
-                    await conn.execute(
-                        `UPDATE CONFIGURACOES SET DOCUMENT_DATA = :docUpdate WHERE STORE_ID = :storeId`,
-                        { docUpdate: { val: updatedDocStr, type: oracledb.CLOB }, storeId: resolvedStoreId },
-                        { autoCommit: true }
-                    );
-                }
-            } catch (prefErr) {
-                console.warn("⚠️ Aviso: Não foi possível pré-gravar lastSeenUpdateVersion no cadastro:", prefErr.message);
-            }
-        } finally {
-            try { await conn.close(); } catch (_) {}
-        }
-
-        // Atualiza a tabela COLABORADORES_BASE salvando o e-mail, username e storeId do colaborador pré-cadastrado
-        try {
-            await vincularColaboradorAoCadastrar({
-                colabId: finalColabId,
-                nome: name,
-                phone: phone,
-                email: decoded.email,
-                username: username,
-                storeId: resolvedStoreId
-            });
-            console.log(`✅ [CADASTRO] Usuário ${username} efetivado na loja ${resolvedStoreId} com cargo ${finalRole}`);
-        } catch (syncErr) {
-            console.error("Aviso: Falha ao sincronizar e-mail em COLABORADORES_BASE:", syncErr);
-        }
+        // Blindagem (Opção 1): Salva na fila USUARIOS_PENDENTES para aprovação obrigatória da Liderança
+        await createPendingUser({
+            username,
+            storeId: resolvedStoreId,
+            role: finalRole,
+            name,
+            pass,
+            email: decoded.email,
+            phone: phone || null,
+            birthDate: birthDate || null,
+            colaboradorId: finalColabId,
+            inviteCode: inviteRecheck.code,
+            ipAddress: clientIp,
+            userAgent
+        });
 
         // Registra permanentemente o Termo de Ciência e Aceite na tabela USUARIOS_TERMO_CIENCIA (Origem: CADASTRO)
         try {
@@ -633,23 +645,40 @@ export const efetivarCadastro = async (req, res) => {
                 storeId: resolvedStoreId,
                 role: finalRole,
                 origem: 'CADASTRO',
-                ipAddress: extractClientIp(req),
-                userAgent: req.headers['user-agent'] || ''
+                ipAddress: clientIp,
+                userAgent
             });
         } catch (termoErr) {
             console.warn('⚠️ Aviso: Falha ao gravar ciência de termos no cadastro:', termoErr?.message || termoErr);
         }
 
+        // Blindagem (Opção 5): Alerta em tempo real + Web Push para a Liderança da loja
+        logSecurityEvent({
+            storeId: resolvedStoreId,
+            evento: 'CADASTRO_PENDENTE',
+            username,
+            ipAddress: clientIp,
+            userAgent,
+            detalhes: `Novo cadastro de ${name} (${username}) com convite ${inviteRecheck.code} aguardando aprovação.`,
+            notifyLeaders: true,
+            io: req.app.get('io'),
+            alertTitle: 'Novo Cadastro Aguardando Aprovação 🛡️',
+            alertBody: `${name} (${username}) solicitou acesso à loja ${matchedStore?.name || resolvedStoreId}. Aprove ou recuse na aba Acessos.`
+        }).catch(() => {});
+
+        console.log(`🛡️ [CADASTRO PENDENTE] ${username} (${name}) enviado para fila de aprovação da loja ${resolvedStoreId}`);
+
         res.status(200).json({
             success: true,
-            message: "Cadastro realizado com sucesso.",
+            pendingApproval: true,
+            message: "Cadastro enviado com sucesso! Aguarde a aprovação do Gerente da sua loja na aba Acessos para liberar seu login.",
             roleAtribuido: finalRole,
             storeId: resolvedStoreId,
             storeName: matchedStore?.name || resolvedStoreId
         });
     } catch (error) {
         console.error("Erro ao efetivar cadastro:", error);
-        res.status(500).json({ error: "Erro interno ao salvar o usuário." });
+        res.status(500).json({ error: "Erro interno ao salvar o pedido de cadastro." });
     }
 };
 

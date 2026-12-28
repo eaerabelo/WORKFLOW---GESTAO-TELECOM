@@ -23,11 +23,28 @@ import {
   Sparkles,
   Smartphone,
   Flame,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Copy,
+  Check,
+  XCircle,
+  RefreshCw,
+  Ticket,
+  Clock,
+  UserCheck,
+  UserX
 } from "lucide-react";
 import toast from "react-hot-toast";
 import "../styles/Acessos/AcessoStyle.css";
-import { apiSaveUser, apiDeleteUser, apiUnlockCofre } from "../services/acessosService.js";
+import {
+  apiSaveUser,
+  apiDeleteUser,
+  apiUnlockCofre,
+  apiGetSecurityDashboard,
+  apiCreateStoreInvite,
+  apiRevokeStoreInvite,
+  apiApprovePendingUser,
+  apiRejectPendingUser
+} from "../services/acessosService.js";
 
 // MATRIZ OFICIAL DE CREDENCIAMENTO E GOVERNANÇA TELECOM
 const MAPA_PERMISSOES = {
@@ -269,7 +286,106 @@ export function Acessos({
   }, [isModalOpen]);
 
   // Validação de Gerente
-  const isUserGerente = isGerente || globalUser?.role === "GERENTE";
+  const isUserGerente = isGerente || globalUser?.role === "GERENTE" || globalUser?.role === "DESENVOLVEDOR";
+
+  // Estados da Blindagem (Convites Temporários, Fila de Aprovação e Alertas)
+  const [securityLoading, setSecurityLoading] = useState(false);
+  const [storeInvites, setStoreInvites] = useState([]);
+  const [pendingUsers, setPendingUsers] = useState([]);
+  const [securityLogs, setSecurityLogs] = useState([]);
+  const [inviteHours, setInviteHours] = useState(24);
+  const [inviteMaxUses, setInviteMaxUses] = useState(1);
+  const [creatingInvite, setCreatingInvite] = useState(false);
+  const [copiedInviteCode, setCopiedInviteCode] = useState(null);
+  const [processingPendingUser, setProcessingPendingUser] = useState(null);
+
+  const loadSecurityDashboard = async () => {
+    if (!isUserGerente) return;
+    setSecurityLoading(true);
+    try {
+      const data = await apiGetSecurityDashboard();
+      if (data?.success) {
+        setStoreInvites(Array.isArray(data.invites) ? data.invites : []);
+        setPendingUsers(Array.isArray(data.pendingUsers) ? data.pendingUsers : []);
+        setSecurityLogs(Array.isArray(data.securityLogs) ? data.securityLogs : []);
+      }
+    } catch (err) {
+      console.warn("Aviso ao carregar painel de blindagem:", err?.message || err);
+    } finally {
+      setSecurityLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isUserGerente) {
+      loadSecurityDashboard();
+    }
+  }, [isUserGerente]);
+
+  const handleGenerateInvite = async () => {
+    setCreatingInvite(true);
+    try {
+      const res = await apiCreateStoreInvite({ hoursValid: Number(inviteHours), maxUses: Number(inviteMaxUses) });
+      if (res?.invite?.code) {
+        toast.success(`Código de convite gerado: ${res.invite.code}`);
+        await loadSecurityDashboard();
+      }
+    } catch (err) {
+      toast.error(err?.message || "Erro ao gerar código de convite.");
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleCopyInvite = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedInviteCode(code);
+      toast.success(`Convite ${code} copiado!`);
+      setTimeout(() => setCopiedInviteCode(null), 2000);
+    } catch (_) {
+      toast.error("Não foi possível copiar automaticamente.");
+    }
+  };
+
+  const handleRevokeInvite = async (code) => {
+    try {
+      await apiRevokeStoreInvite(code);
+      toast.success(`Convite ${code} revogado.`);
+      await loadSecurityDashboard();
+    } catch (err) {
+      toast.error(err?.message || "Erro ao revogar convite.");
+    }
+  };
+
+  const handleApprovePending = async (username) => {
+    setProcessingPendingUser(username);
+    try {
+      const res = await apiApprovePendingUser(username);
+      if (res?.usersDB) {
+        setUsersDB(res.usersDB);
+      }
+      toast.success(res?.message || `Cadastro de ${username} aprovado!`);
+      await loadSecurityDashboard();
+    } catch (err) {
+      toast.error(err?.message || "Erro ao aprovar cadastro.");
+    } finally {
+      setProcessingPendingUser(null);
+    }
+  };
+
+  const handleRejectPending = async (username) => {
+    setProcessingPendingUser(username);
+    try {
+      const res = await apiRejectPendingUser(username);
+      toast.success(res?.message || `Cadastro de ${username} recusado.`);
+      await loadSecurityDashboard();
+    } catch (err) {
+      toast.error(err?.message || "Erro ao recusar cadastro.");
+    } finally {
+      setProcessingPendingUser(null);
+    }
+  };
 
   const handleUnlock = async (e) => {
     e.preventDefault();
@@ -487,7 +603,7 @@ export function Acessos({
           </div>
 
           {/* ABAS SUPERIORES */}
-          <div className="flex items-center gap-2 bg-neutral-800/90 dark:bg-neutral-900 p-1 rounded-xl border border-neutral-700 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 bg-neutral-800/90 dark:bg-neutral-900 p-1 rounded-xl border border-neutral-700 w-full sm:w-auto">
             <button
               onClick={() => setActiveTabSub("mapa")}
               className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
@@ -497,6 +613,24 @@ export function Acessos({
               }`}
             >
               <Shield size={15} /> Mapa de Credencial
+            </button>
+            <button
+              onClick={() => {
+                setActiveTabSub("blindagem");
+                loadSecurityDashboard();
+              }}
+              className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 relative ${
+                activeTabSub === "blindagem"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
+                  : "text-neutral-300 hover:text-white hover:bg-neutral-700/50"
+              }`}
+            >
+              <ShieldCheck size={15} /> Blindagem & Convites
+              {pendingUsers.length > 0 && (
+                <span className="ml-1 px-1.5 py-0.5 text-[10px] font-black rounded-full bg-[#E3000F] text-white animate-pulse">
+                  {pendingUsers.length}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setActiveTabSub("cofre")}
@@ -511,6 +645,317 @@ export function Acessos({
           </div>
         </div>
       </div>
+
+      {/* ALERTA RÁPIDO QUANDO HÁ CADASTROS PENDENTES FORA DA ABA BLINDAGEM */}
+      {activeTabSub !== "blindagem" && pendingUsers.length > 0 && (
+        <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <AlertTriangle size={18} />
+            </div>
+            <div>
+              <p className="text-xs font-black text-amber-900 dark:text-amber-200 uppercase tracking-wide">
+                {pendingUsers.length} {pendingUsers.length === 1 ? "novo cadastro aguardando" : "novos cadastros aguardando"} aprovação da Liderança
+              </p>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300/80">
+                Novos usuários só conseguem fazer login após sua aprovação manual na aba Blindagem &amp; Convites.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTabSub("blindagem");
+              loadSecurityDashboard();
+            }}
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black uppercase tracking-wider shrink-0 transition-colors cursor-pointer"
+          >
+            Revisar Pendentes
+          </button>
+        </div>
+      )}
+
+      {/* ABA BLINDAGEM & CONVITES */}
+      {activeTabSub === "blindagem" && (
+        <div className="acessos-content-area space-y-6">
+          {/* HEADER DA BLINDAGEM */}
+          <div className="rounded-2xl bg-gradient-to-r from-neutral-950 via-neutral-900 to-emerald-950/90 border border-emerald-700/40 p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-widest mb-2">
+                <ShieldCheck size={13} /> Proteção Ativa Contra Intrusos
+              </div>
+              <h3 className="text-lg sm:text-xl font-black text-white">
+                Blindagem da Loja: Convites, Aprovações &amp; Alertas
+              </h3>
+              <p className="text-xs text-neutral-300 mt-1 max-w-2xl">
+                Mesmo que alguém descubra o link e o código da loja, só consegue solicitar cadastro com um <strong>Código de Convite</strong> gerado aqui e só entra no sistema após <strong>sua aprovação manual</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadSecurityDashboard}
+              disabled={securityLoading}
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+            >
+              <RefreshCw size={14} className={securityLoading ? "animate-spin" : ""} />
+              Atualizar
+            </button>
+          </div>
+
+          {/* 1. FILA DE APROVAÇÃO PENDENTE */}
+          <div className="rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <UserCheck size={18} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-neutral-900 dark:text-white flex items-center gap-2">
+                    Fila de Aprovação de Novos Cadastros
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${pendingUsers.length > 0 ? "bg-[#E3000F] text-white" : "bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400"}`}>
+                      {pendingUsers.length}
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    Confira os dados do solicitante antes de liberar o acesso à loja.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {pendingUsers.length === 0 ? (
+              <div className="p-6 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-dashed border-neutral-200 dark:border-neutral-700 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                Nenhum cadastro pendente de aprovação no momento.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {pendingUsers.map((p) => (
+                  <div
+                    key={p.username}
+                    className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-black text-neutral-900 dark:text-white">{p.name}</span>
+                        <span className="px-2 py-0.5 rounded bg-neutral-900 dark:bg-neutral-800 text-white text-[10px] font-mono font-bold">
+                          {p.username}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 text-[10px] font-black uppercase">
+                          {p.role}
+                        </span>
+                        {p.inviteCode && (
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono font-bold">
+                            Convite: {p.inviteCode}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-neutral-600 dark:text-neutral-400 flex flex-wrap gap-x-4 gap-y-1">
+                        {p.email && <span>📧 {p.email}</span>}
+                        {p.phone && <span>📱 {p.phone}</span>}
+                        {p.ipAddress && <span>🌐 IP: {p.ipAddress}</span>}
+                        {p.createdAt && (
+                          <span>🕒 {new Date(p.createdAt).toLocaleString("pt-BR")}</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={processingPendingUser === p.username}
+                        onClick={() => handleApprovePending(p.username)}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <UserCheck size={14} /> Aprovar Acesso
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingPendingUser === p.username}
+                        onClick={() => handleRejectPending(p.username)}
+                        className="px-4 py-2 rounded-xl bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/30 text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <UserX size={14} /> Recusar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 2. GERADOR DE CÓDIGOS DE CONVITE TEMPORÁRIOS */}
+          <div className="rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <Ticket size={18} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-neutral-900 dark:text-white">
+                    Códigos de Convite Temporários da Loja
+                  </h4>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    Gere um código exclusivo e entregue ao novo colaborador para liberar a tela de cadastro.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={inviteHours}
+                  onChange={(e) => setInviteHours(Number(e.target.value))}
+                  className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-800 dark:text-neutral-200 outline-none"
+                >
+                  <option value={6}>Validade: 6 horas</option>
+                  <option value={24}>Validade: 24 horas</option>
+                  <option value={48}>Validade: 48 horas</option>
+                  <option value={168}>Validade: 7 dias</option>
+                </select>
+                <select
+                  value={inviteMaxUses}
+                  onChange={(e) => setInviteMaxUses(Number(e.target.value))}
+                  className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-800 dark:text-neutral-200 outline-none"
+                >
+                  <option value={1}>1 uso (Individual)</option>
+                  <option value={3}>Até 3 usos</option>
+                  <option value={5}>Até 5 usos</option>
+                  <option value={10}>Até 10 usos</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleGenerateInvite}
+                  disabled={creatingInvite}
+                  className="px-4 py-2 rounded-xl bg-[#E3000F] hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shadow-red-600/20 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {creatingInvite ? <Loader2 size={14} className="animate-spin" /> : <Ticket size={14} />}
+                  Gerar Convite
+                </button>
+              </div>
+            </div>
+
+            {storeInvites.length === 0 ? (
+              <div className="p-6 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-dashed border-neutral-200 dark:border-neutral-700 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                Nenhum código de convite gerado ainda. Clique em <strong>Gerar Convite</strong> quando um novo colaborador precisar se cadastrar.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {storeInvites.map((inv) => (
+                  <div
+                    key={inv.code}
+                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                      inv.active
+                        ? "bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50"
+                        : "bg-neutral-50 dark:bg-neutral-800/30 border-neutral-200 dark:border-neutral-800 opacity-70"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-black tracking-wider text-neutral-900 dark:text-white">
+                          {inv.code}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                            inv.active
+                              ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                              : "bg-neutral-300 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400"
+                          }`}
+                        >
+                          {inv.statusLabel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span>Usos: <strong>{inv.usesCount}/{inv.maxUses}</strong></span>
+                        <span className="flex items-center gap-1">
+                          <Clock size={11} /> Expira: {inv.expiresAt ? new Date(inv.expiresAt).toLocaleString("pt-BR") : "—"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {inv.active && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyInvite(inv.code)}
+                            title="Copiar código"
+                            className="p-2 rounded-lg bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:border-emerald-500 transition-colors cursor-pointer"
+                          >
+                            {copiedInviteCode === inv.code ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeInvite(inv.code)}
+                            title="Revogar convite"
+                            className="p-2 rounded-lg bg-red-500/10 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/20 transition-colors cursor-pointer"
+                          >
+                            <XCircle size={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 3. ALERTAS DE SEGURANÇA RECENTES */}
+          <div className="rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-red-500/10 text-[#E3000F] flex items-center justify-center">
+                <ShieldAlert size={18} />
+              </div>
+              <div>
+                <h4 className="text-sm font-black text-neutral-900 dark:text-white">
+                  Alertas &amp; Auditoria de Segurança da Loja
+                </h4>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Tentativas bloqueadas, novos pedidos de cadastro e ações de aprovação ficam registrados aqui com IP e horário.
+                </p>
+              </div>
+            </div>
+
+            {securityLogs.length === 0 ? (
+              <div className="p-5 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-dashed border-neutral-200 dark:border-neutral-700 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                Nenhum evento de segurança registrado ainda.
+              </div>
+            ) : (
+              <div className="divide-y divide-neutral-100 dark:divide-neutral-800 max-h-72 overflow-y-auto">
+                {securityLogs.map((log) => {
+                  const isAlert = log.evento === "CONVITE_INVALIDO" || log.evento === "LOJA_INVALIDA" || log.evento === "CADASTRO_RECUSADO";
+                  return (
+                    <div key={log.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0 mt-0.5 ${
+                            isAlert
+                              ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                              : log.evento === "CADASTRO_PENDENTE"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {log.evento}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-neutral-800 dark:text-neutral-200 font-medium break-words">
+                            {log.detalhes}
+                          </p>
+                          <p className="text-[10px] text-neutral-400 mt-0.5">
+                            {log.username ? `Usuário: ${log.username} • ` : ""}
+                            {log.ipAddress ? `IP: ${log.ipAddress}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-neutral-400 shrink-0 font-mono">
+                        {log.createdAt ? new Date(log.createdAt).toLocaleString("pt-BR") : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ABA 1: MAPA DE CREDENCIAL */}
       {activeTabSub === "mapa" && (
