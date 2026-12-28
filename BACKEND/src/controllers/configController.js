@@ -1,6 +1,7 @@
 import oracledb from 'oracledb';
 import { getOracleConnection } from '../config/oracle.js';
 import { findStore, resolveCanonicalStoreId } from '../config/stores.js';
+import { broadcastPush } from '../services/webPushService.js';
 // O QUE FAZ : Busca as configuracoes na tabela CONFIGURACOES e os usuarios na tabela USUARIOS
 export const getConfig = async (req, res) => {
     let conn;
@@ -126,9 +127,11 @@ export const syncConfig = async (req, res) => {
             { storeId }
         );
         const mergedUserPreferences = {};
+        let parsedExistingDoc = null;
         if (existingRes.rows.length > 0 && existingRes.rows[0].DOCUMENT_DATA) {
             try {
                 const existingDoc = JSON.parse(existingRes.rows[0].DOCUMENT_DATA);
+                parsedExistingDoc = existingDoc;
                 if (existingDoc.profilesDB && !configData.profilesDB) {
                     configData.profilesDB = existingDoc.profilesDB;
                 }
@@ -202,6 +205,46 @@ export const syncConfig = async (req, res) => {
         // O QUE FAZ : Emite um evento para atualizar as configuracoes
         const io = req.app.get('io');
         if (io) io.emit('config-atualizada', storeId);
+
+        // Espelha em 2º plano (Web Push) quando a Gestão atualiza Metas ou Tabela de Preços
+        try {
+            if (parsedExistingDoc) {
+                const prevGoals = parsedExistingDoc.goalsDB || {};
+                const nextGoals = configData.goalsDB || {};
+                const updatedGoalMonth = Object.keys(nextGoals).find((m) => {
+                    const nextTs = Number(nextGoals[m]?.lastUpdated || 0);
+                    const prevTs = Number(prevGoals[m]?.lastUpdated || 0);
+                    return nextTs > 0 && nextTs > prevTs;
+                });
+                if (updatedGoalMonth) {
+                    broadcastPush({
+                        storeId,
+                        payload: {
+                            title: 'Novas Metas Definidas!',
+                            body: 'O espelho de metas para o mês foi atualizado pela Gestão.',
+                            tag: `metas-${nextGoals[updatedGoalMonth].lastUpdated}`,
+                            url: '/',
+                            targetTab: 'GESTÃO'
+                        }
+                    }).catch(() => {});
+                }
+
+                const nextPricingTs = Number(configData.pricingData?.lastUpdated || 0);
+                const prevPricingTs = Number(parsedExistingDoc.pricingData?.lastUpdated || 0);
+                if (nextPricingTs > 0 && nextPricingTs > prevPricingTs) {
+                    broadcastPush({
+                        storeId,
+                        payload: {
+                            title: 'Tabela de Preços Atualizada!',
+                            body: 'Os planos e valores foram atualizados pela Gestão.',
+                            tag: `pricing-${nextPricingTs}`,
+                            url: '/',
+                            targetTab: 'VENDA'
+                        }
+                    }).catch(() => {});
+                }
+            }
+        } catch (_) {}
        
         res.json({ success: true, message: 'Configuracoes sincronizadas na Oracle!' });
     } catch (error) {

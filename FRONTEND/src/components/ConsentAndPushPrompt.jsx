@@ -165,41 +165,32 @@ export const ConsentAndPushPrompt = ({ globalUser }) => {
         setPushDismissed(true);
     };
 
-    // Pop-up flutuante de notificação recebida em tempo real (com imagem do sistema)
+    // Pop-up flutuante limpo de notificação recebida em tempo real (sem banner grande)
     const renderLivePopup = () => {
         if (!livePopupNotif) return null;
         return (
             <div className="fixed top-4 left-3 right-3 sm:left-auto sm:right-5 sm:top-5 z-[90] sm:max-w-sm animate-fade-in no-print">
-                <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
-                    <div className="relative h-28 w-full bg-neutral-950 overflow-hidden">
-                        <img
-                            src={livePopupNotif.image}
-                            alt="WorkFlow Notificação"
-                            className="w-full h-full object-cover"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => setLivePopupNotif(null)}
-                            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center transition-colors"
-                            aria-label="Fechar notificação"
-                        >
-                            <X size={14} />
-                        </button>
-                        <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-full bg-[#E3000F] text-white text-[9.5px] font-black uppercase tracking-wider shadow">
-                            Alerta WorkFlow
-                        </span>
-                    </div>
-                    <div className="p-3.5">
-                        <div className="flex items-start gap-2.5">
-                            <img src="/pwa-192x192.png" alt="WorkFlow" className="w-8 h-8 rounded-lg border border-neutral-200 dark:border-neutral-700 shrink-0" />
-                            <div className="min-w-0 flex-1">
-                                <h4 className="text-xs sm:text-sm font-black text-neutral-900 dark:text-white leading-tight">
-                                    {livePopupNotif.title}
-                                </h4>
-                                <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-snug">
-                                    {livePopupNotif.body}
-                                </p>
+                <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-2xl border-l-4 border-[#E3000F] border-y border-r border-neutral-200 dark:border-neutral-800 p-4">
+                    <div className="flex items-start gap-3">
+                        <img src="/pwa-192x192.png" alt="WorkFlow" className="w-9 h-9 rounded-xl border border-neutral-200 dark:border-neutral-700 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[9.5px] font-black uppercase tracking-wider text-[#E3000F]">Alerta WorkFlow</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setLivePopupNotif(null)}
+                                    className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+                                    aria-label="Fechar notificação"
+                                >
+                                    <X size={15} />
+                                </button>
                             </div>
+                            <h4 className="text-xs sm:text-sm font-black text-neutral-900 dark:text-white leading-tight mt-0.5">
+                                {livePopupNotif.title}
+                            </h4>
+                            <p className="text-[11px] text-neutral-600 dark:text-neutral-300 mt-1 leading-snug">
+                                {livePopupNotif.body}
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -275,14 +266,13 @@ export const ConsentAndPushPrompt = ({ globalUser }) => {
                             <button type="button" onClick={handleDismissPush} className="text-white/75 hover:text-white"><X size={16} /></button>
                         </div>
                         <div className="p-5 space-y-3">
-                            <img src="/workflow-notif-banner.jpg" alt="WorkFlow" className="w-full h-32 object-cover rounded-2xl border border-neutral-200 dark:border-neutral-800" />
                             <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                                No iPhone/iPad, para receber notificações em <strong>pop-up</strong> e manter o <strong>uso em segundo plano</strong> mesmo com o app fechado:
+                                No iPhone/iPad, para receber as notificações do sistema em <strong>pop-up</strong> e manter o <strong>uso em segundo plano</strong> mesmo com o app fechado:
                             </p>
                             <ol className="text-xs text-neutral-700 dark:text-neutral-200 space-y-1.5 list-decimal list-inside font-semibold">
                                 <li>Toque no ícone <Share size={12} className="inline mx-0.5 text-[#E3000F]" /> <strong>Compartilhar</strong> na barra do Safari.</li>
                                 <li>Selecione <strong>Adicionar à Tela de Início</strong>.</li>
-                                <li>Abra o WorkFlow pelo novo ícone e toque em <strong>Permitir Notificações</strong>.</li>
+                                <li>Abra o WorkFlow pelo novo ícone e toque em <strong>Permitir Uso em 2º Plano</strong>.</li>
                             </ol>
                             <button
                                 type="button"
@@ -332,40 +322,30 @@ export const ConsentAndPushPrompt = ({ globalUser }) => {
                     </div>
 
                     <div className="p-5 space-y-4">
-                        {/* Prévia visual do banner que aparece nos pop-ups */}
-                        <div className="relative rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-sm bg-neutral-950">
-                            <img
-                                src="/workflow-notif-banner.jpg"
-                                alt="WorkFlow — Notificações em Segundo Plano"
-                                className="w-full h-32 object-cover"
-                            />
-                            <div className="absolute bottom-2 left-2.5 px-2.5 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-md border border-white/15">
-                                <Zap size={11} className="text-amber-400" />
-                                Funciona mesmo com a janela fechada
+                        <div className="flex items-start gap-3">
+                            <img src="/pwa-192x192.png" alt="WorkFlow" className="w-11 h-11 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-sm shrink-0" />
+                            <div>
+                                <h4 className="text-sm font-black text-neutral-900 dark:text-white leading-tight">
+                                    Permitir uso em segundo plano neste {isMobile ? 'celular' : 'computador'}?
+                                </h4>
+                                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed">
+                                    Receba em <strong>pop-up</strong> as mesmas notificações do sistema (campanhas, metas, parciais, UR e atualizações) mesmo com a janela fechada ou sem ter feito login no dia.
+                                </p>
                             </div>
-                        </div>
-
-                        <div>
-                            <h4 className="text-sm font-black text-neutral-900 dark:text-white">
-                                Deseja permitir o uso em segundo plano neste {isMobile ? 'celular' : 'computador'}?
-                            </h4>
-                            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed">
-                                Assim você receberá notificações em <strong>pop-up</strong> com a imagem do WorkFlow diretamente no sistema operacional, mesmo sem abrir o aplicativo ou fazer login no dia.
-                            </p>
                         </div>
 
                         <div className="space-y-2 bg-neutral-50 dark:bg-neutral-800/60 p-3 rounded-2xl border border-neutral-200/80 dark:border-neutral-700/70">
                             <div className="flex items-center gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-200">
                                 <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                                <span>Notificações em Pop-up na tela (Desktop e Celular)</span>
+                                <span>Notificações em Pop-up no Desktop e Celular</span>
                             </div>
                             <div className="flex items-center gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-200">
                                 <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                                <span>Execução em 2º plano protegida pelo servidor WorkFlow</span>
+                                <span>Funciona em 2º plano mesmo com o aplicativo fechado</span>
                             </div>
                             <div className="flex items-center gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-200">
                                 <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                                <span>Armazenamento persistente & criptografia VAPID</span>
+                                <span>Disparo protegido exclusivamente pelo servidor WorkFlow</span>
                             </div>
                         </div>
 

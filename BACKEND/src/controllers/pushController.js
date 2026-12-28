@@ -135,8 +135,7 @@ export const sendSelfTestPushController = async (req, res) => {
             usernames: [username],
             payload: {
                 title: 'WorkFlow — Notificações Ativadas! 🔔',
-                body: 'Seu dispositivo está pronto para receber alertas mesmo com o aplicativo fechado.',
-                image: '/workflow-notif-banner.jpg',
+                body: 'Seu dispositivo está pronto para receber as notificações do sistema mesmo com o aplicativo fechado.',
                 tag: `wf-test-${username}`,
                 url: '/',
                 targetTab: 'INÍCIO'
@@ -179,7 +178,6 @@ export const broadcastPushController = async (req, res) => {
             payload: {
                 title,
                 body,
-                image: '/workflow-notif-banner.jpg',
                 tag: `wf-broadcast-${Date.now()}`,
                 url: url || '/',
                 targetTab: targetTab || 'INÍCIO',

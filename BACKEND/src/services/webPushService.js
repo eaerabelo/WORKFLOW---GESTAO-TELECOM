@@ -190,8 +190,6 @@ export const sanitizePushPayload = (raw = {}) => {
     const body = stripTags(raw.body || 'Você tem uma nova atualização no WorkFlow.').slice(0, 280);
     const rawUrl = String(raw.url || '/').trim();
     const safeUrl = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl.slice(0, 150) : '/';
-    const rawImage = String(raw.image || '/workflow-notif-banner.jpg').trim();
-    const safeImage = ALLOWED_PUSH_IMAGES.has(rawImage) ? rawImage : '/workflow-notif-banner.jpg';
     const safeTag = stripTags(raw.tag || `wf-bg-${Date.now()}`).slice(0, 80);
     const safeTab = raw.targetTab ? stripTags(raw.targetTab).slice(0, 40) : null;
 
@@ -200,7 +198,6 @@ export const sanitizePushPayload = (raw = {}) => {
         body,
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
-        image: safeImage,
         tag: safeTag,
         url: safeUrl,
         targetTab: safeTab,
@@ -359,23 +356,35 @@ export const broadcastPush = async ({ payload, storeId = null, usernames = null,
 /**
  * Executa disparo agendado de forma idempotente (evita duplicidade em caso de restart PM2).
  */
-export const dispatchScheduledPushOnce = async (slotKey, payload) => {
+export const dispatchScheduledPushOnce = async (slotKey, payload, filter = {}) => {
     const alreadySent = await runSerialized(async () => {
         const state = await loadSubsState();
         if (state.sentLog && state.sentLog[slotKey]) return true;
         state.sentLog = state.sentLog || {};
         state.sentLog[slotKey] = new Date().toISOString();
-        // Limpa chaves antigas (mantém últimas 120 entradas)
+        // Limpa chaves antigas (mantém últimas 150 entradas)
         const keys = Object.keys(state.sentLog);
-        if (keys.length > 120) {
-            keys.slice(0, keys.length - 120).forEach((k) => delete state.sentLog[k]);
+        if (keys.length > 150) {
+            keys.slice(0, keys.length - 150).forEach((k) => delete state.sentLog[k]);
         }
         await writeConfigDoc(PUSH_SUBS_STORE_ID, state);
         return false;
     });
 
     if (alreadySent) return { skipped: true };
-    return broadcastPush({ payload });
+    return broadcastPush({ payload, ...filter });
+};
+
+/**
+ * Retorna a lista única de lojas que possuem dispositivos inscritos no Web Push.
+ */
+export const getSubscribedStoreIds = async () => {
+    const state = await loadSubsState();
+    const set = new Set();
+    state.subscriptions.forEach((s) => {
+        if (s?.storeId && s.storeId !== 'DEFAULT') set.add(s.storeId);
+    });
+    return Array.from(set);
 };
 
 /**
@@ -391,9 +400,8 @@ export const announceNewVersionIfNeeded = async (systemVersion) => {
 
         const res = await broadcastPush({
             payload: {
-                title: `WorkFlow ${systemVersion} — Nova Atualização!`,
-                body: 'Novidades já prontas e rodando na plataforma. Toque para conferir o novo painel e recursos.',
-                image: '/workflow-notif-banner.jpg',
+                title: `Nova Atualização WorkFlow ${systemVersion}!`,
+                body: 'Novidades já prontas e rodando na plataforma. Toque para conferir.',
                 tag: `wf-release-${systemVersion}`,
                 url: '/',
                 targetTab: 'INÍCIO',

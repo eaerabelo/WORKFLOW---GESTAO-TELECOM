@@ -182,7 +182,6 @@ export const dispatchNativeNotification = async (notif, force = false) => {
         body: payload.body,
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
-        image: notif.image || '/workflow-notif-banner.jpg',
         tag: payload.tag,
         renotify: true,
         requireInteraction: payload.requireInteraction,
@@ -193,7 +192,7 @@ export const dispatchNativeNotification = async (notif, force = false) => {
     }
 
     if (reg && reg.active) {
-      reg.active.postMessage({ type: 'SHOW_NOTIFICATION', payload: { ...payload, image: notif.image || '/workflow-notif-banner.jpg' } });
+      reg.active.postMessage({ type: 'SHOW_NOTIFICATION', payload });
       return true;
     }
 
@@ -201,7 +200,6 @@ export const dispatchNativeNotification = async (notif, force = false) => {
     new Notification(payload.title, {
       body: payload.body,
       icon: '/pwa-192x192.png',
-      image: notif.image || '/workflow-notif-banner.jpg',
       tag: payload.tag
     });
     return true;

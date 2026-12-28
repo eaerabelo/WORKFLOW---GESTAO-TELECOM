@@ -1,7 +1,7 @@
 // Service Worker Oficial — WorkFlow Gestão Telecom
 // Suporte para instalação PWA (Desktop, Android e iOS/iPhone) e Notificações Nativas em Segundo Plano
 
-const CACHE_NAME = 'workflow-pwa-v5';
+const CACHE_NAME = 'workflow-pwa-v6';
 const PENDING_NOTIFS_QUEUE = [];
 
 let isUpgradeInstall = false;
@@ -44,15 +44,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Função central para exibir notificação pop-up nativa do sistema operacional em 1º ou 2º plano (com imagem do sistema)
+// Função central para exibir notificação pop-up nativa do sistema operacional em 1º ou 2º plano
 const showNativeOsNotification = (data = {}) => {
   const title = data.title || 'WorkFlow — Gestão Telecom';
-  const rawImage = typeof data.image === 'string' && data.image.startsWith('/') ? data.image : '/workflow-notif-banner.jpg';
   const options = {
     body: data.body || 'Você tem uma nova atualização no sistema.',
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
-    image: rawImage,
     tag: data.tag || `wf-notif-${Date.now()}`,
     renotify: true,
     requireInteraction: data.requireInteraction !== false,
@@ -72,9 +70,9 @@ self.addEventListener('message', (event) => {
   if (!event.data) return;
 
   if (event.data.type === 'SHOW_NOTIFICATION') {
-    const { title, body, tag, url, targetTab, requireInteraction, image } = event.data.payload || {};
+    const { title, body, tag, url, targetTab, requireInteraction } = event.data.payload || {};
     event.waitUntil(
-      showNativeOsNotification({ title, body, tag, url, targetTab, requireInteraction, image })
+      showNativeOsNotification({ title, body, tag, url, targetTab, requireInteraction })
     );
   }
 
