@@ -161,24 +161,42 @@ const computePaddedBairroPolygon = (pointsLatLng, padDeg = 0.0022) => {
 const TILE_CONFIGS = {
     ruas: {
         label: 'Mapa de Ruas',
-        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 19
+        urls: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=pt-BR',
+            'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+        ],
+        attribution: '&copy; Esri &copy; OpenStreetMap',
+        maxNativeZoom: 18,
+        maxZoom: 19,
+        darkFilter: false
     },
     radar: {
         label: 'Radar Escuro',
-        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 19
+        urls: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=pt-BR',
+            'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+        ],
+        attribution: '&copy; Esri &copy; OpenStreetMap',
+        maxNativeZoom: 18,
+        maxZoom: 19,
+        darkFilter: true
     },
     satelite: {
         label: 'Satélite + Ruas',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        labelsUrl: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
+        urls: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=pt-BR'
+        ],
+        overlayUrls: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+        ],
         attribution: '&copy; Esri &copy; OpenStreetMap',
-        maxZoom: 19
+        maxNativeZoom: 18,
+        maxZoom: 19,
+        darkFilter: false
     }
 };
 
@@ -526,7 +544,7 @@ export function ReprovadosHeatMap({
         };
     }, []);
 
-    // Troca o estilo do mapa base (Ruas / Radar Escuro / Satélite)
+    // Troca o estilo do mapa base (Ruas / Radar Escuro / Satélite) com failover automático de CDN
     useEffect(() => {
         const map = mapInstanceRef.current;
         if (!map) return;
@@ -541,19 +559,53 @@ export function ReprovadosHeatMap({
         }
 
         const cfg = TILE_CONFIGS[mapStyle] || TILE_CONFIGS.ruas;
-        baseTileLayerRef.current = L.tileLayer(cfg.url, {
-            attribution: cfg.attribution,
-            subdomains: cfg.subdomains || 'abc',
-            maxZoom: cfg.maxZoom || 19
-        }).addTo(map);
+        let urlIndex = 0;
+        let errorCount = 0;
 
-        if (cfg.labelsUrl) {
-            labelTileLayerRef.current = L.tileLayer(cfg.labelsUrl, {
-                subdomains: 'abcd',
-                maxZoom: 19,
-                pane: 'shadowPane'
-            }).addTo(map);
+        const mountBaseLayer = (idx) => {
+            const targetUrl = cfg.urls[idx] || cfg.urls[0];
+            if (baseTileLayerRef.current) {
+                map.removeLayer(baseTileLayerRef.current);
+            }
+            const layer = L.tileLayer(targetUrl, {
+                attribution: cfg.attribution,
+                maxNativeZoom: cfg.maxNativeZoom || 18,
+                maxZoom: cfg.maxZoom || 19
+            });
+            layer.on('tileerror', () => {
+                errorCount += 1;
+                if (errorCount >= 3 && idx + 1 < cfg.urls.length && urlIndex === idx) {
+                    urlIndex = idx + 1;
+                    errorCount = 0;
+                    mountBaseLayer(urlIndex);
+                }
+            });
+            layer.addTo(map);
+            layer.bringToBack();
+            baseTileLayerRef.current = layer;
+        };
+
+        mountBaseLayer(0);
+
+        if (Array.isArray(cfg.overlayUrls) && cfg.overlayUrls.length > 0) {
+            const overlayGroup = L.layerGroup();
+            cfg.overlayUrls.forEach((oUrl) => {
+                L.tileLayer(oUrl, {
+                    maxNativeZoom: 18,
+                    maxZoom: 19,
+                    pane: 'shadowPane'
+                }).addTo(overlayGroup);
+            });
+            overlayGroup.addTo(map);
+            labelTileLayerRef.current = overlayGroup;
         }
+
+        setTimeout(() => {
+            if (mapInstanceRef.current) {
+                mapInstanceRef.current.invalidateSize();
+                drawThermalRef.current && drawThermalRef.current();
+            }
+        }, 60);
     }, [mapStyle]);
 
     // Enquadra todos os CEPs mapeados
@@ -1104,8 +1156,25 @@ export function ReprovadosHeatMap({
                     </div>
 
                     {/* VIEWPORT DO MAPA LEAFLET + CANVAS DE MANCHA AMARELA */}
-                    <div className="relative flex-1 min-h-[430px] rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-900">
-                        <div ref={mapContainerRef} className="w-full h-full min-h-[430px] z-10" />
+                    <style>{`
+                        .wf-leaflet-host .leaflet-container {
+                            width: 100% !important;
+                            height: 100% !important;
+                            background: ${mapStyle === 'radar' ? '#0f1117' : '#e5e7eb'} !important;
+                        }
+                        .wf-leaflet-host .leaflet-container img,
+                        .wf-leaflet-host .leaflet-container img.leaflet-tile {
+                            max-width: none !important;
+                            max-height: none !important;
+                        }
+                        .wf-radar-mode .leaflet-tile-pane {
+                            filter: invert(100%) hue-rotate(180deg) brightness(93%) contrast(96%) saturate(78%);
+                        }
+                    `}</style>
+                    <div
+                        className={`wf-leaflet-host ${mapStyle === 'radar' ? 'wf-radar-mode' : ''} relative flex-1 min-h-[450px] h-[480px] rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-900`}
+                    >
+                        <div ref={mapContainerRef} className="absolute inset-0 w-full h-full z-10" />
                         <canvas
                             ref={thermalCanvasRef}
                             className="pointer-events-none absolute inset-0 z-[405]"

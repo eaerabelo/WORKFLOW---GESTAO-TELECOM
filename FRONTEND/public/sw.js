@@ -1,7 +1,7 @@
 // Service Worker Oficial — WorkFlow Gestão Telecom
 // Suporte para instalação PWA (Desktop, Android e iOS/iPhone) e Notificações Nativas em Segundo Plano
 
-const CACHE_NAME = 'workflow-pwa-v6';
+const CACHE_NAME = 'workflow-pwa-v7';
 const PENDING_NOTIFS_QUEUE = [];
 
 let isUpgradeInstall = false;
