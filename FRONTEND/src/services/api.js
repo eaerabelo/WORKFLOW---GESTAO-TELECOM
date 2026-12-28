@@ -487,4 +487,25 @@ export const sendSelfTestPushAPI = async () => {
     return handleResponse(res);
 };
 
+// ============================================================================
+// TERMOS DE USO ENTERPRISE & TABELA USUARIOS_TERMO_CIENCIA
+// ============================================================================
+export const fetchTermsStatusAPI = async () => {
+    const res = await authFetch(`${API_URL}/api/auth/terms/status?_t=${Date.now()}`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' }
+    });
+    return handleResponse(res);
+};
+
+export const acceptTermsAPI = async ({ nome = '', email = '' } = {}) => {
+    const res = await authFetch(`${API_URL}/api/auth/terms/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ nome, email })
+    });
+    return handleResponse(res);
+};
+
+
 

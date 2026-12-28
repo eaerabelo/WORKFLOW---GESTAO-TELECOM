@@ -54,6 +54,7 @@ import { Campanha, checkHasNewCampanha } from './components/Campanha.jsx';
 import { Tutorial } from './components/Tutorial.jsx';
 import { Atualizacoes, CURRENT_WELCOME_VERSION } from './components/Atualizacoes.jsx';
 import { ConsentAndPushPrompt } from './components/ConsentAndPushPrompt.jsx';
+import { TermsAcceptanceGate } from './components/TermsAcceptanceGate.jsx';
 import { AreaLojas } from './components/AreaLojas.jsx';
 import { Retencao } from './components/Retencao.jsx';
 import { Profile } from './components/profile.jsx';
@@ -2185,6 +2186,9 @@ export default function App() {
       {isTutorialOpen && (
         <Tutorial onClose={() => setIsTutorialOpen(false)} defaultTab={activeTab} globalUser={globalUser} />
       )}
+
+      {/* TERMO DE CIÊNCIA ENTERPRISE OBRIGATÓRIO PARA USUÁRIOS JÁ CADASTRADOS */}
+      <TermsAcceptanceGate globalUser={globalUser} />
 
       {/* MODAL DE ATUALIZAÇÕES (NOVIDADES) EXTRAÍDO */}
       <Atualizacoes globalUser={globalUser} updateUserProfile={updateUserProfile} usersDB={usersDB} isBackendReady={isBackendReady} manualOpenCounter={manualUpdatesCounter} />

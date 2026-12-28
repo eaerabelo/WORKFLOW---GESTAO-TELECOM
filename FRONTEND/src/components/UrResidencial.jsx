@@ -60,9 +60,11 @@ const formatStoreDisplayName = () => {
 const formatPeriodoTexto = (agendamento) => {
     const ag = String(agendamento || '').trim().toUpperCase();
     if (ag === '08:00 A 12:00') return '08h as 12h';
+    if (ag === '13:00 A 16:00') return '13h as 16h';
+    if (ag === '16:00 A 19:00') return '16h as 19h';
     if (ag === '12:00 A 15:00') return '12h as 15h';
     if (ag === '15:00 A 18:00') return '15h as 18h';
-    if (!ag) return '12h as 15h';
+    if (!ag) return '13h as 16h';
     return ag.toLowerCase();
 };
 
@@ -108,7 +110,7 @@ export function UrResidencial({ salesData, setSalesData, globalUser, isGerente, 
         nomeCliente: '',
         celular: '',
         dataInstalacao: '',
-        agendamento: '12:00 A 15:00',
+        agendamento: '13:00 A 16:00',
         cep: '',
         logradouro: '',
         numero: '',
@@ -125,7 +127,7 @@ export function UrResidencial({ salesData, setSalesData, globalUser, isGerente, 
 
     // OPÇÕES TRAVADAS DO SISTEMA
     const STATUS_OPTIONS = ['PEND.DE INSTALAÇÃO', 'CONECTADO', 'CANCELADO'];
-    const AGENDAMENTO_OPTIONS = ['08:00 A 12:00', '12:00 A 15:00', '15:00 A 18:00'];
+    const AGENDAMENTO_OPTIONS = ['08:00 A 12:00', '13:00 A 16:00', '16:00 A 19:00'];
     const ACAO_OPTIONS = ['REAGENDADO', 'RETENÇÃO EM FALTA', 'DESISTIU'];
 
     const activeVendedoresOptions = Object.values(usersDB || {})
@@ -259,7 +261,7 @@ export function UrResidencial({ salesData, setSalesData, globalUser, isGerente, 
             nomeCliente: target.nomeCliente || '',
             celular: target.celular || target.cpf || '',
             dataInstalacao: target.dataInstalacao || '',
-            agendamento: target.agendamento || '12:00 A 15:00',
+            agendamento: target.agendamento || '13:00 A 16:00',
             cep: target.cepInstalacao || '',
             logradouro: target.logradouroInstalacao || '',
             numero: target.numeroInstalacao || '',

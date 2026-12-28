@@ -26,7 +26,8 @@ import pushRoutes from './src/routes/pushRoutes.js';
 import profileRoutes from './src/controllers/profile.js';
 import helpRoutes from './src/controllers/help.js';
 import { SYSTEM_VERSION } from './src/controllers/updatesController.js';
-import { ensureVapidKeys, announceNewVersionIfNeeded } from './src/services/webPushService.js';
+import { ensureVapidKeys, announceNewVersionIfNeeded, dispatchScheduledPushOnce } from './src/services/webPushService.js';
+import { ensureTermoCienciaTable, CURRENT_TERMS_VERSION } from './src/services/termsService.js';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { requireAuth } from './src/middlewares/authMiddleware.js';
@@ -315,8 +316,16 @@ httpServer.listen(PORT, () => {
     console.log(`👉 Teste acessando: http://localhost:${PORT}/api/status`);
     initOraclePool()
         .then(() => runDatabaseIntegritySync())
+        .then(() => ensureTermoCienciaTable())
         .then(() => ensureVapidKeys())
         .then(() => announceNewVersionIfNeeded(SYSTEM_VERSION))
+        .then(() => dispatchScheduledPushOnce(`terms_notice_${CURRENT_TERMS_VERSION}`, {
+            title: 'Termos de Uso Atualizados — Ciência Obrigatória',
+            body: 'Os Termos de Uso Enterprise do WorkFlow foram atualizados. Acesse o sistema para ler e registrar sua ciência.',
+            tag: `wf-terms-${CURRENT_TERMS_VERSION}`,
+            url: '/',
+            targetTab: 'INÍCIO'
+        }))
         .catch((err) => {
             console.error('⚠️ Falha no pré-aquecimento do Pool Oracle / Web Push (tentará sob demanda):', err?.message || err);
         });

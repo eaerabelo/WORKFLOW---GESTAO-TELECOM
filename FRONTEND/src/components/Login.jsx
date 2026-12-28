@@ -6,6 +6,7 @@ import { loginAPI, solicitarRecuperacaoAPI, resetarSenhaAPI, solicitarCadastroAP
 import wfLogo from '../assets/logo_WF.png';
 import desktopBg from '../assets/DESKTOP_PAGE.jpeg';
 import mobileBg from '../assets/MOBILE_PAGE.jpg';
+import { ENTERPRISE_TERMS_CLAUSES, CURRENT_TERMS_VERSION } from '../utils/termsEnterprise';
 
 /**
  * 1. COMPONENTE DA LOGO ANIMADA (Escrita e Desescrita Contínua)
@@ -1036,7 +1037,7 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                                             </div>
                                         </div>
 
-                                        {/* TERMOS DE USO E PRIVACIDADE */}
+                                        {/* TERMOS DE USO ENTERPRISE E CIÊNCIA */}
                                         <div className="pt-2 pb-1 border-t border-neutral-200 dark:border-white/10">
                                             <label className="flex items-start gap-2.5 cursor-pointer select-none">
                                                 <input
@@ -1044,18 +1045,18 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                                                     checked={acceptedTerms}
                                                     onChange={e => setAcceptedTerms(e.target.checked)}
                                                     required
-                                                    className="mt-0.5 w-4 h-4 rounded text-[#E3000F] focus:ring-[#E3000F] cursor-pointer"
+                                                    className="mt-0.5 w-4 h-4 rounded accent-[#E3000F] text-[#E3000F] focus:ring-[#E3000F] cursor-pointer shrink-0"
                                                 />
-                                                <span className="text-xs text-neutral-600 dark:text-neutral-300 leading-tight">
-                                                    Li e declaro estar ciente dos{' '}
+                                                <span className="text-[11px] text-neutral-600 dark:text-neutral-300 leading-snug">
+                                                    Li e concordo com os{' '}
                                                     <button
                                                         type="button"
                                                         onClick={(e) => { e.preventDefault(); setShowTermsModal(true); }}
                                                         className="font-bold text-[#E3000F] hover:underline inline cursor-pointer"
                                                     >
-                                                        Termos de Uso e Privacidade
-                                                    </button>{' '}
-                                                    do sistema.
+                                                        Termos de Uso Enterprise ({CURRENT_TERMS_VERSION})
+                                                    </button>
+                                                    : ciente de que o uso é <strong>pessoal e não obrigatório</strong>, não representa nenhuma companhia, não envolve dados sensíveis e assumo responsabilidade pela minha senha.
                                                 </span>
                                             </label>
                                         </div>
@@ -1169,55 +1170,61 @@ export function Login({ usersDB, setUsersDB, onLogin, theme: propTheme, toggleTh
                 </div>
             </div>
 
-            {/* MODAL DE TERMOS DE USO E PRIVACIDADE */}
+            {/* MODAL DE TERMOS DE USO ENTERPRISE E CIÊNCIA */}
             {showTermsModal && (
-                <div className="fixed inset-0 bg-black/60 dark:bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fade-in">
-                    <div className="bg-white dark:bg-[#0b0d13] w-full max-w-lg rounded-3xl shadow-2xl border border-neutral-200 dark:border-white/15 p-6 flex flex-col max-h-[85vh] text-neutral-800 dark:text-white transition-all">
+                <div className="fixed inset-0 bg-black/65 dark:bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fade-in">
+                    <div className="bg-white dark:bg-[#0b0d13] w-full max-w-2xl rounded-3xl shadow-2xl border border-neutral-200 dark:border-white/15 p-5 sm:p-6 flex flex-col max-h-[88vh] text-neutral-800 dark:text-white transition-all">
                         <div className="flex items-center gap-3 pb-3 border-b border-neutral-200 dark:border-white/10">
                             <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-500/10 text-[#E3000F] border border-red-200 dark:border-red-500/30 flex items-center justify-center shrink-0">
-                                <FileText size={20} />
+                                <ShieldCheck size={20} />
                             </div>
                             <div>
-                                <h3 className="font-extrabold text-base text-neutral-900 dark:text-white">Termos de Uso e Política de Privacidade</h3>
-                                <p className="text-xs text-neutral-500 dark:text-neutral-400">WorkFlow Gestão Telecom • Versão 2.5.0</p>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h3 className="font-extrabold text-base text-neutral-900 dark:text-white">Termos de Uso Enterprise & Ciência</h3>
+                                    <span className="px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-500/15 text-[#E3000F] text-[10px] font-mono font-bold border border-red-200 dark:border-red-500/30">
+                                        {CURRENT_TERMS_VERSION}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-neutral-500 dark:text-neutral-400">Uso pessoal e não obrigatório • Sem vínculo com nenhuma companhia • Dados não sensíveis</p>
                             </div>
                         </div>
 
-                        <div className="overflow-y-auto scrollbar-thin py-4 space-y-3.5 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed pr-1">
-                            <div className="p-3.5 bg-neutral-50 dark:bg-white/[0.03] rounded-xl border border-neutral-200 dark:border-white/10">
-                                <h4 className="font-bold text-neutral-900 dark:text-white uppercase text-[11px] mb-1">1. Finalidade do Sistema</h4>
-                                <p>O WorkFlow é uma ferramenta operacional exclusiva para gestão comercial, acompanhamento de metas, controle de simcards, escala e suporte operacional das equipes autorizadas de telecomunicação.</p>
-                            </div>
-
-                            <div className="p-3.5 bg-neutral-50 dark:bg-white/[0.03] rounded-xl border border-neutral-200 dark:border-white/10">
-                                <h4 className="font-bold text-neutral-900 dark:text-white uppercase text-[11px] mb-1">2. Confidencialidade e Dados Pessoais (LGPD)</h4>
-                                <p>É estritamente vedado o uso das informações para fins alheios à operação. Dados cadastrais e de vendas são armazenados de forma criptografada em banco de dados seguro Oracle com hash Bcrypt e conformidade com a LGPD.</p>
-                            </div>
-
-                            <div className="p-3.5 bg-neutral-50 dark:bg-white/[0.03] rounded-xl border border-neutral-200 dark:border-white/10">
-                                <h4 className="font-bold text-neutral-900 dark:text-white uppercase text-[11px] mb-1">3. Responsabilidade do Usuário</h4>
-                                <p>A senha de acesso é individual e intransferível. O compartilhamento de credenciais ou simulação de dados acarretará suspensão imediata da conta e comunicação à liderança.</p>
-                            </div>
-
-                            <div className="p-3.5 bg-neutral-50 dark:bg-white/[0.03] rounded-xl border border-neutral-200 dark:border-white/10">
-                                <h4 className="font-bold text-neutral-900 dark:text-white uppercase text-[11px] mb-1">4. Auditoria e Rastreabilidade</h4>
-                                <p>Todas as ações (lançamentos de vendas, cópias de ICCID e edições de dados) são registradas com data, hora e matrícula do colaborador para integridade da operação.</p>
-                            </div>
+                        <div className="overflow-y-auto scrollbar-thin py-4 space-y-3 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed pr-1">
+                            {ENTERPRISE_TERMS_CLAUSES.map((clause) => (
+                                <div key={clause.num} className="p-3.5 bg-neutral-50 dark:bg-white/[0.03] rounded-xl border border-neutral-200 dark:border-white/10">
+                                    <h4 className="font-bold text-neutral-900 dark:text-white uppercase text-[11px] mb-1">
+                                        {clause.num}. {clause.title}
+                                    </h4>
+                                    <p>{clause.body}</p>
+                                </div>
+                            ))}
                         </div>
 
-                        <div className="pt-3 border-t border-neutral-200 dark:border-white/10 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setAcceptedTerms(true);
-                                    setShowTermsModal(false);
-                                    toast.success('Você deu o ciente nos Termos de Uso.');
-                                }}
-                                className="px-4 py-2.5 bg-gradient-to-r from-[#E3000F] to-red-700 text-white font-bold rounded-xl text-xs hover:from-red-600 hover:to-red-800 transition-all flex items-center gap-1.5 shadow-md shadow-red-600/30 active:scale-[0.98] cursor-pointer"
-                            >
-                                <CheckCircle size={15} />
-                                Estou Ciente e Concordo
-                            </button>
+                        <div className="pt-3 border-t border-neutral-200 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2">
+                            <span className="text-[10.5px] text-neutral-500 dark:text-neutral-400">
+                                Ao finalizar o cadastro, sua ciência será registrada na tabela <code className="font-mono font-bold">USUARIOS_TERMO_CIENCIA</code>.
+                            </span>
+                            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowTermsModal(false)}
+                                    className="px-3.5 py-2.5 rounded-xl text-xs font-bold text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-white border border-neutral-200 dark:border-white/10 cursor-pointer"
+                                >
+                                    Fechar
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setAcceptedTerms(true);
+                                        setShowTermsModal(false);
+                                        toast.success('Ciência dos Termos de Uso Enterprise marcada!');
+                                    }}
+                                    className="px-4 py-2.5 bg-gradient-to-r from-[#E3000F] to-red-700 text-white font-bold rounded-xl text-xs hover:from-red-600 hover:to-red-800 transition-all flex items-center gap-1.5 shadow-md shadow-red-600/30 active:scale-[0.98] cursor-pointer"
+                                >
+                                    <CheckCircle size={15} />
+                                    Estou Ciente e Concordo
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -6,6 +6,12 @@ import fs from 'fs';
 import { STORES, findStore } from '../config/stores.js';
 import { findColaboradorPreCadastro, vincularColaboradorAoCadastrar } from '../services/colaboradoresService.js';
 import { ensureStoreSpaceInDB } from '../services/storeSpaceService.js';
+import {
+    recordUserTermsAcceptance,
+    getUserTermsStatus,
+    listTermsAcceptances,
+    extractClientIp
+} from '../services/termsService.js';
 
 const validarSenha = (password) => {
     if (password.length < 8) return 'A senha deve ter no mínimo 8 caracteres.';
@@ -618,6 +624,22 @@ export const efetivarCadastro = async (req, res) => {
             console.error("Aviso: Falha ao sincronizar e-mail em COLABORADORES_BASE:", syncErr);
         }
 
+        // Registra permanentemente o Termo de Ciência e Aceite na tabela USUARIOS_TERMO_CIENCIA (Origem: CADASTRO)
+        try {
+            await recordUserTermsAcceptance({
+                username,
+                nome: name,
+                email: decoded.email,
+                storeId: resolvedStoreId,
+                role: finalRole,
+                origem: 'CADASTRO',
+                ipAddress: extractClientIp(req),
+                userAgent: req.headers['user-agent'] || ''
+            });
+        } catch (termoErr) {
+            console.warn('⚠️ Aviso: Falha ao gravar ciência de termos no cadastro:', termoErr?.message || termoErr);
+        }
+
         res.status(200).json({
             success: true,
             message: "Cadastro realizado com sucesso.",
@@ -682,4 +704,70 @@ export const logout = (req, res) => {
         sameSite: 'strict'
     });
     res.status(200).json({ success: true, message: 'Logout realizado com sucesso.' });
+};
+
+/**
+ * GET /api/auth/terms/status — Verifica se o usuário autenticado já registrou ciência na versão atual dos Termos Enterprise
+ */
+export const getTermsStatus = async (req, res) => {
+    try {
+        const username = req.user?.username;
+        if (!username) return res.status(401).json({ error: 'Usuário não autenticado.' });
+        const status = await getUserTermsStatus(username);
+        res.status(200).json(status);
+    } catch (error) {
+        console.error('Erro ao consultar status de ciência dos termos:', error);
+        res.status(500).json({ error: 'Erro ao consultar status dos Termos de Uso.' });
+    }
+};
+
+/**
+ * POST /api/auth/terms/accept — Grava ciência e aceite formal do usuário autenticado na tabela USUARIOS_TERMO_CIENCIA
+ */
+export const acceptTerms = async (req, res) => {
+    try {
+        const username = req.user?.username;
+        if (!username) return res.status(401).json({ error: 'Usuário não autenticado.' });
+
+        const record = await recordUserTermsAcceptance({
+            username,
+            nome: req.body?.nome || '',
+            email: req.body?.email || '',
+            storeId: req.user?.storeId || 'DEFAULT',
+            role: req.user?.role || 'VENDEDOR',
+            origem: 'LOGIN_ATIVO',
+            ipAddress: extractClientIp(req),
+            userAgent: req.headers['user-agent'] || ''
+        });
+
+        res.status(200).json({
+            success: true,
+            message: 'Ciência e aceite dos Termos de Uso registrados com sucesso.',
+            ...record
+        });
+    } catch (error) {
+        console.error('Erro ao registrar aceite dos termos:', error);
+        res.status(500).json({ error: 'Erro interno ao registrar ciência dos Termos de Uso.' });
+    }
+};
+
+/**
+ * GET /api/auth/terms/audit — Auditoria de ciência dos termos (exclusivo para liderança / desenvolvedor)
+ */
+export const getTermsAudit = async (req, res) => {
+    try {
+        const roleUpper = String(req.user?.role || '').trim().toUpperCase();
+        const isAllowed = ['DESENVOLVEDOR', 'GERENTE', 'COORDENADOR', 'DIRETOR', 'ADM', 'ADMINISTRAÇÃO'].some(
+            (r) => roleUpper === r || roleUpper.includes(r)
+        );
+        if (!isAllowed) {
+            return res.status(403).json({ error: 'Acesso restrito à liderança.' });
+        }
+        const isGlobal = roleUpper === 'DESENVOLVEDOR' || roleUpper.includes('DIRETOR') || roleUpper.includes('COORDENADOR');
+        const records = await listTermsAcceptances({ storeId: req.user?.storeId, isGlobal });
+        res.status(200).json({ total: records.length, records });
+    } catch (error) {
+        console.error('Erro ao listar auditoria de termos:', error);
+        res.status(500).json({ error: 'Erro ao consultar tabela USUARIOS_TERMO_CIENCIA.' });
+    }
 };

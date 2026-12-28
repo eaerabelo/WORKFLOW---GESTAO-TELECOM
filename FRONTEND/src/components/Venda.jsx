@@ -12,7 +12,7 @@ import ClaroContractForm from '../utils/contrato.jsx';
 const safeProdutos = Array.isArray(PRODUTOS) ? PRODUTOS : [];
 
 export const CATEGORIAS_VENDA = ['MÓVEL', 'RESIDENCIAL', 'APARELHO & OUTROS'];
-const AGENDAMENTO_HORARIOS = ['08:00 A 12:00', '12:00 A 15:00', '15:00 A 18:00'];
+const AGENDAMENTO_HORARIOS = ['08:00 A 12:00', '13:00 A 16:00', '16:00 A 19:00'];
 
 export const PRODUTOS_POR_CATEGORIA = {
     'MÓVEL': [
