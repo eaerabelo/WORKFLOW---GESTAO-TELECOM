@@ -4,6 +4,8 @@ import { AlertOctagon, Plus, Search, Calendar, Edit3, Trash2, X, Lock, MapPin, F
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 import { applyPhoneMask, getTodaySP } from '../utils/masks';
+import { geolocalizarCepsAPI } from '../services/api';
+import { ReprovadosHeatMap } from './ReprovadosHeatMap';
 
 export function Reprovados({ reprovadosData, setReprovadosData, globalUser, isGerente, isVendedor, usersDB = {}, globalMonth }) {
     const activeVendedores = Object.values(usersDB || {})
@@ -188,18 +190,27 @@ export function Reprovados({ reprovadosData, setReprovadosData, globalUser, isGe
         
         setFormData(prev => ({ ...prev, cep: formattedCep }));
 
-        // Integração Inteligente ViaCEP
+        // Integração Inteligente ViaCEP + Fallback BrasilAPI + Pré-mapeamento da Mancha Amarela
         if (cep.length === 8) {
             setIsFetchingCep(true);
+            let resolvedLogradouro = '';
             try {
                 const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
                 const data = await res.json();
-                if (!data.erro) {
+                if (data && !data.erro) {
                     if (data.uf === 'SP') {
-                        setFormData(prev => ({ ...prev, logradouro: `${data.logradouro} - ${data.bairro}, ${data.localidade}/SP` }));
+                        resolvedLogradouro = `${data.logradouro} - ${data.bairro}, ${data.localidade}/SP`;
                     } else {
                         toast.error('O CEP informado não pertence ao Estado de São Paulo.');
-                        setFormData(prev => ({ ...prev, logradouro: `${data.logradouro} - ${data.localidade}/${data.uf}` }));
+                        resolvedLogradouro = `${data.logradouro} - ${data.bairro ? `${data.bairro}, ` : ''}${data.localidade}/${data.uf}`;
+                    }
+                    setFormData(prev => ({ ...prev, logradouro: resolvedLogradouro }));
+                } else {
+                    const brRes = await fetch(`https://brasilapi.com.br/api/cep/v2/${cep}`);
+                    if (brRes.ok) {
+                        const brData = await brRes.json();
+                        resolvedLogradouro = `${brData.street || ''} - ${brData.neighborhood || ''}, ${brData.city || ''}/${brData.state || 'SP'}`.replace(/^ - /, '');
+                        setFormData(prev => ({ ...prev, logradouro: resolvedLogradouro }));
                     }
                 }
             } catch (err) {
@@ -207,6 +218,19 @@ export function Reprovados({ reprovadosData, setReprovadosData, globalUser, isGe
             } finally {
                 setIsFetchingCep(false);
             }
+
+            // Pré-aquece o cache Oracle + localStorage com o traçado da rua/bairro
+            geolocalizarCepsAPI([{ cep, logradouro: resolvedLogradouro }])
+                .then((geoRes) => {
+                    if (geoRes?.locations?.[cep]) {
+                        try {
+                            const cur = JSON.parse(localStorage.getItem('wf_cep_geocache_v1') || '{}');
+                            cur[cep] = geoRes.locations[cep];
+                            localStorage.setItem('wf_cep_geocache_v1', JSON.stringify(cur));
+                        } catch (_) {}
+                    }
+                })
+                .catch(() => {});
         }
     };
 
@@ -377,7 +401,18 @@ export function Reprovados({ reprovadosData, setReprovadosData, globalUser, isGe
                                                     <td className="px-4 py-3"><span className="bg-red-50 dark:bg-red-900/20 text-[#E3000F] border border-red-100 dark:border-red-900/30 px-2 py-1 rounded text-[10px] font-bold tracking-wider uppercase">{item.motivo}</span></td>
                                                     <td className="px-4 py-3 text-neutral-800 dark:text-neutral-200">{item.cliente}</td>
                                                     <td className="px-4 py-3 font-mono text-neutral-500 dark:text-neutral-400">{item.celular || item.cpf || '-'}</td>
-                                                    <td className="px-4 py-3 font-mono text-neutral-600 dark:text-neutral-400 font-bold">{item.cep}</td>
+                                                    <td
+                                                        onClick={() => {
+                                                            if (item.cep) {
+                                                                setSelectedHeatCep(item.cep);
+                                                                setViewMode('MAPA_CALOR');
+                                                            }
+                                                        }}
+                                                        title="Clique para ver a mancha amarela desta rua/região no Mapa de Calor"
+                                                        className="px-4 py-3 font-mono text-neutral-700 dark:text-yellow-300 font-bold cursor-pointer hover:text-yellow-600 dark:hover:text-yellow-200 hover:underline"
+                                                    >
+                                                        {item.cep}
+                                                    </td>
                                                     <td className="px-4 py-3 text-neutral-600 dark:text-neutral-400 max-w-[200px] truncate" title={item.logradouro}>{item.logradouro}</td>
                                                     <td className="px-4 py-3 font-bold text-neutral-800 dark:text-neutral-200">{item.numero || 'S/N'}</td>
                                                     <td className="px-4 py-3 text-neutral-500 dark:text-neutral-400 max-w-[150px] truncate" title={item.obs}>{item.obs || '-'}</td>
@@ -400,160 +435,12 @@ export function Reprovados({ reprovadosData, setReprovadosData, globalUser, isGe
                         </div>
                     </div>
                 ) : (
-                    /* SEÇÃO: MAPA DE CALOR & TERMÔMETRO REGIONAL */
-                    <div className="flex-1 overflow-auto bg-neutral-50/50 dark:bg-neutral-950/50 p-4 space-y-6 animate-fade-in">
-                        {/* RESUMO DE DENSIDADE E TERMÔMETRO */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div className="p-4 rounded-2xl bg-gradient-to-br from-red-500/10 to-red-600/5 border border-red-500/30 flex items-center justify-between">
-                                <div>
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-[#E3000F] block">
-                                        🔴 Zonas de Calor Crítico (3+ Reprovações)
-                                    </span>
-                                    <span className="text-2xl font-black text-neutral-900 dark:text-white">
-                                        {heatMapData.filter(h => h.nivelCalor === 'CRITICO').length} <span className="text-xs text-neutral-400">CEPs</span>
-                                    </span>
-                                </div>
-                                <Flame size={28} className="text-[#E3000F] animate-pulse" />
-                            </div>
-
-                            <div className="p-4 rounded-2xl bg-gradient-to-br from-orange-500/10 to-orange-600/5 border border-orange-500/30 flex items-center justify-between">
-                                <div>
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-orange-500 block">
-                                        🟠 Zonas de Calor Moderado (2 Reprovações)
-                                    </span>
-                                    <span className="text-2xl font-black text-neutral-900 dark:text-white">
-                                        {heatMapData.filter(h => h.nivelCalor === 'MODERADO').length} <span className="text-xs text-neutral-400">CEPs</span>
-                                    </span>
-                                </div>
-                                <AlertTriangle size={28} className="text-orange-500" />
-                            </div>
-
-                            <div className="p-4 rounded-2xl bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 border border-yellow-500/30 flex items-center justify-between">
-                                <div>
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-yellow-600 dark:text-yellow-400 block">
-                                        🟡 Zonas de Calor Inicial (1 Reprovação)
-                                    </span>
-                                    <span className="text-2xl font-black text-neutral-900 dark:text-white">
-                                        {heatMapData.filter(h => h.nivelCalor === 'BAIXO').length} <span className="text-xs text-neutral-400">CEPs</span>
-                                    </span>
-                                </div>
-                                <MapPin size={28} className="text-yellow-500" />
-                            </div>
-                        </div>
-
-                        {/* PAINEL DIVIDIDO: LISTA DO TERMÔMETRO + MAPA DO GOOGLE MAPS FIXADO */}
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                            {/* COLUNA 1: TERMÔMETRO DE CEPs */}
-                            <div className="lg:col-span-5 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm space-y-3">
-                                <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                                    <div className="flex items-center gap-2">
-                                        <Flame size={18} className="text-[#E3000F]" />
-                                        <h3 className="font-black uppercase text-xs tracking-wider text-neutral-900 dark:text-white">
-                                            Termômetro por Região / CEP
-                                        </h3>
-                                    </div>
-                                    <span className="text-[10px] text-neutral-400 font-bold uppercase">
-                                        {heatMapData.length} CEP(s) rastreado(s)
-                                    </span>
-                                </div>
-
-                                <div className="space-y-2.5 max-h-[500px] overflow-y-auto scrollbar-thin pr-1">
-                                    {heatMapData.length === 0 ? (
-                                        <div className="text-center py-10 text-neutral-400 text-xs font-medium">
-                                            Nenhuma área de reprovação registrada.
-                                        </div>
-                                    ) : (
-                                        heatMapData.map((heat) => {
-                                            const isSelected = activeHeatArea?.cep === heat.cep;
-                                            return (
-                                                <div
-                                                    key={heat.cep}
-                                                    onClick={() => setSelectedHeatCep(heat.cep)}
-                                                    className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
-                                                        isSelected
-                                                            ? 'border-[#E3000F] bg-red-50/40 dark:bg-[#E3000F]/10 ring-1 ring-[#E3000F]'
-                                                            : 'border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 bg-white dark:bg-neutral-900/60'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-center justify-between mb-1.5">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="font-mono font-black text-xs text-neutral-900 dark:text-white">
-                                                                {heat.cep}
-                                                            </span>
-                                                            <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded border ${heat.badgeColor}`}>
-                                                                {heat.termoIcon} {heat.total} Reprovação(ões)
-                                                            </span>
-                                                        </div>
-                                                        <span className="text-[10px] font-bold text-neutral-400">
-                                                            {heat.vendedoresCount} vendedor(es)
-                                                        </span>
-                                                    </div>
-
-                                                    <p className="text-[11px] text-neutral-600 dark:text-neutral-400 truncate mb-2">
-                                                        {heat.logradouro}
-                                                    </p>
-
-                                                    {/* BARRA DO TERMÔMETRO */}
-                                                    <div className="w-full h-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full overflow-hidden">
-                                                        <div
-                                                            className={`h-full rounded-full transition-all duration-500 ${
-                                                                heat.nivelCalor === 'CRITICO'
-                                                                    ? 'bg-gradient-to-r from-orange-500 to-[#E3000F]'
-                                                                    : heat.nivelCalor === 'MODERADO'
-                                                                    ? 'bg-orange-500'
-                                                                    : 'bg-yellow-500'
-                                                            }`}
-                                                            style={{ width: `${heat.barWidth}%` }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            );
-                                        })
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* COLUNA 2: MAPA INTERATIVO DO GOOGLE MAPS FIXADO */}
-                            <div className="lg:col-span-7 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm flex flex-col space-y-3">
-                                <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
-                                    <div className="flex items-center gap-2">
-                                        <MapPin size={18} className="text-[#E3000F]" />
-                                        <h3 className="font-black uppercase text-xs tracking-wider text-neutral-900 dark:text-white">
-                                            Localização da Área de Calor (Google Maps)
-                                        </h3>
-                                    </div>
-                                    {activeHeatArea && (
-                                        <span className="text-xs font-black text-[#E3000F] font-mono">
-                                            CEP {activeHeatArea.cep}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {activeHeatArea ? (
-                                    <div className="flex-1 min-h-[460px] rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 relative bg-neutral-100 dark:bg-neutral-950">
-                                        <iframe
-                                            title="Google Maps Heat Area"
-                                            width="100%"
-                                            height="100%"
-                                            frameBorder="0"
-                                            scrolling="no"
-                                            marginHeight="0"
-                                            marginWidth="0"
-                                            src={`https://maps.google.com/maps?q=${encodeURIComponent(
-                                                `${activeHeatArea.logradouro || ''} ${activeHeatArea.cep || ''}`.trim() || 'São Paulo, Brasil'
-                                            )}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
-                                            className="w-full h-full min-h-[460px]"
-                                        />
-                                    </div>
-                                ) : (
-                                    <div className="flex flex-col items-center justify-center min-h-[460px] text-neutral-400 text-xs">
-                                        <Map size={36} className="mb-2 opacity-40" />
-                                        <span>Nenhuma área selecionada para visualização.</span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+                    /* SEÇÃO: MAPA DE CALOR COMPLETO COM MANCHA AMARELA EM CIMA DA RUA, REGIÃO E BAIRRO */
+                    <ReprovadosHeatMap
+                        reprovadosData={filteredData}
+                        selectedHeatCep={selectedHeatCep}
+                        setSelectedHeatCep={setSelectedHeatCep}
+                    />
                 )}
             </div >
 

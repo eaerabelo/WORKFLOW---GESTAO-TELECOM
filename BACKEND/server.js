@@ -29,6 +29,7 @@ import { SYSTEM_VERSION } from './src/controllers/updatesController.js';
 import { ensureVapidKeys, announceNewVersionIfNeeded, dispatchScheduledPushOnce } from './src/services/webPushService.js';
 import { ensureTermoCienciaTable, CURRENT_TERMS_VERSION } from './src/services/termsService.js';
 import { ensureSecurityTables } from './src/services/securityShieldService.js';
+import { ensureCepGeoCacheTable } from './src/services/cepGeoService.js';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { requireAuth } from './src/middlewares/authMiddleware.js';
@@ -319,6 +320,7 @@ httpServer.listen(PORT, () => {
         .then(() => runDatabaseIntegritySync())
         .then(() => ensureTermoCienciaTable())
         .then(() => ensureSecurityTables())
+        .then(() => ensureCepGeoCacheTable())
         .then(() => ensureVapidKeys())
         .then(() => announceNewVersionIfNeeded(SYSTEM_VERSION))
         .then(() => dispatchScheduledPushOnce(`terms_notice_${CURRENT_TERMS_VERSION}`, {

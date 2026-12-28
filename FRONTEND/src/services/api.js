@@ -250,6 +250,16 @@ export const syncReprovadosData = async (upserts, deletes) => {
     return handleResponse(res);
 };
 
+export const geolocalizarCepsAPI = async (items = []) => {
+    const res = await authFetch(`${API_URL}/api/reprovados/geolocalizar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+        timeoutMs: 25000
+    });
+    return handleResponse(res);
+};
+
 // ============================================================================
 // GEEK DOCS
 // ============================================================================
