@@ -747,6 +747,23 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
 
         setSimcardsData(prev => prev.map(item => {
             if (item.id === id) {
+                if (field === 'motivo') {
+                    const mUpper = String(normalizedVal || '').trim().toUpperCase();
+                    const motivoColor =
+                        mUpper === 'DOAR' || mUpper === 'DOA'
+                            ? 'yellow'
+                            : mUpper === 'DEFEITO'
+                            ? 'red'
+                            : mUpper === 'SOBREPOSIÇÃO' || mUpper === 'SOBREPOSICAO'
+                            ? 'purple'
+                            : null;
+                    const hasObs = Boolean(String(item.observacao || '').trim());
+                    return {
+                        ...item,
+                        motivo: normalizedVal,
+                        ...(hasObs ? {} : { statusColor: motivoColor })
+                    };
+                }
                 return { ...item, [field]: normalizedVal };
             }
             return item;
@@ -934,22 +951,53 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
         const displayDate = item.data || getTodayShortSP();
 
         const obsUpper = String(item.observacao || '').trim().toUpperCase();
-        const isEcli = obsUpper === 'ECLI' || item.statusColor === 'green';
-        const isNaoPago = obsUpper === 'NÃO PAGO' || obsUpper === 'NAO PAGO' || item.statusColor === 'red';
-        const isRestantes = (obsUpper && !isEcli && !isNaoPago) || item.statusColor === 'yellow';
+        const motivoUpper = String(item.motivo || '').trim().toUpperCase();
+
+        const isMotivoDoa = motivoUpper === 'DOAR' || motivoUpper === 'DOA';
+        const isMotivoDefeito = motivoUpper === 'DEFEITO';
+        const isMotivoSobreposicao = motivoUpper === 'SOBREPOSIÇÃO' || motivoUpper === 'SOBREPOSICAO' || (!obsUpper && item.statusColor === 'purple');
+
+        const isEcli = obsUpper === 'ECLI' || (obsUpper && item.statusColor === 'green');
+        const isNaoPago = obsUpper === 'NÃO PAGO' || obsUpper === 'NAO PAGO' || isMotivoDefeito || (!obsUpper && !motivoUpper && item.statusColor === 'red');
+        const isRestantes = isMotivoDoa || (obsUpper && !isEcli && obsUpper !== 'NÃO PAGO' && obsUpper !== 'NAO PAGO') || (!obsUpper && !motivoUpper && item.statusColor === 'yellow');
 
         const statusBorder =
             isMarkedForDelete
                 ? 'border-[#E3000F] bg-red-50/55 dark:bg-[#E3000F]/15 ring-2 ring-[#E3000F]/50'
                 : isEcli
-                ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 ring-2 ring-emerald-500/40 shadow-emerald-500/10'
+                ? 'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/45 text-emerald-950 dark:text-emerald-100 ring-2 ring-emerald-500/45 shadow-emerald-500/15'
+                : isMotivoSobreposicao
+                ? 'border-purple-500 dark:border-purple-500/85 bg-purple-100/85 dark:bg-purple-950/50 text-purple-950 dark:text-purple-100 ring-2 ring-purple-500/50 shadow-purple-500/15'
                 : isNaoPago
-                ? 'border-red-500 bg-red-50/70 dark:bg-red-950/40 text-red-950 dark:text-red-100 ring-2 ring-red-500/40 shadow-red-500/10'
+                ? 'border-red-500 dark:border-red-500/85 bg-red-100/85 dark:bg-red-950/50 text-red-950 dark:text-red-100 ring-2 ring-red-500/50 shadow-red-500/15'
                 : isRestantes
-                ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 text-amber-950 dark:text-amber-100 ring-2 ring-amber-500/40 shadow-amber-500/10'
+                ? 'border-yellow-400 dark:border-yellow-500/85 bg-yellow-100/85 dark:bg-yellow-950/45 text-yellow-950 dark:text-yellow-100 ring-2 ring-yellow-400/60 dark:ring-yellow-500/45 shadow-yellow-500/15'
                 : item.emUsoPor
                 ? 'border-[#E3000F]/50 bg-white dark:bg-neutral-900'
                 : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900';
+
+        const selectedRingClass =
+            !isSelected || isMarkedForDelete
+                ? ''
+                : isEcli
+                ? 'ring-2 ring-emerald-600 shadow-emerald-500/20'
+                : isMotivoSobreposicao
+                ? 'ring-2 ring-purple-600 shadow-purple-500/25'
+                : isNaoPago
+                ? 'ring-2 ring-red-600 shadow-red-500/25'
+                : isRestantes
+                ? 'ring-2 ring-yellow-500 shadow-yellow-500/25'
+                : 'ring-2 ring-[#E3000F] shadow-red-500/15';
+
+        const innerFieldBoxClass = isEcli
+            ? 'bg-white/90 dark:bg-emerald-950/40 border-emerald-300/80 dark:border-emerald-700/50'
+            : isMotivoSobreposicao
+            ? 'bg-white/90 dark:bg-purple-950/40 border-purple-300/80 dark:border-purple-700/55'
+            : isNaoPago
+            ? 'bg-white/90 dark:bg-red-950/40 border-red-300/80 dark:border-red-700/55'
+            : isRestantes
+            ? 'bg-white/90 dark:bg-yellow-950/40 border-yellow-300/90 dark:border-yellow-600/50'
+            : 'bg-white/85 dark:bg-neutral-800/60 border-neutral-200/80 dark:border-neutral-800';
 
         // Tratamento inteligente do plano selecionado para garantir interação imediata
         const currentPlano = item.plano || '';
@@ -962,9 +1010,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
             <div
                 key={item.id}
                 onClick={() => setSelectedCardId(item.id)}
-                className={`rounded-xl px-2.5 py-1.5 border transition-all duration-200 shadow-sm hover:shadow flex flex-col gap-1 relative group ${statusBorder} ${
-                    isSelected && !isMarkedForDelete ? 'ring-2 ring-[#E3000F] shadow-red-500/15' : ''
-                }`}
+                className={`rounded-xl px-2.5 py-1.5 border transition-all duration-200 shadow-sm hover:shadow flex flex-col gap-1 relative group ${statusBorder} ${selectedRingClass}`}
             >
                 {/* Linha Superior Compacta: Seletor de Exclusão + Índice + Serial/ICCID + Botão Copiar + Selo Digital + Atribuir/Excluir */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 w-full pb-1 border-b border-neutral-200/60 dark:border-neutral-800/60">
@@ -996,6 +1042,23 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                         <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-neutral-200/70 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0 leading-none">
                             {tipoLabel}
                         </span>
+
+                        {/* Badge Visual do Motivo Colorido (DOAR = Amarelo | DEFEITO = Vermelho | SOBREPOSIÇÃO = Roxo) */}
+                        {isMotivoDoa && (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-yellow-400 text-yellow-950 border border-yellow-500/60 shadow-sm shrink-0 leading-none">
+                                🟡 {motivoUpper}
+                            </span>
+                        )}
+                        {isMotivoDefeito && (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-600 text-white border border-red-500 shadow-sm shrink-0 leading-none">
+                                🔴 DEFEITO
+                            </span>
+                        )}
+                        {isMotivoSobreposicao && (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-600 text-white border border-purple-500 shadow-sm shrink-0 leading-none">
+                                🟣 SOBREPOSIÇÃO
+                            </span>
+                        )}
 
                         {/* Campo Serial / ICCID (compacto e nítido) */}
                         <div className="flex items-center gap-1.5 bg-white/90 dark:bg-neutral-950/90 border border-neutral-200 dark:border-neutral-800 rounded-md px-2 py-0.5 min-w-[190px] sm:min-w-[220px] max-w-[260px]">
@@ -1110,7 +1173,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                 </div>
 
                 {/* Linha Fina dos 8 Campos Preenchíveis (Grid Responsivo Compacto, 100% Editável) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[max-content_minmax(0,1.1fr)_minmax(0,1.9fr)_minmax(0,1.55fr)_minmax(0,0.85fr)_minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-1.5 w-full">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[max-content_minmax(0,1.1fr)_minmax(0,1.9fr)_minmax(0,1.55fr)_minmax(0,0.95fr)_minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)] gap-1.5 w-full">
                     {/* 1. DATA */}
                     <div
                         className="bg-neutral-100/80 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 cursor-not-allowed select-none min-w-0"
@@ -1131,7 +1194,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 2. CELULAR */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                    <div className={`${innerFieldBoxClass} border rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0`}>
                         <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             CELULAR
                         </label>
@@ -1145,7 +1208,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 3. PLANO */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                    <div className={`${innerFieldBoxClass} border rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0`}>
                         <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             PLANO
                         </label>
@@ -1169,7 +1232,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 4. ESPECIFICAÇÃO */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                    <div className={`${innerFieldBoxClass} border rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0`}>
                         <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             ESPECIFICAÇÃO
                         </label>
@@ -1187,27 +1250,46 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 5. MOTIVO */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
-                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
+                    <div
+                        className={`border rounded-md px-2 py-0.5 transition-all min-w-0 ${
+                            isMotivoDoa
+                                ? 'bg-yellow-200/80 dark:bg-yellow-500/25 border-yellow-500/70 focus-within:border-yellow-500 focus-within:ring-1 focus-within:ring-yellow-500/40'
+                                : isMotivoDefeito
+                                ? 'bg-red-200/80 dark:bg-red-500/25 border-red-500/70 focus-within:border-red-500 focus-within:ring-1 focus-within:ring-red-500/40'
+                                : isMotivoSobreposicao
+                                ? 'bg-purple-200/80 dark:bg-purple-500/25 border-purple-500/70 focus-within:border-purple-500 focus-within:ring-1 focus-within:ring-purple-500/40'
+                                : `${innerFieldBoxClass} focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25`
+                        }`}
+                    >
+                        <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-500 dark:text-neutral-400 leading-none">
                             MOTIVO
                         </label>
                         <select
                             value={item.motivo || ''}
                             onChange={(e) => handleInlineChange(item.id, 'motivo', e.target.value)}
-                            className="w-full bg-transparent text-[11px] leading-tight h-4 font-bold uppercase text-neutral-800 dark:text-neutral-100 outline-none cursor-pointer"
+                            className={`w-full bg-transparent text-[11px] leading-tight h-4 font-extrabold uppercase outline-none cursor-pointer truncate ${
+                                isMotivoDoa
+                                    ? 'text-yellow-900 dark:text-yellow-200'
+                                    : isMotivoDefeito
+                                    ? 'text-red-800 dark:text-red-200'
+                                    : isMotivoSobreposicao
+                                    ? 'text-purple-800 dark:text-purple-200'
+                                    : 'text-neutral-800 dark:text-neutral-100'
+                            }`}
                         >
                             <option value="" className="text-neutral-500 bg-white dark:bg-neutral-900">Selecione...</option>
                             <option value="TR" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TR</option>
-                            <option value="DOAR" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">DOAR</option>
+                            <option value="DOAR" className="text-amber-600 dark:text-yellow-300 font-bold bg-white dark:bg-neutral-900">DOAR</option>
                             <option value="PAGO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">PAGO</option>
-                            <option value="DEFEITO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">DEFEITO</option>
+                            <option value="DEFEITO" className="text-red-600 dark:text-red-400 font-bold bg-white dark:bg-neutral-900">DEFEITO</option>
+                            <option value="SOBREPOSIÇÃO" className="text-purple-600 dark:text-purple-400 font-bold bg-white dark:bg-neutral-900">SOBREPOSIÇÃO</option>
                             <option value="TROCA P/M CÓDIGO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TROCA P/M CÓDIGO</option>
                             <option value="TROCA P/O CÓDIGO" className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900">TROCA P/O CÓDIGO</option>
                         </select>
                     </div>
 
                     {/* 6. CLIENTE */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                    <div className={`${innerFieldBoxClass} border rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0`}>
                         <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             CLIENTE
                         </label>
@@ -1221,7 +1303,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 7. VALOR */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                    <div className={`${innerFieldBoxClass} border rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0`}>
                         <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             VALOR
                         </label>
@@ -1235,7 +1317,7 @@ export const ControleSimcard = ({ simcardsData, setSimcardsData, canModifySimcar
                     </div>
 
                     {/* 8. OBS */}
-                    <div className="bg-white/85 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-800 rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0">
+                    <div className={`${innerFieldBoxClass} border rounded-md px-2 py-0.5 focus-within:border-[#E3000F] focus-within:ring-1 focus-within:ring-[#E3000F]/25 transition-all min-w-0`}>
                         <label className="block text-[7.5px] font-black uppercase tracking-wider text-neutral-400 dark:text-neutral-500 leading-none">
                             <span className="inline-flex items-center gap-1">OBS {!(isManagerAuditor && isAuditMode) && <Lock size={7} />}</span>
                         </label>
