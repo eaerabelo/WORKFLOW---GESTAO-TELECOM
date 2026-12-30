@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Smartphone, Home, Watch, ShieldCheck, Zap, MonitorPlay, Calendar, Lock, Users, Crown, Medal, FileText, Target, Activity, ClipboardCheck, Search, Save, CheckCircle2, Copy, Sun, TrendingUp, StickyNote, Tag } from 'lucide-react';
+import { ArrowLeft, Smartphone, Home, Watch, ShieldCheck, Zap, MonitorPlay, Calendar, Lock, Users, Crown, Medal, FileText, Target, Activity, ClipboardCheck, Search, Save, CheckCircle2, Copy, Sun, TrendingUp, StickyNote, Tag, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import { applyCurrencyMask, getTodaySP } from '../utils/masks';
 import { ProgressBar } from './ProgressBar.jsx';
 import toast from 'react-hot-toast';
@@ -19,10 +19,17 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
     const [targetFaixaPct, setTargetFaixaPct] = useState(100);
     const [auditSearch, setAuditSearch] = useState('');
     const [auditFilterGed, setAuditFilterGed] = useState('TODOS'); // 'TODOS' | 'COM_GED' | 'SEM_GED'
-    const [auditOnlyWithSales, setAuditOnlyWithSales] = useState(false);
+    const [selectedAuditDay, setSelectedAuditDay] = useState(null);
+    const [auditShowAllSearch, setAuditShowAllSearch] = useState(false);
     const [auditDrafts, setAuditDrafts] = useState({});
+    const auditDayListRef = React.useRef(null);
     const monthFilter = globalMonth;
     const setMonthFilter = setGlobalMonth;
+
+    React.useEffect(() => {
+        setSelectedAuditDay(null);
+        setAuditShowAllSearch(false);
+    }, [monthFilter, selectedSeller]);
 
     const [dashboardData, setDashboardData] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -626,7 +633,20 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                         const year = parseInt(yearStr, 10) || new Date().getFullYear();
                         const month = parseInt(monthStr, 10) || (new Date().getMonth() + 1);
                         const daysInMonth = new Date(year, month, 0).getDate();
+                        const firstWeekDay = new Date(year, month - 1, 1).getDay(); // 0 = Dom .. 6 = Sáb
                         const targetSellerUpper = String(selectedSeller || '').trim().toUpperCase();
+
+                        const todayStrSP = getTodaySP();
+                        const [tyStr, tmStr, tdStr] = String(todayStrSP || '').split('-');
+                        const isCurrentAuditMonth = parseInt(tyStr, 10) === year && parseInt(tmStr, 10) === month;
+                        const todayDayNum = isCurrentAuditMonth ? (parseInt(tdStr, 10) || 1) : null;
+
+                        const MONTH_NAMES_PT = [
+                            'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+                            'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+                        ];
+                        const weekDayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+                        const weekDayFullNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 
                         const sellerMonthSales = (salesData || []).filter((sale) => {
                             if (!sale || !sale.data) return false;
@@ -649,7 +669,18 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                             return 0;
                         };
 
+                        const allSalesByDay = {};
+                        sellerMonthSales.forEach((sale) => {
+                            const dayNum = extractDayNum(sale.data);
+                            if (dayNum >= 1 && dayNum <= daysInMonth) {
+                                if (!allSalesByDay[dayNum]) allSalesByDay[dayNum] = [];
+                                allSalesByDay[dayNum].push(sale);
+                            }
+                        });
+
                         const searchLower = auditSearch.trim().toLowerCase();
+                        const hasActiveFilter = Boolean(searchLower) || auditFilterGed !== 'TODOS';
+
                         const filteredAuditSales = sellerMonthSales.filter((sale) => {
                             const hasGed = Boolean(String(sale.ged || '').trim());
                             if (auditFilterGed === 'COM_GED' && !hasGed) return false;
@@ -669,19 +700,43 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                             return hay.includes(searchLower);
                         });
 
-                        const salesByDay = {};
+                        const filteredSalesByDay = {};
                         filteredAuditSales.forEach((sale) => {
                             const dayNum = extractDayNum(sale.data);
                             if (dayNum >= 1 && dayNum <= daysInMonth) {
-                                if (!salesByDay[dayNum]) salesByDay[dayNum] = [];
-                                salesByDay[dayNum].push(sale);
+                                if (!filteredSalesByDay[dayNum]) filteredSalesByDay[dayNum] = [];
+                                filteredSalesByDay[dayNum].push(sale);
                             }
                         });
+
+                        const daysWithFilteredSales = Object.keys(filteredSalesByDay).map(Number).sort((a, b) => a - b);
+                        const daysWithAnySales = Object.keys(allSalesByDay).map(Number).sort((a, b) => a - b);
+
+                        // Define o dia ativo no calendário
+                        const activeDay = (() => {
+                            if (selectedAuditDay && selectedAuditDay >= 1 && selectedAuditDay <= daysInMonth) {
+                                return selectedAuditDay;
+                            }
+                            if (hasActiveFilter && daysWithFilteredSales.length > 0) {
+                                return daysWithFilteredSales[daysWithFilteredSales.length - 1];
+                            }
+                            if (todayDayNum && (allSalesByDay[todayDayNum] || []).length > 0) {
+                                return todayDayNum;
+                            }
+                            if (daysWithAnySales.length > 0) {
+                                return daysWithAnySales[daysWithAnySales.length - 1];
+                            }
+                            return todayDayNum || 1;
+                        })();
 
                         const totalVendasMes = sellerMonthSales.length;
                         const totalComGed = sellerMonthSales.filter(s => Boolean(String(s.ged || '').trim())).length;
                         const totalSemGed = totalVendasMes - totalComGed;
-                        const totalReceitaAudit = filteredAuditSales.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+                        const totalReceitaMes = sellerMonthSales.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+
+                        const daysPendingGedList = daysWithAnySales.filter((d) =>
+                            (allSalesByDay[d] || []).some((s) => !String(s.ged || '').trim())
+                        );
 
                         const getDraft = (sale) => {
                             const d = auditDrafts[sale.id];
@@ -700,6 +755,15 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                     [field]: value
                                 }
                             }));
+                        };
+
+                        const isDirtySale = (sale) => {
+                            const d = auditDrafts[sale.id];
+                            if (!d) return false;
+                            const gedCur = d.ged !== undefined ? d.ged : (sale.ged || '');
+                            const infoCur = d.infoPessoal !== undefined ? d.infoPessoal : (sale.infoPessoal || '');
+                            const acessCur = d.acessorioGestao !== undefined ? d.acessorioGestao : (sale.acessorioGestao || '');
+                            return gedCur !== (sale.ged || '') || infoCur !== (sale.infoPessoal || '') || acessCur !== (sale.acessorioGestao || '');
                         };
 
                         const saveAuditSale = (sale) => {
@@ -722,40 +786,233 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                 delete next[sale.id];
                                 return next;
                             });
-                            toast.success('Auditoria da venda salva com sucesso!');
+                            toast.success('GED° e auditoria da venda salvos!');
                         };
 
-                        const isDirtySale = (sale) => {
-                            const d = auditDrafts[sale.id];
-                            if (!d) return false;
-                            const gedCur = d.ged !== undefined ? d.ged : (sale.ged || '');
-                            const infoCur = d.infoPessoal !== undefined ? d.infoPessoal : (sale.infoPessoal || '');
-                            const acessCur = d.acessorioGestao !== undefined ? d.acessorioGestao : (sale.acessorioGestao || '');
-                            return gedCur !== (sale.ged || '') || infoCur !== (sale.infoPessoal || '') || acessCur !== (sale.acessorioGestao || '');
+                        const saveMultipleAuditSales = (salesList) => {
+                            if (typeof setSalesData !== 'function') return;
+                            const dirtyItems = (salesList || []).filter(isDirtySale);
+                            if (dirtyItems.length === 0) return;
+
+                            const updatesMap = new Map();
+                            dirtyItems.forEach((s) => {
+                                const d = getDraft(s);
+                                updatesMap.set(s.id, {
+                                    ged: String(d.ged || '').trim(),
+                                    infoPessoal: String(d.infoPessoal || '').trim(),
+                                    acessorioGestao: String(d.acessorioGestao || '').trim()
+                                });
+                            });
+
+                            setSalesData(prev => (prev || []).map(s =>
+                                updatesMap.has(s.id) ? { ...s, ...updatesMap.get(s.id) } : s
+                            ));
+                            setAuditDrafts(prev => {
+                                const next = { ...prev };
+                                dirtyItems.forEach((s) => { delete next[s.id]; });
+                                return next;
+                            });
+                            toast.success(`${dirtyItems.length} venda(s) atualizada(s) com sucesso!`);
                         };
 
-                        const daysArray = Array.from({ length: daysInMonth }, (_, idx) => idx + 1);
-                        const hasActiveFilter = Boolean(searchLower) || auditFilterGed !== 'TODOS' || auditOnlyWithSales;
-                        const visibleDays = hasActiveFilter ? daysArray.filter(d => (salesByDay[d] || []).length > 0) : daysArray;
+                        const handleSelectCalendarDay = (dayNum) => {
+                            setSelectedAuditDay(dayNum);
+                            setAuditShowAllSearch(false);
+                            setTimeout(() => {
+                                auditDayListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }, 60);
+                        };
 
-                        const weekDayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+                        const changeAuditMonth = (delta) => {
+                            if (typeof setMonthFilter !== 'function') return;
+                            const d = new Date(year, month - 1 + delta, 1);
+                            const nextYm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                            setMonthFilter(nextYm);
+                        };
+
+                        const calendarCells = [
+                            ...Array.from({ length: firstWeekDay }, () => null),
+                            ...Array.from({ length: daysInMonth }, (_, idx) => idx + 1)
+                        ];
+
+                        const monthPadded = String(month).padStart(2, '0');
+                        const activeDayPadded = String(activeDay).padStart(2, '0');
+                        const activeDateObj = new Date(year, month - 1, activeDay);
+                        const activeWeekDayFull = weekDayFullNames[activeDateObj.getDay()];
+
+                        const selectedDaySales = hasActiveFilter
+                            ? (filteredSalesByDay[activeDay] || [])
+                            : (allSalesByDay[activeDay] || []);
+                        const selectedDayAllCount = (allSalesByDay[activeDay] || []).length;
+                        const selectedDayReceita = selectedDaySales.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+                        const selectedDayDirtyCount = selectedDaySales.filter(isDirtySale).length;
+
+                        const renderAuditSaleRow = (sale, showDateBadge = false) => {
+                            const draft = getDraft(sale);
+                            const dirty = isDirtySale(sale);
+                            const hasSavedGed = Boolean(String(sale.ged || '').trim());
+                            const saleDayNum = extractDayNum(sale.data);
+
+                            return (
+                                <div key={sale.id} className="p-3.5 sm:p-4 hover:bg-neutral-50/60 dark:hover:bg-neutral-800/25 transition-colors">
+                                    {/* CABEÇALHO DA VENDA */}
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                            {showDateBadge && saleDayNum > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectCalendarDay(saleDayNum)}
+                                                    className="px-2 py-0.5 rounded-md bg-[#E3000F] text-white text-[10px] font-black cursor-pointer"
+                                                >
+                                                    Dia {String(saleDayNum).padStart(2, '0')}/{monthPadded}
+                                                </button>
+                                            )}
+                                            <span className="font-black text-xs sm:text-sm text-neutral-900 dark:text-neutral-100">
+                                                {sale.produto || sale.produtoBase || 'Venda'}
+                                            </span>
+                                            <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[10px] font-bold text-neutral-600 dark:text-neutral-300">
+                                                Qtd: {sale.qtda || 1}
+                                            </span>
+                                            {sale.tipoOperacao && (
+                                                <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 text-[10px] font-bold uppercase">
+                                                    {sale.tipoOperacao}
+                                                </span>
+                                            )}
+                                            {sale.portabilidade === 'SIM' && (
+                                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold uppercase">
+                                                    PORT{sale.operadoraOrigem ? ` • ${sale.operadoraOrigem}` : ''}
+                                                </span>
+                                            )}
+                                            {sale.sistemaSolar === 'SIM' && (
+                                                <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase inline-flex items-center gap-1">
+                                                    <Sun size={10} /> SOLAR
+                                                </span>
+                                            )}
+                                            {sale.celular && (
+                                                <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+                                                    CEL: {sale.celular}
+                                                </span>
+                                            )}
+                                            {sale.contrato && sale.contrato !== '-' && (
+                                                <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+                                                    CTR: {sale.contrato}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {hasSavedGed && !dirty ? (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-black">
+                                                    <CheckCircle2 size={11} /> GED° OK
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 text-[10px] font-black">
+                                                    <AlertCircle size={11} /> {dirty ? 'Não salvo' : 'Sem GED°'}
+                                                </span>
+                                            )}
+                                            <span className="text-sm font-black text-[#E3000F]">
+                                                {applyCurrencyMask(sale.receita || 0)}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* CAMPOS EXCLUSIVOS DA VISÃO 360: GED°, INFORMAÇÃO PESSOAL E ACESSÓRIOS DE GESTÃO */}
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                                        <div className="md:col-span-3">
+                                            <label className="text-[10px] font-black uppercase tracking-wider text-[#E3000F] mb-1 flex items-center gap-1">
+                                                <Tag size={11} /> GED°:
+                                            </label>
+                                            <div className="relative flex items-center">
+                                                <input
+                                                    type="text"
+                                                    value={draft.ged}
+                                                    onChange={(e) => updateDraft(sale.id, 'ged', e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
+                                                    placeholder="Digite o nº do GED°..."
+                                                    className="w-full px-3 py-2 pr-8 text-xs font-mono font-bold bg-red-50/40 dark:bg-[#E3000F]/5 border border-[#E3000F]/30 dark:border-[#E3000F]/40 rounded-xl outline-none focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/15 text-neutral-900 dark:text-neutral-100"
+                                                />
+                                                {draft.ged && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            navigator.clipboard?.writeText(draft.ged);
+                                                            toast.success('GED° copiado!');
+                                                        }}
+                                                        title="Copiar GED°"
+                                                        className="absolute right-2 text-neutral-400 hover:text-[#E3000F] transition-colors cursor-pointer"
+                                                    >
+                                                        <Copy size={13} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="md:col-span-4">
+                                            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1 flex items-center gap-1">
+                                                <StickyNote size={11} /> Informação Pessoal
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={draft.infoPessoal}
+                                                onChange={(e) => updateDraft(sale.id, 'infoPessoal', e.target.value)}
+                                                onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
+                                                placeholder="Anotação pessoal desta venda..."
+                                                className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
+                                            />
+                                        </div>
+
+                                        <div className="md:col-span-3">
+                                            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1 block">
+                                                Acessórios de Gestão
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={draft.acessorioGestao}
+                                                onChange={(e) => updateDraft(sale.id, 'acessorioGestao', e.target.value)}
+                                                onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
+                                                placeholder="Ex: Creditado, Conferir, Pendência..."
+                                                className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
+                                            />
+                                        </div>
+
+                                        <div className="md:col-span-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => saveAuditSale(sale)}
+                                                disabled={!dirty}
+                                                className={`w-full py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
+                                                    dirty
+                                                        ? 'bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-500/30 cursor-pointer'
+                                                        : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-500 cursor-default'
+                                                }`}
+                                            >
+                                                <Save size={13} />
+                                                {dirty ? 'Salvar GED°' : 'Salvo'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        };
 
                         return (
                             <div className="flex-1 pb-6 space-y-4 overflow-y-auto scrollbar-thin">
-                                <div className="bg-white dark:bg-neutral-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm">
-                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                                <div className="bg-white dark:bg-neutral-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-5">
+                                    {/* TOPO: TÍTULO + RESUMO DO MÊS */}
+                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                                         <div className="flex items-center gap-2.5">
-                                            <div className="p-2 bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] rounded-lg shrink-0"><ClipboardCheck size={18} /></div>
+                                            <div className="p-2 bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] rounded-lg shrink-0"><Calendar size={18} /></div>
                                             <div>
-                                                <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm sm:text-lg uppercase tracking-wide">Auditar Vendas — GED° & Controle Pessoal</h3>
+                                                <h3 className="font-bold text-neutral-800 dark:text-neutral-100 text-sm sm:text-lg uppercase tracking-wide">
+                                                    Calendário de Auditoria — GED° &amp; Controle Pessoal
+                                                </h3>
                                                 <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400">
-                                                    Visualize suas vendas lançadas do dia 01 ao dia {daysInMonth} e registre o ID <strong>GED°</strong>, informação pessoal e acessórios de gestão para conferência futura.
+                                                    Clique em qualquer dia do calendário para abrir a lista de vendas lançadas e adicionar o <strong>GED°</strong>.
                                                 </p>
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <span className="px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
-                                                Vendas: {totalVendasMes}
+                                                Vendas no Mês: {totalVendasMes}
                                             </span>
                                             <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] font-black">
                                                 Com GED°: {totalComGed}
@@ -764,19 +1021,22 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                                 Sem GED°: {totalSemGed}
                                             </span>
                                             <span className="px-2.5 py-1 rounded-xl bg-red-50 dark:bg-[#E3000F]/10 text-[#E3000F] text-[11px] font-black">
-                                                {applyCurrencyMask(totalReceitaAudit)}
+                                                {applyCurrencyMask(totalReceitaMes)}
                                             </span>
                                         </div>
                                     </div>
 
-                                    {/* BARRA DE FILTROS DA AUDITORIA */}
-                                    <div className="flex flex-col sm:flex-row gap-2.5 mb-5 p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80">
+                                    {/* BARRA DE BUSCA E FILTROS */}
+                                    <div className="flex flex-col sm:flex-row gap-2.5 p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80">
                                         <div className="relative flex-1">
                                             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
                                             <input
                                                 type="text"
                                                 value={auditSearch}
-                                                onChange={(e) => setAuditSearch(e.target.value)}
+                                                onChange={(e) => {
+                                                    setAuditSearch(e.target.value);
+                                                    setAuditShowAllSearch(Boolean(e.target.value.trim()));
+                                                }}
                                                 placeholder="Buscar por GED°, produto, celular, contrato ou anotação..."
                                                 className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
                                             />
@@ -790,8 +1050,11 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                                 <button
                                                     key={opt.id}
                                                     type="button"
-                                                    onClick={() => setAuditFilterGed(opt.id)}
-                                                    className={`px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors ${
+                                                    onClick={() => {
+                                                        setAuditFilterGed(opt.id);
+                                                        setAuditShowAllSearch(false);
+                                                    }}
+                                                    className={`px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                                                         auditFilterGed === opt.id
                                                             ? 'bg-[#E3000F] text-white shadow-sm'
                                                             : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700 hover:border-[#E3000F]/40'
@@ -800,201 +1063,312 @@ export const Colaboradores = ({ selectedSeller, setSelectedSeller, isVendedor, g
                                                     {opt.label}
                                                 </button>
                                             ))}
-                                            <button
-                                                type="button"
-                                                onClick={() => setAuditOnlyWithSales(prev => !prev)}
-                                                className={`px-3 py-2 rounded-xl text-[11px] font-bold transition-colors border ${
-                                                    auditOnlyWithSales
-                                                        ? 'bg-neutral-800 dark:bg-neutral-100 text-white dark:text-neutral-900 border-neutral-800 dark:border-neutral-100'
-                                                        : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700'
-                                                }`}
-                                            >
-                                                {auditOnlyWithSales ? 'Somente dias c/ venda' : `Dias 01 a ${daysInMonth}`}
-                                            </button>
                                         </div>
                                     </div>
 
-                                    {/* LISTA VERTICAL DIA 01 AO DIA 30/31 */}
-                                    {visibleDays.length === 0 ? (
-                                        <div className="text-center py-10 text-neutral-400 dark:text-neutral-500">
-                                            <ClipboardCheck size={32} className="mx-auto mb-2 opacity-40" />
-                                            <p className="text-sm font-bold">Nenhuma venda encontrada para os filtros selecionados.</p>
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-2.5">
-                                            {visibleDays.map((dayNum) => {
-                                                const daySales = salesByDay[dayNum] || [];
-                                                const dayPadded = String(dayNum).padStart(2, '0');
-                                                const monthPadded = String(month).padStart(2, '0');
-                                                const dateObj = new Date(year, month - 1, dayNum);
-                                                const weekDay = weekDayNames[dateObj.getDay()];
-                                                const dayReceita = daySales.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+                                    {/* MOLDURA DO CALENDÁRIO MENSAL INTERATIVO */}
+                                    <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950/40 p-3 sm:p-4 space-y-3">
+                                        {/* CABEÇALHO DO MÊS + LEGENDA */}
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-neutral-200/80 dark:border-neutral-800">
+                                            <div className="flex items-center justify-between sm:justify-start gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => changeAuditMonth(-1)}
+                                                    className="p-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:border-[#E3000F] text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer"
+                                                    title="Mês anterior"
+                                                >
+                                                    <ChevronLeft size={16} />
+                                                </button>
+                                                <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-neutral-900 dark:text-white px-2">
+                                                    {MONTH_NAMES_PT[(month - 1 + 12) % 12]} de {year}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => changeAuditMonth(1)}
+                                                    className="p-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:border-[#E3000F] text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer"
+                                                    title="Próximo mês"
+                                                >
+                                                    <ChevronRight size={16} />
+                                                </button>
+                                                {todayDayNum && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleSelectCalendarDay(todayDayNum)}
+                                                        className="ml-1 px-2.5 py-1 rounded-lg bg-[#E3000F]/10 text-[#E3000F] hover:bg-[#E3000F] hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                                                    >
+                                                        Hoje ({String(todayDayNum).padStart(2, '0')})
+                                                    </button>
+                                                )}
+                                            </div>
 
-                                                if (daySales.length === 0) {
+                                            {/* LEGENDA RÁPIDA */}
+                                            <div className="flex flex-wrap items-center gap-3 text-[10px] font-bold text-neutral-500 dark:text-neutral-400">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                                                    GED° completo
+                                                </span>
+                                                <span className="inline-flex items-center gap-1">
+                                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
+                                                    Falta GED°
+                                                </span>
+                                                <span className="inline-flex items-center gap-1">
+                                                    <span className="w-2.5 h-2.5 rounded-full bg-[#E3000F] inline-block" />
+                                                    Dia selecionado
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {/* CABEÇALHO DOS DIAS DA SEMANA (DOM - SÁB) */}
+                                        <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center">
+                                            {weekDayNames.map((wd, idx) => (
+                                                <div
+                                                    key={wd}
+                                                    className={`py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-wider ${
+                                                        idx === 0
+                                                            ? 'text-[#E3000F]'
+                                                            : 'text-neutral-500 dark:text-neutral-400'
+                                                    }`}
+                                                >
+                                                    {wd}
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {/* GRADE DO CALENDÁRIO (7 COLUNAS) */}
+                                        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                                            {calendarCells.map((dayNum, cellIdx) => {
+                                                if (!dayNum) {
                                                     return (
-                                                        <div key={dayNum} className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-neutral-50/70 dark:bg-neutral-800/30 border border-neutral-100 dark:border-neutral-800/80 text-neutral-400 dark:text-neutral-500 text-xs">
-                                                            <span className="font-bold">Dia {dayPadded}/{monthPadded} <span className="font-normal">({weekDay})</span></span>
-                                                            <span className="text-[11px] italic">Sem vendas lançadas</span>
-                                                        </div>
+                                                        <div
+                                                            key={`empty-${cellIdx}`}
+                                                            className="min-h-[54px] sm:min-h-[82px] rounded-xl sm:rounded-2xl bg-transparent"
+                                                        />
                                                     );
                                                 }
 
+                                                const dayAll = allSalesByDay[dayNum] || [];
+                                                const dayFiltered = filteredSalesByDay[dayNum] || [];
+                                                const totalCount = dayAll.length;
+                                                const gedDoneCount = dayAll.filter(s => Boolean(String(s.ged || '').trim())).length;
+                                                const allGedOk = totalCount > 0 && gedDoneCount === totalCount;
+                                                const hasPendingGed = totalCount > 0 && gedDoneCount < totalCount;
+                                                const dayReceita = dayAll.reduce((acc, s) => acc + (Number(s.receita) || 0), 0);
+
+                                                const isSelectedDay = !auditShowAllSearch && activeDay === dayNum;
+                                                const isToday = todayDayNum === dayNum;
+                                                const dimmedByFilter = hasActiveFilter && dayFiltered.length === 0;
+
+                                                const cellStyle = isSelectedDay
+                                                    ? 'border-[#E3000F] bg-red-50/90 dark:bg-[#E3000F]/20 ring-2 ring-[#E3000F] shadow-md shadow-red-500/15'
+                                                    : allGedOk
+                                                    ? 'border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/65 dark:bg-emerald-950/30 hover:border-emerald-500'
+                                                    : hasPendingGed
+                                                    ? 'border-amber-300 dark:border-amber-700/80 bg-amber-50/75 dark:bg-amber-950/30 hover:border-amber-500'
+                                                    : 'border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/70 hover:border-neutral-400 dark:hover:border-neutral-600';
+
                                                 return (
-                                                    <div key={dayNum} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden bg-white dark:bg-neutral-900 shadow-sm">
-                                                        <div className="px-4 py-2.5 bg-neutral-100/90 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700/80 flex items-center justify-between gap-2 flex-wrap">
-                                                            <div className="flex items-center gap-2">
-                                                                <span className="px-2 py-0.5 rounded-lg bg-[#E3000F] text-white text-xs font-black">
-                                                                    Dia {dayPadded}/{monthPadded}
-                                                                </span>
-                                                                <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">({weekDay})</span>
-                                                                <span className="text-xs font-extrabold text-neutral-700 dark:text-neutral-200">
-                                                                    • {daySales.length} venda{daySales.length > 1 ? 's' : ''}
-                                                                </span>
-                                                            </div>
-                                                            <span className="text-xs font-black text-neutral-800 dark:text-neutral-100">
-                                                                {applyCurrencyMask(dayReceita)}
+                                                    <button
+                                                        key={`day-${dayNum}`}
+                                                        type="button"
+                                                        onClick={() => handleSelectCalendarDay(dayNum)}
+                                                        className={`min-h-[56px] sm:min-h-[84px] p-1.5 sm:p-2.5 rounded-xl sm:rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer active:scale-[0.97] ${cellStyle} ${
+                                                            dimmedByFilter ? 'opacity-35' : 'opacity-100'
+                                                        }`}
+                                                    >
+                                                        {/* TOPO DO DIA: NÚMERO + STATUS */}
+                                                        <div className="flex items-center justify-between gap-1 w-full">
+                                                            <span
+                                                                className={`text-xs sm:text-sm font-black leading-none ${
+                                                                    isSelectedDay
+                                                                        ? 'text-[#E3000F]'
+                                                                        : totalCount > 0
+                                                                        ? 'text-neutral-900 dark:text-white'
+                                                                        : 'text-neutral-400 dark:text-neutral-500'
+                                                                }`}
+                                                            >
+                                                                {String(dayNum).padStart(2, '0')}
                                                             </span>
+
+                                                            {isToday ? (
+                                                                <span className="px-1.5 py-0.5 rounded bg-[#E3000F] text-white text-[8px] font-black uppercase leading-none">
+                                                                    Hoje
+                                                                </span>
+                                                            ) : allGedOk ? (
+                                                                <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-500 shrink-0" title="Todas as vendas do dia com GED° preenchido" />
+                                                            ) : hasPendingGed ? (
+                                                                <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" title="Há vendas sem GED° neste dia" />
+                                                            ) : null}
                                                         </div>
 
-                                                        <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                                                            {daySales.map((sale) => {
-                                                                const draft = getDraft(sale);
-                                                                const dirty = isDirtySale(sale);
-                                                                const hasSavedGed = Boolean(String(sale.ged || '').trim());
-
-                                                                return (
-                                                                    <div key={sale.id} className="p-3.5 sm:p-4 hover:bg-neutral-50/50 dark:hover:bg-neutral-800/20 transition-colors">
-                                                                        {/* CABEÇALHO DA VENDA */}
-                                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                                                                            <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                                                                <span className="font-black text-xs sm:text-sm text-neutral-900 dark:text-neutral-100">
-                                                                                    {sale.produto || sale.produtoBase || 'Venda'}
-                                                                                </span>
-                                                                                <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-[10px] font-bold text-neutral-600 dark:text-neutral-300">
-                                                                                    Qtd: {sale.qtda || 1}
-                                                                                </span>
-                                                                                {sale.tipoOperacao && (
-                                                                                    <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 text-[10px] font-bold uppercase">
-                                                                                        {sale.tipoOperacao}
-                                                                                    </span>
-                                                                                )}
-                                                                                {sale.portabilidade === 'SIM' && (
-                                                                                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold uppercase">
-                                                                                        PORT{sale.operadoraOrigem ? ` • ${sale.operadoraOrigem}` : ''}
-                                                                                    </span>
-                                                                                )}
-                                                                                {sale.sistemaSolar === 'SIM' && (
-                                                                                    <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase inline-flex items-center gap-1">
-                                                                                        <Sun size={10} /> SOLAR
-                                                                                    </span>
-                                                                                )}
-                                                                                {sale.celular && (
-                                                                                    <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
-                                                                                        CEL: {sale.celular}
-                                                                                    </span>
-                                                                                )}
-                                                                                {sale.contrato && sale.contrato !== '-' && (
-                                                                                    <span className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
-                                                                                        CTR: {sale.contrato}
-                                                                                    </span>
-                                                                                )}
-                                                                            </div>
-                                                                            <div className="flex items-center gap-2 shrink-0">
-                                                                                {hasSavedGed && !dirty && (
-                                                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-black">
-                                                                                        <CheckCircle2 size={11} /> GED° OK
-                                                                                    </span>
-                                                                                )}
-                                                                                <span className="text-sm font-black text-[#E3000F]">
-                                                                                    {applyCurrencyMask(sale.receita || 0)}
-                                                                                </span>
-                                                                            </div>
-                                                                        </div>
-
-                                                                        {/* CAMPOS EXCLUSIVOS DA VISÃO 360: GED°, INFORMAÇÃO PESSOAL E ACESSÓRIOS DE GESTÃO */}
-                                                                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-                                                                            <div className="md:col-span-3">
-                                                                                <label className="text-[10px] font-black uppercase tracking-wider text-[#E3000F] mb-1 flex items-center gap-1">
-                                                                                    <Tag size={11} /> GED°:
-                                                                                </label>
-                                                                                <div className="relative flex items-center">
-                                                                                    <input
-                                                                                        type="text"
-                                                                                        value={draft.ged}
-                                                                                        onChange={(e) => updateDraft(sale.id, 'ged', e.target.value)}
-                                                                                        onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
-                                                                                        placeholder="Ex: GED-123456"
-                                                                                        className="w-full px-3 py-2 pr-8 text-xs font-mono font-bold bg-red-50/40 dark:bg-[#E3000F]/5 border border-[#E3000F]/30 dark:border-[#E3000F]/40 rounded-xl outline-none focus:border-[#E3000F] focus:ring-2 focus:ring-[#E3000F]/15 text-neutral-900 dark:text-neutral-100"
-                                                                                    />
-                                                                                    {draft.ged && (
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={() => {
-                                                                                                navigator.clipboard?.writeText(draft.ged);
-                                                                                                toast.success('GED° copiado!');
-                                                                                            }}
-                                                                                            title="Copiar GED°"
-                                                                                            className="absolute right-2 text-neutral-400 hover:text-[#E3000F] transition-colors"
-                                                                                        >
-                                                                                            <Copy size={13} />
-                                                                                        </button>
-                                                                                    )}
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <div className="md:col-span-4">
-                                                                                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1 flex items-center gap-1">
-                                                                                    <StickyNote size={11} /> Informação Pessoal
-                                                                                </label>
-                                                                                <input
-                                                                                    type="text"
-                                                                                    value={draft.infoPessoal}
-                                                                                    onChange={(e) => updateDraft(sale.id, 'infoPessoal', e.target.value)}
-                                                                                    onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
-                                                                                    placeholder="Anotação pessoal desta venda..."
-                                                                                    className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
-                                                                                />
-                                                                            </div>
-
-                                                                            <div className="md:col-span-3">
-                                                                                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1 block">
-                                                                                    Acessórios de Gestão
-                                                                                </label>
-                                                                                <input
-                                                                                    type="text"
-                                                                                    value={draft.acessorioGestao}
-                                                                                    onChange={(e) => updateDraft(sale.id, 'acessorioGestao', e.target.value)}
-                                                                                    onKeyDown={(e) => { if (e.key === 'Enter') saveAuditSale(sale); }}
-                                                                                    placeholder="Ex: Creditado, Conferir, Pendência..."
-                                                                                    className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-[#E3000F] text-neutral-800 dark:text-neutral-100"
-                                                                                />
-                                                                            </div>
-
-                                                                            <div className="md:col-span-2">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => saveAuditSale(sale)}
-                                                                                    disabled={!dirty}
-                                                                                    className={`w-full py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
-                                                                                        dirty
-                                                                                            ? 'bg-[#E3000F] hover:bg-red-700 text-white shadow-sm shadow-red-500/30 cursor-pointer'
-                                                                                            : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-500 cursor-default'
-                                                                                    }`}
-                                                                                >
-                                                                                    <Save size={13} />
-                                                                                    {dirty ? 'Salvar' : 'Salvo'}
-                                                                                </button>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
+                                                        {/* RODAPÉ DO DIA: QTD VENDAS + GED° + RECEITA */}
+                                                        {totalCount > 0 ? (
+                                                            <div className="mt-1 space-y-0.5 w-full min-w-0">
+                                                                <div className="flex items-center justify-between gap-1">
+                                                                    <span
+                                                                        className={`text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-md truncate leading-none ${
+                                                                            allGedOk
+                                                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                                                : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                                                        }`}
+                                                                    >
+                                                                        {totalCount} {totalCount === 1 ? 'venda' : 'vendas'}
+                                                                    </span>
+                                                                    <span className="hidden md:inline text-[9px] font-extrabold text-neutral-500 dark:text-neutral-400 shrink-0">
+                                                                        {gedDoneCount}/{totalCount} GED°
+                                                                    </span>
+                                                                </div>
+                                                                <div className="hidden sm:block text-[10px] font-black text-neutral-700 dark:text-neutral-200 truncate">
+                                                                    {applyCurrencyMask(dayReceita)}
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="hidden sm:block text-[9.5px] text-neutral-300 dark:text-neutral-600 font-medium">
+                                                                —
+                                                            </span>
+                                                        )}
+                                                    </button>
                                                 );
                                             })}
                                         </div>
-                                    )}
+
+                                        {/* ATALHOS RÁPIDOS PARA DIAS COM GED° PENDENTE */}
+                                        {daysPendingGedList.length > 0 && (
+                                            <div className="pt-2 border-t border-neutral-200/70 dark:border-neutral-800 flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 mr-1">
+                                                    ⚡ Dias pendentes de GED°:
+                                                </span>
+                                                {daysPendingGedList.map((dNum) => (
+                                                    <button
+                                                        key={`pend-${dNum}`}
+                                                        type="button"
+                                                        onClick={() => handleSelectCalendarDay(dNum)}
+                                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                                                            activeDay === dNum && !auditShowAllSearch
+                                                                ? 'bg-[#E3000F] text-white shadow-sm'
+                                                                : 'bg-amber-100 dark:bg-amber-900/35 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-800/50'
+                                                        }`}
+                                                    >
+                                                        Dia {String(dNum).padStart(2, '0')}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* PAINEL DE VENDAS EM LISTA DO DIA CLICADO (OU RESULTADOS GERAIS DA BUSCA) */}
+                                    <div ref={auditDayListRef} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden bg-white dark:bg-neutral-900 shadow-sm">
+                                        {auditShowAllSearch && searchLower ? (
+                                            <>
+                                                <div className="px-4 py-3 bg-neutral-100/90 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700/80 flex items-center justify-between gap-2 flex-wrap">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="px-2.5 py-1 rounded-lg bg-[#E3000F] text-white text-xs font-black">
+                                                            Resultado da Busca ({filteredAuditSales.length})
+                                                        </span>
+                                                        <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                                                            Clique em um dia no calendário acima para filtrar apenas aquele dia.
+                                                        </span>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setAuditShowAllSearch(false)}
+                                                        className="px-3 py-1 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-200 cursor-pointer"
+                                                    >
+                                                        Voltar ao Dia {activeDayPadded}/{monthPadded}
+                                                    </button>
+                                                </div>
+                                                {filteredAuditSales.length === 0 ? (
+                                                    <div className="py-10 text-center text-neutral-400 dark:text-neutral-500 text-xs font-bold">
+                                                        Nenhuma venda encontrada para "{auditSearch}".
+                                                    </div>
+                                                ) : (
+                                                    <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                                                        {filteredAuditSales.map((sale) => renderAuditSaleRow(sale, true))}
+                                                    </div>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <>
+                                                {/* CABEÇALHO DO DIA SELECIONADO */}
+                                                <div className="px-4 py-3 bg-neutral-100/90 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700/80 flex items-center justify-between gap-3 flex-wrap">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <button
+                                                            type="button"
+                                                            disabled={activeDay <= 1}
+                                                            onClick={() => handleSelectCalendarDay(Math.max(1, activeDay - 1))}
+                                                            className="p-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 disabled:opacity-35 cursor-pointer"
+                                                            title="Dia anterior"
+                                                        >
+                                                            <ChevronLeft size={14} />
+                                                        </button>
+                                                        <span className="px-2.5 py-1 rounded-lg bg-[#E3000F] text-white text-xs font-black">
+                                                            Dia {activeDayPadded}/{monthPadded}/{year}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            disabled={activeDay >= daysInMonth}
+                                                            onClick={() => handleSelectCalendarDay(Math.min(daysInMonth, activeDay + 1))}
+                                                            className="p-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 disabled:opacity-35 cursor-pointer"
+                                                            title="Próximo dia"
+                                                        >
+                                                            <ChevronRight size={14} />
+                                                        </button>
+                                                        <span className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
+                                                            {activeWeekDayFull}
+                                                        </span>
+                                                        <span className="text-xs font-extrabold text-neutral-800 dark:text-neutral-100">
+                                                            • {selectedDaySales.length} {selectedDaySales.length === 1 ? 'venda' : 'vendas'}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        {searchLower && filteredAuditSales.length > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setAuditShowAllSearch(true)}
+                                                                className="px-2.5 py-1 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold text-[#E3000F] cursor-pointer"
+                                                            >
+                                                                Ver todas da busca ({filteredAuditSales.length})
+                                                            </button>
+                                                        )}
+                                                        {selectedDayDirtyCount > 1 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => saveMultipleAuditSales(selectedDaySales)}
+                                                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                                                            >
+                                                                <Save size={13} />
+                                                                Salvar Todos do Dia ({selectedDayDirtyCount})
+                                                            </button>
+                                                        )}
+                                                        <span className="text-xs sm:text-sm font-black text-neutral-900 dark:text-white">
+                                                            {applyCurrencyMask(selectedDayReceita)}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* LISTA DE VENDAS DO DIA CLICADO */}
+                                                {selectedDaySales.length === 0 ? (
+                                                    <div className="py-10 px-4 text-center space-y-2">
+                                                        <ClipboardCheck size={32} className="mx-auto text-neutral-300 dark:text-neutral-600" />
+                                                        <p className="text-xs sm:text-sm font-bold text-neutral-500 dark:text-neutral-400">
+                                                            {selectedDayAllCount > 0 && hasActiveFilter
+                                                                ? `Nenhuma venda do Dia ${activeDayPadded}/${monthPadded} corresponde ao filtro ativo.`
+                                                                : `Nenhuma venda lançada no Dia ${activeDayPadded}/${monthPadded}.`}
+                                                        </p>
+                                                        {daysWithAnySales.length > 0 && (
+                                                            <p className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                                                                Clique em um dos dias destacados em verde ou amarelo no calendário acima para ver as vendas e adicionar o <strong>GED°</strong>.
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                                                        {selectedDaySales.map((sale) => renderAuditSaleRow(sale, false))}
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         );
